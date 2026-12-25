@@ -152,7 +152,10 @@ class Module:
         if set(found) != set(expected):
             raise AbiError(f"{self.path}: locations {sorted(found)} != {sorted(expected)}")
         for loc, count in expected.items():
-            if not self.vec(found[loc], count):
+            if count == 1:
+                if self.types.get(found[loc]) != ("float", 32):
+                    raise AbiError(f"{self.path}: location {loc} must be a 32-bit float scalar")
+            elif not self.vec(found[loc], count):
                 raise AbiError(f"{self.path}: location {loc} must be float vec{count}")
 
 
@@ -181,13 +184,13 @@ def main():
     frag.uniform()
     frag.push()
     vert.locations(SC_INPUT, {0: 3, 1: 3, 2: 2, 3: 4})
-    vert.locations(SC_OUTPUT, {1: 3, 2: 3, 3: 2})
-    frag.locations(SC_INPUT, {1: 3, 2: 3, 3: 2})
+    vert.locations(SC_OUTPUT, {1: 3, 2: 3, 3: 2, 4: 1})
+    frag.locations(SC_INPUT, {1: 3, 2: 3, 3: 2, 4: 1})
     frag.locations(SC_OUTPUT, {0: 4})
 
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = [
-        "schema_version=4",
+        "schema_version=5",
         "target_environment=vulkan1.1",
         "spirv_version=1.3",
         f"ndk_revision={clean(args.ndk_revision)}",
@@ -200,8 +203,9 @@ def main():
         "scene_abi_version=3",
         "vertex_stride=48",
         "shader_vertex_inputs=location0:vec3;location1:vec3;location2:vec2;location3:vec4",
-        "shader_vertex_outputs=location1:vec3;location2:vec3;location3:vec2",
-        "shader_fragment_inputs=location1:vec3;location2:vec3;location3:vec2",
+        "shader_vertex_outputs=location1:vec3;location2:vec3;location3:vec2;location4:float",
+        "shader_fragment_inputs=location1:vec3;location2:vec3;location3:vec2;location4:float",
+        "varying_semantic_location4=hosiery-visual-stretch;source=vertex-auxiliary.w",
         "pipeline_vertex_attribute_0=R32G32B32_SFLOAT;offset=0;semantic=position",
         "pipeline_vertex_attribute_1=R32G32B32_SFLOAT;offset=12;semantic=normal",
         "pipeline_vertex_attribute_2=R32G32_SFLOAT;offset=24;semantic=uv",

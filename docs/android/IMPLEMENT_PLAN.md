@@ -98,7 +98,7 @@ Android 12 CDD §7.1.4.2 對具 screen/video output 的裝置列出 Vulkan 1.1 �
 - Native entry 使用 NDK `android_native_app_glue`，由 `android_main(struct android_app *)` 接收 lifecycle/window command；glue source 由 NDK 的 ndk-build module import 靜態編入主 shared library。Pinned NDK r30 的 glue module 以 `-u ANativeActivity_onCreate` 保留 NativeActivity entry，因此 app 不呼叫 deprecated `app_dummy()`；NDK header 的舊式 declaration warning 僅在該 header include scope 局部抑制。
 - NativeActivity 是 Android framework Activity；`android_native_app_glue` 是 NDK 提供的 native helper，不等於沒有 manifest、Activity 或 framework package。
 - 初始 skeleton 設 `android:hasCode="false"`，不包含 Java/Kotlin component，因此不需要 javac、d8 或 DEX packaging。
-- Native entry 已接入 Vulkan 1.1 surface/swapchain one-shot clear/present smoke source；Debug NDK build 與 Mali-G57 MC2 實機 clear/present／resize happy path 已由 tests logs 證實。resume-after-pause、orientation/config、error recovery、touch mapping、持續 frame loop 與 SILK renderer 仍未完成。
+- NativeActivity 已由 Choreographer frame callback 驅動 CPU fixed-step／derived-data，再呼叫 Vulkan frame renderer；renderer 會在對應 frame-slot fence 完成後更新動態 geometry snapshot，執行 depth-tested opaque indexed draw 與 per-leg far/near、back/front transparent HOSIERY draws。保存的 NDK/APK log 與裝置 log 證明其前一 source revision 的 shader build/package 與已記錄 runtime 事件；本輪新增的 stretch varying 尚未 build 或上機。Orientation/config、完整 surface/device-loss recovery、validation-layer 與受控視覺驗收仍待完成。
 - NativeActivity／GameActivity 的官方文件比較已記錄於 `docs/android/ACTIVITY_DECISION.md`；仍須完成 NativeActivity lifecycle/input 的實機驗證。不得把目前暫行選擇描述成性能或 latency 優勢。
 
 APK 仍必須包含 manifest、必要 resources、ARM64 native library 與 assets。手動封裝不代表 APK 可省略 Android package metadata；若後續需要 GameActivity/AAR、Java framework bridge、AAB、複雜 resource processing 或 Play release tooling，才重新評估是否引入 Gradle/AGP，而不是預先把它們當作 NDK build dependency。
@@ -175,7 +175,7 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Android fra
 
 ### 5.1 Portable core 與 platform adapter
 
-目前已建立 `SilkCoreApp`（`src/core_app.h/.c`）作為最小 authoritative CPU owner：transactional build 現有 `SilkSceneGeometry`、初始化 camera、保存 body transform，並提供既有 CPU surface-picker 的入口。Android entry 由 platform owner 啟動一個 pthread worker，再同步建立 core scene；Core 不持有 NativeActivity、ANativeWindow、Vulkan handles 或 pthread objects。這是 source-level integration；Vulkan smoke 仍只 clear/present，CPU geometry 尚未 upload 或繪製。
+目前已建立 `SilkCoreApp`（`src/core_app.h/.c`）作為 authoritative CPU scene owner：transactional build 現有 `SilkSceneGeometry`、初始化 camera、保存 body transform，並提供 CPU surface-picker。Android entry 由 platform owner 啟動 pthread worker，再同步建立 core scene；Core 不持有 NativeActivity、ANativeWindow、Vulkan handles 或 pthread objects。每個顯示 frame 在 CPU simulation／derived-data 完成後，renderer 會 pack scene geometry，於 frame-slot fence 完成後更新該 slot 的 vertex/index snapshot，再執行 opaque 與 ordered transparent HOSIERY indexed draws。此為已 source-integrated 的 Vulkan scene path；最新保存 build log 驗證前一 shader revision，本輪 location 4 stretch varying 仍待重建。
 
 
 - src/ 應只保留 platform-neutral C interfaces 和演算法；不得從 core headers 直接 include windows.h、d3d11_1.h、dxgi1_2.h、WIC/COM headers 或 Android headers。
@@ -247,7 +247,7 @@ Vulkan 的優勢在於明確資源與 command submission control，並不表示 
 - 以傳統 Vulkan 1.1 render pass/framebuffer 路徑作相容 baseline；dynamic rendering、descriptor indexing、buffer device address、subgroup 或 vendor extensions 只在 query 與實測後使用。
 - vkQueueWaitIdle／vkDeviceWaitIdle 僅用於明確 teardown 或極少數恢復流程，不得作 frame loop synchronization。
 
-截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 vertex stream 將 UV 與 HOSIERY rest-wale/stretch 傳入 pipeline；ABI-v3 frame UBO 加入 orthographic camera-forward direction，GLSL 已使用 rest-wale tangent 建立 provisional anisotropic GGX dielectric reflection。UV、stretch.w、knit footprint、yarn texture、transmission model、shadow integration、sRGB/color management 與 optical reference-image acceptance 仍不存在。F0/roughness 與 preview alpha 均未校準。
+截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 vertex stream 將 UV 與 HOSIERY rest-wale/stretch 傳入 pipeline；ABI-v3 frame UBO 加入 orthographic camera-forward direction，GLSL 已使用 rest-wale tangent 建立 provisional anisotropic GGX dielectric reflection，並已加入 UV periodic knit footprint moments。最新 source checkpoint 另將 auxiliary `.w` 經 vertex location 4 傳入 fragment，依 legacy-derived stretch cue 將 filtered course/wale periodic mean 平滑偏向 wale/rib lane；此切片尚待 SPIR-V／NDK build 與實機影像驗收。Texture/yarn、transmission model、shadow integration、sRGB/color management 與 optical reference-image acceptance 仍不存在。F0/roughness、preview alpha、periodic frequencies 與 stretch-response gain 均未校準。
 
 Vulkan pipeline 和 shader 先以 deterministic correctness 為主。之後再逐步評估 command buffer batching、state/pipeline sorting、instancing、render-target bandwidth、overdraw、early depth、shadow map resolution/filtering、texture format/ASTC、dynamic buffer strategy、descriptor update 和 transient attachment reuse。每次只改一組可量測變因。
 
@@ -365,9 +365,9 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit、Debug runtime diagnostics | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；Debug logger 啟動時 O_TRUNC／ftruncate 覆蓋 log，持續 flush lifecycle 與畫面離開事件，並以 SESSION_BEGIN／SESSION_END 標示 session；保留 Android debuggerd handlers；實機驗證仍須收集 `/storage/emulated/0/debug.log` 並由使用者手動取代 `tests/debug.log`；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
 | 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | Debug NDK build、APK package/signature/alignment/ELF checks 已通過；實機已驗證 Vulkan 1.1 capability、surface/swapchain、one-shot clear/present 與 resize recreation。Pause/stop lifecycle events 已記錄；resume-after-pause、orientation/config-change、surface-lost/out-of-date error paths 仍待實測，故 Phase 2 僅 happy path 部分通過，未整體結案 |
 | 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | SilkCoreApp、profile/geometry/scene/skirt/picker、bilateral body pose/reflex/swing、renderer scene inventory 與 Android input-owner routing 已進入 source；保存的 Debug build log 包含 body_pose.c、renderer_scene.c 與 input adapter。Host core/jobs/touch runners、Release build、Bionic numerical parity 與 branch regression fixture 仍待重新執行；sanitizer host runs 由 Clang/CLANG64 compiler-rt 提供，不代表 Android NDK/Bionic sanitizer build；未結案 |
-| 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 11-mesh non-owning CPU inventory、48-byte ABI-v2 position/normal/UV/auxiliary vertex stream、ABI-v3 176-byte frame UBO、per-slot UBO/descriptors、depth attachments、opaque indexed draws 與 ordered transparent HOSIERY back/front passes 已進入 source。HOSIERY GLSL 現已消費 rest-wale tangent 與 normalized `-camera.forward` orthographic view direction，實作 provisional anisotropic GGX dielectric reflection；UV 與 stretch.w 尚未消費。AAssetManager 目前供 SPIR-V shader loader 使用；AImageDecoder/texture decode/upload、材質貼圖、skin/yarn shadows、knit footprint aggregation、transmission 與固定條件畫面驗收仍未完成。tests/compile.log 是 ABI-v3 之前的成功 Debug build/package；本輪 ABI-v3 尚未重新編譯。Phase 4 未結案。
-| 5. Input／simulation integration | touch owner、stocking ordinary/rise patch、outer-skirt pins、fixed-step 與 release/settle | DOWN 單次 pick、captured-owner MOVE、UP/CANCEL/lifecycle release 與 1/90 s Choreographer fixed-step source 保持不變。使用者確認目前 Debug APK 的 camera rotation、stocking drag、skirt drag 正常；最新 tests/debug.log 記錄 STOCKING_DRAG、SKIRT_DRAG、CAMERA_GESTURE_TAKEOVER 及 pause/resume 後 Vulkan surface/swapchain recreation。tests/test_draw_debug3.jpg 是同一輪實機畫面。ABI-v3 shader 尚未 build，故以上互動證據不能視為新 shader 的驗收。Mouse/stylus 未接入 |
-| 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | 已建立 opaque + HOSIERY back/front transparent pipeline variants 與 per-leg far-to-near draw source，Debug per-pass CPU/GPU profiling source 亦已接入。ABI-v3 將 normalized camera-forward vector 加入 176-byte frame UBO，shader 消費 world normal/rest-wale，實作 provisional anisotropic GGX dielectric reflection；UV、stretch.w、knit footprint、texture/yarn response、skin/yarn shadows、sRGB/color management 與 fixed-scene image comparison 仍缺。F0=0.04、roughness=(0.34,0.48) 明確標記 uncalibrated。現存成功 build log 早於 ABI-v3，不能驗證目前 source；未結案。
+| 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 11-mesh non-owning CPU inventory、48-byte ABI-v2 position/normal/UV/auxiliary vertex stream、ABI-v3 176-byte frame UBO、per-slot UBO/descriptors、depth attachments、opaque indexed draws 與 ordered transparent HOSIERY back/front passes 已進入 source。HOSIERY GLSL 消費 rest-wale tangent、orthographic view direction、UV periodic knit footprint moments；本輪另將 auxiliary `.w` 作為 location 4 visual-stretch varying，source 中已由 fragment HOSIERY branch 消費。新 varying 尚未經本輪 glslc／SPIR-V reflection、Debug/Release package 或實機驗收。AAssetManager 目前供 SPIR-V shader loader 使用；AImageDecoder/texture decode/upload、材質貼圖、skin/yarn shadows、transmission、sRGB/color management 與固定條件畫面驗收仍未完成。Phase 4 未結案。
+| 5. Input／simulation integration | touch owner、stocking ordinary/rise patch、outer-skirt pins、fixed-step 與 release/settle | DOWN 單次 pick、captured-owner MOVE、UP/CANCEL/lifecycle release 與 1/90 s Choreographer fixed-step source 保持不變。使用者回報目前既有畫面與功能正常；tests/debug.log（189 行）記錄 STOCKING_DRAG、SKIRT_DRAG、CAMERA_GESTURE_TAKEOVER、BLOCKED 與 pause/resume/surface recreation。該 log 沒有 `SESSION_END status=normal`，也早於本輪 shader source change；不能作新 shader 的視覺驗收。Mouse/stylus 未接入 |
+| 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | 已建立 opaque + HOSIERY back/front transparent pipeline variants 與 per-leg far-to-near draw source，Debug per-pass CPU/GPU profiling source 亦已接入。ABI-v3 frame UBO 與 provisional anisotropic GGX/Smith/Schlick reflection、UV periodic footprint means/variances 已 source-integrated，並由最新 parent Debug log 的 SPIR-V 1.3 validation/build/package 記錄覆蓋。新增 stretch varying 只改 filtered periodic base-colour mean 的 lane weighting，仍待重新 build／實機比較。Texture/yarn response、skin/yarn shadows、sRGB/color management、measured transmission/coverage 與 fixed-scene near/mid/far image comparison 仍缺；F0=0.04、roughness=(0.34,0.48) 與 stretch-response gain 均 uncalibrated。未結案。
 | 7. Numerical／visual acceptance | mechanical/contact/optical/geometry regression、target-model calibration | separate mechanical/optical/legacy/interaction acceptance; uncalibrated constants explicitly marked |
 | 8. CPU/GPU profiling | Android traces, memory/thermal benchmark, hot-path attribution | reproducible p50/p95/p99; demonstrated bottleneck; change has end-to-end benefit and no quality regression |
 | 9. Aggressive optimization | NEON, cache/data layout, threading, Vulkan upload/descriptor/pass/shader and optional compute candidates | each candidate compared with baseline and CPU reference; hardware/driver feature gated; regression/thermal/performance evidence |
@@ -375,7 +375,7 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 
 Phase 2 must not wait on the full simulation port. Phase 3 may proceed in parallel with renderer skeleton only after interface contracts are fixed. Phase 6 depends on scene and asset data; Phase 9 cannot precede profiling. Each phase records commit, build toolchain, device model, API, GPU driver, source/build hashes and exact test commands.
 
-CPU geometry inventory 仍是 scene owner 到 renderer 的資料契約。GLSL/SPIR-V build stage 與 C/GLSL ABI contract 已建立；scene ABI-v3 保留 48-byte vertex stream並將 frame UBO 擴充至 176 bytes。HOSIERY shader 已使用 rest-wale tangent 與 normalized `-camera.forward` 建立 constant orthographic view direction，並採用 provisional anisotropic GGX dielectric reflection；UV、stretch.w、knit footprint、texture decode/upload、yarn/skin shadow、optical calibration、固定測試姿勢 screenshot comparison，以及 ABI-v3 的 Debug/Release build gates 仍待完成。既有 tests/compile.log 與 tests/debug.log 證據屬 ABI-v3 之前版本，不能代替新 shader 的驗收。
+CPU geometry inventory 仍是 scene owner 到 renderer 的資料契約。GLSL/SPIR-V build stage 與 C/GLSL ABI contract 已建立；scene ABI-v3 保留 48-byte vertex stream並將 frame UBO 擴充至 176 bytes。HOSIERY shader 已使用 rest-wale tangent、normalized `-camera.forward`、anisotropic GGX reflection 與 UV periodic footprint moments；本輪新增 location 4 smooth scalar varying 消費既有 auxiliary `.w`，並以 legacy-derived stretch cue 平滑調整 periodic course/wale mean。scene ABI version 與 vertex stride 不變；shader-interface manifest schema 升至 5。這個新 varying 仍需 glslc／SPIR-V reflection、Debug/Release build 與實機近中遠距比較。Texture decode/upload、yarn/skin shadow、optical calibration、固定測試姿勢 screenshot comparison 等仍待完成；parent compile/debug logs 只驗證此前 shader revision。
 
 ## 13. Acceptance matrix
 
@@ -723,3 +723,34 @@ being accepted. Detailed layout and ownership contracts are in
 - Remove global APP_CFLAGS. Put -std=c11 -Wall -Wextra -Wpedantic on silk_android's LOCAL_CFLAGS; keep APP_CONLYFLAGS += -O3 global. Project warnings remain enabled without imposing them on imported NDK glue.
 - Environment checker rejects global APP_CFLAGS and requires the C11/warning flags on the app module's LOCAL_CFLAGS.
 - No NDK source, app entry source, glue symbol retention, static linkage, linker flag or APK packaging logic is changed. Actual NDK rerun remains required to verify the warning-free result.
+
+## 29. 2026-12-25 HOSIERY stretch-driven periodic lane weighting
+
+The existing 48-byte ABI-v2 vertex stream already stores HOSIERY's legacy-derived
+scalar in `auxiliary.w` alongside rest-wale xyz. CPU post-substep derived-data,
+scene packing and fence-owned per-frame GPU geometry updates were audited; this
+slice therefore adds no C field, buffer, descriptor, UBO or synchronization
+change. The vertex shader forwards `auxiliary.w` through scalar location 4;
+the fragment shader consumes it only in the draw-uniform HOSIERY branch.
+
+The fragment value is clamped to [0, 5] for this appearance response. The
+periodic mean starts from a 0.53 course / 0.47 wale blend and moves toward the
+wale/rib mean by `0.55 * smoothstep(0.65, 1.8, visual_stretch)`. This transition
+is audited against the legacy `silk.html` `stretchedKnit` expression, while
+using the current footprint-filtered lane means rather than the legacy band
+function. The value is not a measured strain, stress, constitutive parameter
+or calibrated material property; no SI-unit interpretation is assigned.
+
+Only the small periodic base-colour modulation receives the reweighted mean.
+Roughness variance, F0, light, alpha/preview opacity, blend/depth state,
+per-leg sorting and back/front passes are unchanged. Scene ABI remains v3 and
+the vertex remains 48 bytes. The SPIR-V stage-interface manifest is schema 5;
+the reflection checker now verifies location 4 as a 32-bit float scalar in
+both vertex output and fragment input. The Android environment checker
+requires these source and manifest contracts.
+
+This is a source-level checkpoint only. The parent `tests/compile.log` and
+`tests/debug.log` predate this varying. Re-run the pinned Vulkan shader
+compiler/reflection, environment checks, host regressions, Debug/Release
+APK builds, then compare matched near/mid/far device captures before treating
+the response as visually accepted. No physical material claim is made.

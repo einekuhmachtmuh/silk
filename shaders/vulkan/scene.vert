@@ -17,6 +17,7 @@ layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 layout(location = 1) out vec3 out_world_normal;
 layout(location = 2) out vec3 out_world_wale;
 layout(location = 3) out vec2 out_uv;
+layout(location = 4) out float out_visual_stretch;
 
 void main()
 {
@@ -25,4 +26,5 @@ void main()
 	out_world_normal = normalize(mat3(frame_data.body_model) * in_normal);
 	out_world_wale = mat3(frame_data.body_model) * in_auxiliary.xyz;
 	out_uv = in_uv;
+	out_visual_stretch = in_auxiliary.w;
 }

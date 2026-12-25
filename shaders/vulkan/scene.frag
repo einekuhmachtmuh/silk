@@ -22,6 +22,7 @@ layout(push_constant, std430) uniform MaterialPushConstants
 layout(location = 1) in vec3 in_world_normal;
 layout(location = 2) in vec3 in_world_wale;
 layout(location = 3) in vec2 in_uv;
+layout(location = 4) in float in_visual_stretch;
 layout(location = 0) out vec4 out_color;
 
 vec2 silk_filtered_periodic_moments(float phase, float footprint)
@@ -149,7 +150,14 @@ void main()
 			course_phase, course_footprint);
 		vec2 wale_moments = silk_filtered_periodic_moments(
 			wale_phase, wale_footprint);
-		float knit_mean = 0.55 * course_moments.x + 0.45 * wale_moments.x;
+		/* This legacy-derived scalar is a visual cue, not physical strain. */
+		float visual_stretch = clamp(in_visual_stretch, 0.0, 5.0);
+		float stretch_wale_weight =
+			0.55 * smoothstep(0.65, 1.8, visual_stretch);
+		float knit_mean = mix(
+			0.53 * course_moments.x + 0.47 * wale_moments.x,
+			wale_moments.x,
+			stretch_wale_weight);
 
 		vec3 view_direction = normalize(-frame_data.camera_forward.xyz);
 		lit_color = silk_hosiery_dielectric_lighting(

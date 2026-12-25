@@ -130,7 +130,7 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 ## 7. Strain、derived data 與 renderer 的界線
 
 - 物理 solver 應保存足以恢復動態的 authoritative state；render normal、tangent、bounds、coverage、wrinkle descriptors 等是 derived data，不應反過來冒充物理應力。
-- strain 至少應能分別描述 wale、course 與 shear deformation；scalar stretch 可保留作視覺用途，但不能成為唯一 mechanical state。
+- strain 至少應能分別描述 wale、course 與 shear deformation；scalar stretch 可保留作視覺用途，但不能成為唯一 mechanical state。目前 native Vulkan 的 per-vertex stretch 是 legacy-derived scalar cue，僅用於 shader periodic course/wale mean 的視覺權重；沒有經驗證的 SI-unit 或材料校準意義，不可稱為物理 strain/stress，也不可回饋作 constitutive input。
 - 依 constitutive model 所需，記錄 deformation gradient、方向性 stretch、stress 或 internal variables。選擇哪些量由模型推導，不預先要求每種模型都保存同一組欄位。
 - Geometry、mechanical state、contact state 與 optical shading parameters 應有清楚 ownership／update order；GPU migration 不得造成每粒子同步 readback。
 - 由物理 state 輸出到 shader 的量應有定義、單位及取樣時點；例如 wale/course tangent、方向性 strain 與 wrinkle scale，不應以含糊的 `pull` scalar 同時控制所有通道。

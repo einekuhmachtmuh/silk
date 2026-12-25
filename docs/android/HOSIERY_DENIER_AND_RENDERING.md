@@ -718,3 +718,25 @@ and far distances. NDK GLSL compilation, SPIR-V 1.3 validation/reflection,
 host regression, full environment checks, Debug/Release builds and Android
 device comparison are still required; the accepted screenshot and saved logs
 predate this source change.
+
+## Android Vulkan shader checkpoint: legacy-derived stretch cue for periodic lane weighting (2026-12-25)
+
+The existing per-vertex `stretch` stream is now forwarded from
+`auxiliary.w` through vertex location 4 to a scalar fragment varying. In the
+HOSIERY-only fragment branch it controls a smooth transition from a
+0.53 course / 0.47 wale filtered periodic mean toward the wale/rib mean:
+`0.55 * smoothstep(0.65, 1.8, clamp(stretch, 0, 5))`.
+
+The transition follows the visual weighting shape used by legacy
+`silk.html` `stretchedKnit`; it does not reproduce the legacy band function,
+and it changes only the small periodic base-colour mean modulation. Roughness
+moments, reflection inputs, alpha/preview opacity and transparent pass state
+are unchanged.
+
+The CPU scalar is inherited from the legacy-derived solver path. It has no
+validated SI-unit interpretation and is not measured fabric strain, stress,
+porosity, yarn extension data or a constitutive parameter. The new response
+gain and thresholds remain uncalibrated visual controls. This source change
+has not yet been built or compared on the target device; matched near/mid/far
+captures under fixed pose, stretch, camera, lighting, exposure and background
+remain the next visual gate.

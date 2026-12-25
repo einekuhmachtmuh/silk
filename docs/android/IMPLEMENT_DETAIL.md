@@ -1489,3 +1489,45 @@ No local MSYS2 CLANG64, pinned NDK or Android SDK is available here. Bash
 syntax, environment checker, NDK Debug/Release and fresh compile log remain
 unrun. Warning elimination is expected from the flag-scope correction but
 not yet observed.
+
+### 22.19 Forward the existing HOSIERY stretch cue to the fragment shader
+
+The C-side data path already existed and was audited before this change:
+`silk_stocking_update_derived_data` publishes the scalar on each stocking
+mesh; `scene_geometry_pack.c` writes it to `SilkVkSceneVertex::auxiliary.w`
+for HOSIERY vertices; the NativeActivity frame callback updates CPU
+derived-data before rendering; and the Vulkan frame owner waits for the
+selected frame-slot fence before rebuilding, packing and updating that slot's
+mapped geometry snapshot. The 48-byte vertex stride and auxiliary offset 32
+are unchanged.
+
+The vertex shader now forwards `in_auxiliary.w` as a smooth scalar varying at
+location 4. The fragment shader declares the matching location 4 float and
+uses it only in the draw-uniform HOSIERY branch. It clamps the visual cue to
+[0, 5] and computes
+`0.55 * smoothstep(0.65, 1.8, visual_stretch)`; the periodic lane mean moves
+from a 0.53 course / 0.47 wale blend toward the filtered wale/rib mean. This
+matches the legacy `silk.html` `stretchedKnit` transition semantics but uses
+the native shader's filtered periodic moments, not the old band function.
+
+This scalar remains legacy-derived and uncalibrated. It is not a physical
+strain/stress measurement, does not have a declared SI unit and must not be
+used as a constitutive coefficient. The change affects only the small
+base-colour periodic mean term. It does not change periodic variance inputs
+to roughness, F0, lighting, opacity/alpha, blend state, depth test/write,
+transparent ordering, two-sided passes or skin/shadow handling.
+
+The shader interface manifest advances from schema 4 to schema 5 to record
+vertex output/fragment input location 4 as a 32-bit float and identify its
+source as `vertex-auxiliary.w`. The reflection checker explicitly checks
+the scalar type; the environment checker checks both declarations, forwarding,
+weighting expression and manifest. The scene ABI version remains 3 because
+no C-visible layout changed.
+
+Recursive impact review: no change to stocking solver ownership, CPU derived
+data, renderer scene inventory, vertex packing, GPU buffer allocation/update,
+frame-slot fences, descriptor/UBO resources, command recording, draw count,
+pipeline state, lifecycle, touch/picking, build flags, APK assets or Vulkan
+feature requirements. No new derivative or resource synchronization was
+introduced. This is a source-only review; no compiler, SPIR-V, host fixture,
+APK or device test was run after the edit.
