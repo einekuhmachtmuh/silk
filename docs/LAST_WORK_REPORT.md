@@ -2,60 +2,89 @@
 
 Date: 2026-12-25
 
-## Scope and repository state
+## Task
 
-- Target branch: native-armv8-dev.
-- Read docs/WORK_PROMPT.txt, docs/LAST_WORK_REPORT.md, docs/android/WORK_STATUS.md, the complete saved tests/compile.log and tests/debug.log, Android IMPLEMENT_PLAN/IMPLEMENT_DETAIL, VULKAN_GL_OPT_GUIDE, naming/LaTeX rules, the relevant SILK_REF renderer/geometry/interaction sections, the corresponding silk.html renderer setup, and the current renderer inventory/packer/Vulkan smoke source.
-- Continued from the ABI-v1 11-mesh CPU geometry packer and the initial Vulkan shader/layout/graphics-pipeline objects.
-- No Windows D3D11 source, silk.html, legacy source reference, or saved evidence log was modified.
+Investigate and fix the user-reported `scripts/test_android_core.sh` compile error in `src/platform/android/android_jobs.c`:
+
+```text
+error: implicit declaration of function 'sysconf'
+error: '_SC_NPROCESSORS_ONLN' undeclared
+```
+
+Target branch: `native-armv8-dev`.
+
+## Findings
+
+- The current `scripts/test_android_core.sh` compiles with `-std=c11` and already supplies `-D_POSIX_C_SOURCE=200809L`. Adding that macro again would not resolve the reported failure.
+- The failing host is the project's supported MSYS2 UCRT64 environment. The Windows/UCRT toolchain used by that environment does not expose the POSIX `sysconf(_SC_NPROCESSORS_ONLN)` API declared by the Android/Bionic and Linux POSIX headers. The Android platform source had incorrectly assumed that every host compiling its POSIX pthread fixture also provides this CPU-count API.
+- The saved branch `tests/compile.log` was read in full (142 lines). It is a prior Windows-host ndk-build session for Android arm64-v8a and records successful NDK compilation of `android_jobs.c`; it is not the new host regression invocation shown by the user.
+- The saved branch `tests/debug.log` was read in full (155 lines). It contains the earlier Xiaomi Android 12/Vulkan smoke session and no evidence relevant to this host compile error.
+- The legacy audit `docs/android/legacy/SILK_REF.md` §8.3 describes the original HTML simulation as JavaScript-main-thread work and the native worker pool as a native-side mechanism for independent CPU work. The fix does not alter that simulation contract, range semantics, or numerical algorithms.
 
 ## Implementation
 
-Added src/renderer/vulkan/scene_gpu_geometry.c/.h.
+### `src/platform/android/android_jobs.c`
 
-- Creates one combined VkBuffer with VERTEX_BUFFER and INDEX_BUFFER usage. Vertex data begins at offset zero; the 32-bit index stream begins immediately after the packed 24-byte vertex array.
-- Queries VkBuffer memory requirements and physical-device memory properties. It requires a compatible HOST_VISIBLE memory type and prefers HOST_COHERENT, then DEVICE_LOCAL; it does not assume either optional property is universally available.
-- Maps the allocation once, copies the packed vertex/index streams, copies the full per-mesh draw-range table into the GPU resource owner, flushes the whole mapped allocation for non-coherent memory, then unmaps before publishing the resource owner.
-- Uses a temporary resource owner and releases partially created resources on failure. Teardown destroys the buffer before freeing its VkDeviceMemory and occurs before vkDestroyDevice, after the smoke owner's existing device-idle teardown gate.
-- android_entry.c now builds a fresh non-owning 11-mesh inventory from SilkCoreApp.scene on each surface recreation. android_vulkan_smoke.c packs and uploads it synchronously, then frees the temporary CPU pack. No borrowed scene pointer is retained.
-- Added Android.mk integration and environment-checker assertions for source presence, host-visible memory selection, non-coherent flush handling, inventory wiring, and GPU-resource create/destroy wiring.
+- Guarded `#include <unistd.h>` with `#if !defined(_WIN32)`.
+- Guarded the automatic `sysconf(_SC_NPROCESSORS_ONLN)` worker sizing with the same compile-time condition.
+- Android/Bionic and Linux continue to compute the automatic worker count as online CPUs minus the two app/Game and Render owner slots, clamped by the existing worker maximum.
+- MSYS2 UCRT64 does not compile or include the POSIX CPU-count query. With `worker_count == 0u`, it retains zero background workers and uses the existing caller-thread serial fallback.
+- An explicit worker count remains unchanged; this preserves the host fixture's explicit pthread concurrency cases. No Win32 API was introduced into the Android backend.
 
-Important limitation: this is an initialization-time buffer-upload smoke only. The uploaded snapshot is not refreshed after CPU simulation changes. No transfer command, queue submission, buffer barrier, descriptor set, UBO, pipeline binding, draw call, or continuous render/present path was added. The current clear-only black screen therefore remains expected; this work does not claim visible scene rendering.
+### `scripts/check_android_env.sh`
 
-## Correction to the previous report's evidence statements
+Added static assertions that:
+- the Android jobs source guards the POSIX API for Windows host compilation;
+- the POSIX online-CPU query remains present for Android/Linux;
+- both host runners retain `-D_POSIX_C_SOURCE=200809L` for POSIX declarations.
 
-- The current tests/compile.log is 142 lines. Its NDK compile list includes renderer_scene.c, scene_pipeline_layout.c, scene_graphics_pipeline.c, and scene_geometry_pack.c. The previous report incorrectly stated that the saved compile log predated the CPU packer and pipeline/layout sources. It does not include the newly added scene_gpu_geometry.c, so it cannot verify this work.
-- The compile log records Windows host, NDK 30.0.16248370, SDK Platform 31, Build-Tools 37.0.0, JDK 17.0.12, arm64-v8a, SPIR-V 1.3 ABI validation, native library packaging, APK ZIP alignment, APK Signature Scheme v3 verification, and ELF dynamic-section checks. It states C optimization is configured as -O3 via Application.mk APP_CONLYFLAGS, but it contains no verbose per-translation-unit Clang command lines. It cannot independently establish the final effective optimization flag on every C compilation. No Release build evidence is present.
-- The current tests/debug.log timestamp is 2026-12-25T03:33:34Z, not 03:13:21Z as the previous report stated. Its opening Vulkan probe description says there was no surface/swapchain/rendering, while later events explicitly record surface/swapchain creation and resize recreation. This contradiction exists in the saved log; it was preserved unchanged and is not silently reconciled.
-- The same debug log identifies Xiaomi 22041219NY, Android 12 / API 31, AArch64, Mali-G57 MC2, Vulkan 1.1.177, touch input-owner events, and SESSION_END status=normal. It contains no scene GPU upload or draw evidence. The user's report that the preceding Debug APK installs and opens to a normal clear-only black screen is consistent with the current no-draw source path, but does not validate this new source.
+### Documentation
 
-These corrections supersede earlier status/report statements where they conflict with the actual saved log contents. tests/compile.log and tests/debug.log were not edited.
+- `docs/android/IMPLEMENT_PLAN.md`: clarified platform-dependent automatic worker sizing and UCRT64 serial fallback.
+- `docs/android/IMPLEMENT_DETAIL.md`: corrected the jobs integration description; Android entry initializes one explicit worker before core scene construction, and `scene.c` uses synchronous `silk_jobs_parallel_for`.
+- `docs/android/WORK_STATUS.md`: added section 30 with root cause, impact review, and verification boundaries.
+- Replaced this report with the current task record.
+
+## Recursive impact review
+
+- `src/platform/android/android_entry.c` calls `silk_jobs_init(1u)` before core scene initialization. That explicit Android configuration is unaffected.
+- `src/scene.c` uses the existing synchronous `silk_jobs_parallel_for` API; its join/barrier and disjoint-range contract is unchanged.
+- `src/jobs.h`, the Windows implementation `src/jobs.c`, the Android.mk source list, scene build order, renderer, Vulkan resources, assets, ABI, and physics code are unchanged.
+- `tests/android/android_jobs_test.c` explicitly initializes one and two workers for concurrency coverage and later checks automatic `silk_jobs_init(0u)`. The existing automatic-sizing assertions already accept either an available pool or caller-thread fallback; the fixture was not changed.
+- Both host runners already define the POSIX feature-test macro. The compile-time platform guard, rather than a changed runner flag, is the required fix.
 
 ## Changed files
 
-- Added src/renderer/vulkan/scene_gpu_geometry.c and src/renderer/vulkan/scene_gpu_geometry.h.
-- Updated src/renderer/vulkan/android_vulkan_smoke.c and .h.
-- Updated src/platform/android/android_entry.c.
-- Updated android/jni/Android.mk.
-- Updated scripts/check_android_env.sh.
-- Updated docs/android/IMPLEMENT_PLAN.md, docs/android/IMPLEMENT_DETAIL.md, docs/android/WORK_STATUS.md, and this report.
-- tests/compile.log and tests/debug.log were not modified.
+- `src/platform/android/android_jobs.c`
+- `scripts/check_android_env.sh`
+- `docs/android/IMPLEMENT_PLAN.md`
+- `docs/android/IMPLEMENT_DETAIL.md`
+- `docs/android/WORK_STATUS.md`
+- `docs/LAST_WORK_REPORT.md`
 
-## Verification and limitations
+No changes to `tests/compile.log` or `tests/debug.log`.
 
-- Repository edits were made through GitHub's source API. This execution environment has no local checkout, Android NDK/SDK, MSYS2 shell, or adb.
-- The new Vulkan module, integration, checker, host runners, ASan/UBSan, Debug/Release NDK builds, APK packaging, installation, and physical-device upload test were not executed.
-- Static inspection covered the new source, API signatures, smoke retry argument propagation, inventory lifetime, resource failure cleanup, Android.mk inclusion, and device teardown ordering. Static inspection is not a substitute for compilation or Vulkan validation.
-- The new source is not marked compile/test/device PASS. No build, performance, visual, or calibration result was fabricated.
+## Verification
 
-## Next gate
+Static checks performed through repository source inspection:
+- Confirmed the host runner supplies `_POSIX_C_SOURCE=200809L`.
+- Confirmed the UCRT-specific branch excludes both `unistd.h` and `sysconf`.
+- Confirmed Android/Linux retain the `sysconf` sizing expression.
+- Confirmed the Android entry passes an explicit worker count and that the scene calls the synchronous jobs API.
+- Confirmed the checker asserts both the platform guard and feature-test flags.
+
+**Not executed:** MSYS2 UCRT64 host test runners, ASan/UBSan, Android environment checker, Android NDK Debug/Release builds, APK packaging, installation, or physical-device tests. This runtime does not contain a local checkout, MSYS2 UCRT64 compiler/shell, Android NDK/SDK, or adb. No compilation or test PASS is claimed.
+
+## Next verification
 
 ```bash
+./scripts/test_android_core.sh
+./scripts/test_android_jobs.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_core.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_jobs.sh
 bash scripts/check_android_env.sh --build
-bash scripts/test_android_core.sh
-SILK_TEST_SANITIZERS=1 bash scripts/test_android_core.sh
 SILK_NDK_VERBOSE=1 bash scripts/build.sh debug
-bash scripts/build.sh release
+SILK_NDK_VERBOSE=1 bash scripts/build.sh release
 ```
 
-Inspect the verbose compile output for scene_gpu_geometry.c and the effective C flags. Install the new Debug APK and capture a fresh device log; verify the SilkVkSceneGpuGeometry upload record, then recheck resize and teardown. The next renderer implementation must add fence-owned dynamic geometry updates, descriptor pool/set and UBO alignment, safe per-frame resource reuse, the actual draw path, and bounded Debug CPU scopes plus a fence-protected GPU timestamp query ring in the same implementation chunk. Preserve the per-leg hosiery far/near and back/front transparent pass contract.
+The host run should demonstrate that UCRT64 no longer reports undeclared `sysconf`, while explicit pthread worker tests continue to run in parallel. The Android NDK build must separately confirm that the Bionic branch remains compilable.
