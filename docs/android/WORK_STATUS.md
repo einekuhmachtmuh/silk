@@ -1904,3 +1904,5 @@ Source commit sequence：`70629a0`（vertex shader）、`009a168`（fragment sha
   and Release builds. Install the resulting Debug APK and capture matched
   near/mid/far HOSIERY views with fixed camera, lighting, pose, exposure,
   background and stretch.
+
+- Source implementation commit: `8840a01f54a37483b6388b6b33a1e348b5f30edc` — UV periodic HOSIERY knit-footprint aggregation; report link is recorded in `docs/LAST_WORK_REPORT.md`.
