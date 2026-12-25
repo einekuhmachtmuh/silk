@@ -23,7 +23,8 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/renderer/vulkan/scene_graphics_pipeline.c \
 	../../src/renderer/vulkan/scene_abi.c \
 	../../src/renderer/vulkan/scene_geometry_pack.c \
-	../../src/renderer/vulkan/scene_gpu_geometry.c
+	../../src/renderer/vulkan/scene_gpu_geometry.c \
+	../../src/renderer/vulkan/scene_frame_slots.c
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 	$(LOCAL_PATH)/../../src/platform/android \
 	$(LOCAL_PATH)/../../src/renderer/vulkan

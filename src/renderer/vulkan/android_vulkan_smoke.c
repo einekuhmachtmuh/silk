@@ -6,6 +6,7 @@
 #include "scene_shader_modules.h"
 #include "scene_geometry_pack.h"
 #include "scene_gpu_geometry.h"
+#include "scene_frame_slots.h"
 
 #include <android/log.h>
 #include <vulkan/vulkan.h>
@@ -39,11 +40,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkImageView *image_views;
 	VkRenderPass render_pass;
 	VkFramebuffer *framebuffers;
-	VkCommandPool command_pool;
-	VkCommandBuffer command_buffer;
-	VkSemaphore image_available;
-	VkSemaphore render_finished;
-	VkFence frame_fence;
+	SilkVkFrameSlots frame_slots;
 	int device_lost;
 	int swapchain_dirty;
 	VkResult swapchain_status;
@@ -872,79 +869,27 @@ static int silk_android_vulkan_create_swapchain(void)
 	return 1;
 }
 
-static int silk_android_vulkan_create_frame_commands(void)
+static int silk_android_vulkan_create_frame_slots(void)
 {
-	VkCommandPoolCreateInfo pool_info;
-	VkCommandBufferAllocateInfo command_info;
-	VkSemaphoreCreateInfo semaphore_info;
-	VkFenceCreateInfo fence_info;
 	VkResult result;
 
-	memset(&pool_info, 0, sizeof(pool_info));
-	pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-	pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-	pool_info.queueFamilyIndex = silk_android_vulkan_smoke.queue_family_index;
-	result = vkCreateCommandPool(
+	result = silk_vk_frame_slots_create(
 		silk_android_vulkan_smoke.device,
-		&pool_info,
-		NULL,
-		&silk_android_vulkan_smoke.command_pool);
+		silk_android_vulkan_smoke.queue_family_index,
+		&silk_android_vulkan_smoke.frame_slots);
 	if (result != VK_SUCCESS)
 	{
-		silk_android_vulkan_log_result("vkCreateCommandPool", result);
+		silk_android_vulkan_log_result("silk_vk_frame_slots_create", result);
 		return 0;
 	}
 
-	memset(&command_info, 0, sizeof(command_info));
-	command_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	command_info.commandPool = silk_android_vulkan_smoke.command_pool;
-	command_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	command_info.commandBufferCount = 1;
-	result = vkAllocateCommandBuffers(
-		silk_android_vulkan_smoke.device,
-		&command_info,
-		&silk_android_vulkan_smoke.command_buffer);
+	result = silk_vk_frame_slots_configure_images(
+		&silk_android_vulkan_smoke.frame_slots,
+		silk_android_vulkan_smoke.image_count);
 	if (result != VK_SUCCESS)
 	{
-		silk_android_vulkan_log_result("vkAllocateCommandBuffers", result);
-		return 0;
-	}
-
-	memset(&semaphore_info, 0, sizeof(semaphore_info));
-	semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-	result = vkCreateSemaphore(
-		silk_android_vulkan_smoke.device,
-		&semaphore_info,
-		NULL,
-		&silk_android_vulkan_smoke.image_available);
-	if (result != VK_SUCCESS)
-	{
-		silk_android_vulkan_log_result("vkCreateSemaphore(image_available)", result);
-		return 0;
-	}
-
-	result = vkCreateSemaphore(
-		silk_android_vulkan_smoke.device,
-		&semaphore_info,
-		NULL,
-		&silk_android_vulkan_smoke.render_finished);
-	if (result != VK_SUCCESS)
-	{
-		silk_android_vulkan_log_result("vkCreateSemaphore(render_finished)", result);
-		return 0;
-	}
-
-	memset(&fence_info, 0, sizeof(fence_info));
-	fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-	fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-	result = vkCreateFence(
-		silk_android_vulkan_smoke.device,
-		&fence_info,
-		NULL,
-		&silk_android_vulkan_smoke.frame_fence);
-	if (result != VK_SUCCESS)
-	{
-		silk_android_vulkan_log_result("vkCreateFence", result);
+		silk_android_vulkan_log_result("silk_vk_frame_slots_configure_images", result);
+		silk_vk_frame_slots_destroy(&silk_android_vulkan_smoke.frame_slots);
 		return 0;
 	}
 
@@ -953,8 +898,10 @@ static int silk_android_vulkan_create_frame_commands(void)
 
 static int silk_android_vulkan_present_clear(void)
 {
+	SilkVkFrameSlot *frame_slot;
+	VkSemaphore render_finished;
 	VkResult result;
-	uint32_t image_index = 0;
+	uint32_t image_index = 0u;
 	VkCommandBufferBeginInfo begin_info;
 	VkRenderPassBeginInfo render_pass_info;
 	VkClearValue clear_value;
@@ -963,15 +910,17 @@ static int silk_android_vulkan_present_clear(void)
 	VkPresentInfoKHR present_info;
 	VkResult present_result;
 
-	result = vkWaitForFences(
-		silk_android_vulkan_smoke.device,
-		1,
-		&silk_android_vulkan_smoke.frame_fence,
-		VK_TRUE,
-		UINT64_MAX);
+	frame_slot = silk_vk_frame_slots_current(&silk_android_vulkan_smoke.frame_slots);
+	if (frame_slot == NULL)
+	{
+		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "No current Vulkan frame slot is available.");
+		return 0;
+	}
+
+	result = silk_vk_frame_slots_wait_current(&silk_android_vulkan_smoke.frame_slots);
 	if (result != VK_SUCCESS)
 	{
-		silk_android_vulkan_log_result("vkWaitForFences", result);
+		silk_android_vulkan_log_result("vkWaitForFences(frame slot)", result);
 		return 0;
 	}
 
@@ -979,7 +928,7 @@ static int silk_android_vulkan_present_clear(void)
 		silk_android_vulkan_smoke.device,
 		silk_android_vulkan_smoke.swapchain,
 		UINT64_MAX,
-		silk_android_vulkan_smoke.image_available,
+		frame_slot->image_available,
 		VK_NULL_HANDLE,
 		&image_index);
 	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR)
@@ -1001,18 +950,40 @@ static int silk_android_vulkan_present_clear(void)
 		}
 		return 0;
 	}
+	if (image_index >= silk_android_vulkan_smoke.image_count)
+	{
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"vkAcquireNextImageKHR returned out-of-range image index %u (imageCount=%u).",
+			image_index,
+			silk_android_vulkan_smoke.image_count);
+		return 0;
+	}
 
-	result = vkResetCommandBuffer(silk_android_vulkan_smoke.command_buffer, 0);
+	result = silk_vk_frame_slots_wait_image(
+		&silk_android_vulkan_smoke.frame_slots,
+		image_index);
 	if (result != VK_SUCCESS)
 	{
-		silk_android_vulkan_log_result("vkResetCommandBuffer", result);
+		silk_android_vulkan_log_result("vkWaitForFences(swapchain image)", result);
+		return 0;
+	}
+
+	result = vkResetCommandPool(
+		silk_android_vulkan_smoke.device,
+		frame_slot->command_pool,
+		0u);
+	if (result != VK_SUCCESS)
+	{
+		silk_android_vulkan_log_result("vkResetCommandPool(frame slot)", result);
 		return 0;
 	}
 
 	memset(&begin_info, 0, sizeof(begin_info));
 	begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-	result = vkBeginCommandBuffer(silk_android_vulkan_smoke.command_buffer, &begin_info);
+	result = vkBeginCommandBuffer(frame_slot->command_buffer, &begin_info);
 	if (result != VK_SUCCESS)
 	{
 		silk_android_vulkan_log_result("vkBeginCommandBuffer", result);
@@ -1030,47 +1001,53 @@ static int silk_android_vulkan_present_clear(void)
 	render_pass_info.renderPass = silk_android_vulkan_smoke.render_pass;
 	render_pass_info.framebuffer = silk_android_vulkan_smoke.framebuffers[image_index];
 	render_pass_info.renderArea.extent = silk_android_vulkan_smoke.extent;
-	render_pass_info.clearValueCount = 1;
+	render_pass_info.clearValueCount = 1u;
 	render_pass_info.pClearValues = &clear_value;
 
 	vkCmdBeginRenderPass(
-		silk_android_vulkan_smoke.command_buffer,
+		frame_slot->command_buffer,
 		&render_pass_info,
 		VK_SUBPASS_CONTENTS_INLINE);
-	vkCmdEndRenderPass(silk_android_vulkan_smoke.command_buffer);
+	vkCmdEndRenderPass(frame_slot->command_buffer);
 
-	result = vkEndCommandBuffer(silk_android_vulkan_smoke.command_buffer);
+	result = vkEndCommandBuffer(frame_slot->command_buffer);
 	if (result != VK_SUCCESS)
 	{
 		silk_android_vulkan_log_result("vkEndCommandBuffer", result);
 		return 0;
 	}
 
-	result = vkResetFences(
-		silk_android_vulkan_smoke.device,
-		1,
-		&silk_android_vulkan_smoke.frame_fence);
+	render_finished = silk_vk_frame_slots_render_finished(
+		&silk_android_vulkan_smoke.frame_slots,
+		image_index);
+	if (render_finished == VK_NULL_HANDLE)
+	{
+		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "No render-finished semaphore is assigned to the acquired swapchain image.");
+		return 0;
+	}
+
+	result = silk_vk_frame_slots_reset_current_fence(&silk_android_vulkan_smoke.frame_slots);
 	if (result != VK_SUCCESS)
 	{
-		silk_android_vulkan_log_result("vkResetFences", result);
+		silk_android_vulkan_log_result("vkResetFences(frame slot)", result);
 		return 0;
 	}
 
 	memset(&submit_info, 0, sizeof(submit_info));
 	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit_info.waitSemaphoreCount = 1;
-	submit_info.pWaitSemaphores = &silk_android_vulkan_smoke.image_available;
+	submit_info.waitSemaphoreCount = 1u;
+	submit_info.pWaitSemaphores = &frame_slot->image_available;
 	submit_info.pWaitDstStageMask = &wait_stage;
-	submit_info.commandBufferCount = 1;
-	submit_info.pCommandBuffers = &silk_android_vulkan_smoke.command_buffer;
-	submit_info.signalSemaphoreCount = 1;
-	submit_info.pSignalSemaphores = &silk_android_vulkan_smoke.render_finished;
+	submit_info.commandBufferCount = 1u;
+	submit_info.pCommandBuffers = &frame_slot->command_buffer;
+	submit_info.signalSemaphoreCount = 1u;
+	submit_info.pSignalSemaphores = &render_finished;
 
 	result = vkQueueSubmit(
 		silk_android_vulkan_smoke.queue,
-		1,
+		1u,
 		&submit_info,
-		silk_android_vulkan_smoke.frame_fence);
+		frame_slot->fence);
 	if (result != VK_SUCCESS)
 	{
 		silk_android_vulkan_log_result("vkQueueSubmit", result);
@@ -1080,12 +1057,15 @@ static int silk_android_vulkan_present_clear(void)
 		}
 		return 0;
 	}
+	silk_vk_frame_slots_mark_image_submitted(
+		&silk_android_vulkan_smoke.frame_slots,
+		image_index);
 
 	memset(&present_info, 0, sizeof(present_info));
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-	present_info.waitSemaphoreCount = 1;
-	present_info.pWaitSemaphores = &silk_android_vulkan_smoke.render_finished;
-	present_info.swapchainCount = 1;
+	present_info.waitSemaphoreCount = 1u;
+	present_info.pWaitSemaphores = &render_finished;
+	present_info.swapchainCount = 1u;
 	present_info.pSwapchains = &silk_android_vulkan_smoke.swapchain;
 	present_info.pImageIndices = &image_index;
 
@@ -1123,6 +1103,7 @@ static int silk_android_vulkan_present_clear(void)
 		}
 	}
 
+	silk_vk_frame_slots_advance(&silk_android_vulkan_smoke.frame_slots);
 	silk_android_vulkan_log_result("vkQueuePresentKHR", present_result);
 	__android_log_print(
 		ANDROID_LOG_INFO,
@@ -1162,6 +1143,7 @@ void silk_android_vulkan_smoke_destroy(void)
 		silk_vk_scene_shader_modules_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_shader_modules);
+		silk_vk_frame_slots_destroy(&silk_android_vulkan_smoke.frame_slots);
 
 		if (silk_android_vulkan_smoke.framebuffers != NULL)
 		{
@@ -1201,22 +1183,6 @@ void silk_android_vulkan_smoke_destroy(void)
 			vkDestroySwapchainKHR(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.swapchain, NULL);
 		}
 
-		if (silk_android_vulkan_smoke.frame_fence != VK_NULL_HANDLE)
-		{
-			vkDestroyFence(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.frame_fence, NULL);
-		}
-		if (silk_android_vulkan_smoke.image_available != VK_NULL_HANDLE)
-		{
-			vkDestroySemaphore(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.image_available, NULL);
-		}
-		if (silk_android_vulkan_smoke.render_finished != VK_NULL_HANDLE)
-		{
-			vkDestroySemaphore(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.render_finished, NULL);
-		}
-		if (silk_android_vulkan_smoke.command_pool != VK_NULL_HANDLE)
-		{
-			vkDestroyCommandPool(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.command_pool, NULL);
-		}
 
 		vkDestroyDevice(silk_android_vulkan_smoke.device, NULL);
 	}
@@ -1368,7 +1334,7 @@ static int silk_android_vulkan_smoke_create_internal(
 		return 0;
 	}
 
-	if (!silk_android_vulkan_create_frame_commands())
+	if (!silk_android_vulkan_create_frame_slots())
 	{
 		silk_android_vulkan_smoke_destroy();
 		return 0;
