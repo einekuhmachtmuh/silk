@@ -31,6 +31,8 @@ LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 	$(LOCAL_PATH)/../../src/platform/android \
 	$(LOCAL_PATH)/../../src/renderer/vulkan
 LOCAL_CFLAGS := -DSILK_BUILD_TESTS=0
+# Vulkan dispatchable handles are pointer typedefs; reject pointer-depth mismatches.
+LOCAL_CFLAGS += -Werror=incompatible-pointer-types
 LOCAL_LDLIBS := -landroid -llog -lvulkan -lm
 
 ifeq ($(SILK_DEBUG),1)
