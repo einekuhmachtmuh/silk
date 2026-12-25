@@ -60,8 +60,8 @@ Branch: `native-armv8-dev`
    - Commit `17e67db0227ae7efb78cacc600e6412fa4465845`.
 
 4. `docs/android/IMPLEMENT_PLAN.md`
-   - 補充 NativeActivity entry 的 NDK r30 linker retention contract。
-   - Commit `e3efda98d3afac705916fbdea8d27b9907d7fafe`.
+   - 補充 NativeActivity entry 的 NDK r30 linker retention contract，並將 entry 語意更正為 NativeActivity 而非 JNI。
+   - Commits `e3efda98d3afac705916fbdea8d27b9907d7fafe`、`66c0e70e918e11c045bd2b46f922187e154a0d11`.
 
 5. `docs/android/WORK_STATUS.md`
    - 加入 NativeActivity glue warning cleanup status 與 §45 根因、來源、修改、impact review、驗證限制。
