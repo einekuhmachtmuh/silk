@@ -1,99 +1,48 @@
-# Last Work Report — renderer_pick zoom validation fix
+# Last Work Report — remaining zoom-policy reference in Win32 source
 
 Date: 2026-12-25
 Branch: `native-armv8-dev`
 
 ## Cause
 
-The previous camera change removed `SILK_CAMERA_MIN_ZOOM_FACTOR` and
-`SILK_CAMERA_MAX_ZOOM_FACTOR` from `camera.h`, correctly eliminating the
-arbitrary cumulative [1, 8] zoom range. The orthographic pointer-ray builder
-in `src/renderer_pick.c` still referenced both deleted macros at lines 56–57.
-Because `renderer_pick.c` is compiled as a separate C translation unit, the
-macros being absent from the header produces the two undeclared-identifier
-errors reported by the user.
+The reported failure is an environment preflight rejection, not a C syntax error from the Android NDK compiler. `scripts/build.sh:42` invokes `scripts/check_android_env.sh --build`; its repository consistency phase scans every C/H file below `src/` for the deleted zoom-policy identifiers.
 
-This is a stale source dependency, not a Clang/NDK syntax issue. Reintroducing
-the macros or restoring a [1, 8] check would contradict the current camera
-contract and would silently keep picking from following zoom values outside
-that range.
+The previous change removed the last Android picker reference in `src/renderer_pick.c`, but a full tracked-source audit found two remaining references in `src/win32_app.c`, inside `silk_win32_run_input_integration_tests()`:
+
+```c
+app.camera.zoom_factor > SILK_CAMERA_MIN_ZOOM_FACTOR &&
+app.camera.zoom_factor <= SILK_CAMERA_MAX_ZOOM_FACTOR
+```
+
+Android.mk does not compile `win32_app.c`, so this file is not an Android NDK translation unit. Nevertheless, the checker deliberately scans shared source for removed API identifiers, and its failure was correct. Removing the checker or restoring the old macros would conceal the stale dependency and reintroduce the obsolete policy.
 
 ## Changes
 
-- `src/renderer_pick.c`: retain the existing finite-value guard and replace
-  the deleted min/max comparisons with `camera->zoom_factor <= 0.0f`.
-  The ray still uses
-  `view_height = overview_height / zoom_factor`, matching the orthographic
-  camera projection for every accepted positive finite factor.
-- `tests/android/android_core_app_test.c`: add
-  `silk_test_pointer_ray_zoom_range`. It checks ray construction at zoom
-  factors 0.5 and 10, verifies the pointer-ray lateral origin offset follows
-  the zoomed orthographic view height, and checks that zero zoom is rejected
-  without modifying the output ray.
-- `scripts/check_android_env.sh`: scan every C/H source file below `src/`
-  for references to the removed policy identifiers, and require the new
-  pointer-ray regression in the core host tests.
-- `docs/android/WORK_STATUS.md`: add §48 and update the current picking /
-  zoom verification status.
-- `docs/LAST_WORK_REPORT.md`: this complete report.
-
-No camera API, zoom limits, touch ownership, scene geometry, Vulkan ABI,
-shader, Android.mk source list, APK configuration or saved test log was
-changed.
+- `src/win32_app.c`: include `silk_math.h`; replace the obsolete [1,8] assertion with a Debug integration assertion that the zoom factor remains finite and positive and increases after a positive wheel event. The existing mouse-wheel message routing and the out-of-client no-change test remain intact.
+- `scripts/check_android_env.sh`: retain the source-wide C/H prohibition, now report exact matching file/line entries, and distinguish grep's no-match status (1) from an actual scan error.
+- `docs/android/WORK_STATUS.md`: update current zoom/picking state and add §49.
+- `docs/LAST_WORK_REPORT.md`: replace this report with the present diagnosis, changes, impact review and verification boundary.
 
 ## Recursive impact review
 
-- **Camera/picker contract:** both camera zoom and pointer-ray construction
-  now accept positive finite zoom factors, not a duplicated fixed policy
-  range. Both calculate orthographic height from
-  `overview_height / zoom_factor`.
-- **Numerics:** zero/negative/non-finite factors remain rejected. The camera
-  zoom API continues to reject candidate states whose focus or orthographic
-  MVP cannot be represented. This picker change does not relax that camera
-  projection validity gate.
-- **Input path:** pointer ray is shared by nearest-hit picking and drag-plane
-  input; it now scales consistently with camera zoom below 1 and above 8.
-  Hit ordering, occlusion precedence, body-local transform, barycentric
-  interpolation and drag ownership are unchanged.
-- **Build/test graph:** the core host runner already compiles
-  `src/renderer_pick.c`; no new translation unit or Android.mk entry is
-  needed. The new test is registered in the existing core test executable.
-  Environment validation now checks the whole C/H source tree, preventing
-  another removed-macro reference in a different translation unit.
-- **Legacy behavior:** `silk.html`'s historical zoom UI still clamps its
-  original HTML zoom factor to [1,8]. Native's user-specified contract
-  explicitly removes that range; the HTML source is reference evidence,
-  not a reason to reintroduce the native clamp.
+- **Shared camera policy:** `camera.c` continues to validate a positive finite float; candidate zooms remain subject to focus and orthographic-MVP representability checks. The per-event wheel delta guard remains separate from any accumulated zoom-factor bound. No min/max zoom range was reintroduced.
+- **Win32 integration test:** the new check uses the value before the wheel event as a baseline. `silk_camera_zoom_at()` multiplies by `exp(wheel_delta * 0.0019)`, so a positive wheel delta should increase the factor. The finite/positive check directly matches the shared camera contract.
+- **Android target:** Android.mk's source list remains unchanged and does not include `win32_app.c`. No Android entry, input owner, picker, renderer, Vulkan resource, shader ABI, asset or APK packaging path changed.
+- **Regression/checker:** the existing Android core pointer-ray regression continues to cover zoom factors 0.5 and 10 and failure-atomic rejection of zero. The checker still scans all C/H source, including adapters not built by Android; it now produces actionable diagnostics rather than weakening the rule.
+- **Legacy semantics:** `silk.html` still clamps its original UI zoom to [1,8]. The native branch's `WORK_PROMPT.txt` explicitly removes cumulative zoom bounds; the legacy HTML clamp is not a reason to keep the old constraint in native source.
 
 ## Evidence read
 
-- `docs/WORK_PROMPT.txt`.
-- `docs/LAST_WORK_REPORT.md` and `docs/android/WORK_STATUS.md`.
-- Full `tests/compile.log`: 156 lines. It records a previous NDK r30,
-  API 31, arm64-v8a Debug compile/link, SPIR-V validation and APK
-  alignment/signature/package success. It contains a `renderer_pick.c`
-  compile command but no error matching the user's new diagnostic.
-- Full `tests/debug.log`: 171 lines. It records Xiaomi 22041219NY,
-  Android 12/API 31, Mali-G57 MC2, renderer initialization and single-pointer
-  camera/stocking/skirt events. It has no new zoom-range or pointer-ray test.
-- `docs/android/legacy/SILK_REF.md` orthographic camera/ray sections and
-  source lines in `silk.html` for `zoomAnchor`, `placeZoom`,
-  `zoomAt` and wheel handling.
+- `docs/WORK_PROMPT.txt`, previous `docs/LAST_WORK_REPORT.md`, and `docs/android/WORK_STATUS.md`.
+- Full `tests/compile.log` (156 lines) and `tests/debug.log` (171 lines).
+- All 67 tracked `src/**/*.c` and `src/**/*.h` files; before the fix, only `src/win32_app.c` retained the two removed identifiers.
+- `src/camera.c`, `src/camera.h`, `src/silk_math.h`, `src/math.c`, `src/app.h`, `src/win32_app.c`, `android/jni/Android.mk`, `scripts/test_android_core.sh`, and the checker/build scripts.
+- `docs/android/legacy/SILK_REF.md` orthographic camera/ray sections and the actual `silk.html` `placeZoom`, `zoomAt` and wheel handler.
 
-## Commit
-
-This report is included in the same commit as the source/test/checker fix;
-the commit SHA is recorded by the repository after branch update.
+The saved compile log is a previous successful NDK r30 / API 31 / arm64-v8a Debug build and APK validation snapshot. It predates the current change and does not contain this preflight failure. The saved device log is also a previous session and cannot validate this source change. Neither log was modified.
 
 ## Verification boundary
 
-The regression and checker changes are source-level only in this environment.
-No local repository checkout, pinned Android NDK/SDK, MSYS2 CLANG64 or adb is
-available here. Therefore `scripts/test_android_core.sh`,
-`scripts/check_android_env.sh`, NDK Debug/Release build, APK packaging and
-device testing were not run. No PASS is claimed.
+GitHub source was modified and subsequently read back for verification. The active runtime has no local repository checkout, pinned Android NDK/SDK, MSYS2 CLANG64 or adb. Consequently, `bash -n`, `scripts/check_android_env.sh --build`, POSIX host regression runners, NDK Debug/Release builds, APK packaging and device tests were not run. No test or build PASS is claimed.
 
-The saved compile log predates this fix and must not be treated as validation
-of the current branch. After the user reruns the pinned Debug build, the new
-actual output should replace `tests/compile.log`; that log must not be
-manually edited to simulate a successful build.
+After this commit, run `bash -n scripts/check_android_env.sh`, `bash scripts/check_android_env.sh --build`, and then the Debug build on the pinned MSYS2 CLANG64 / NDK r30 host. Replace `tests/compile.log` only with the real output from that build.

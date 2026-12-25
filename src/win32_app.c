@@ -1,6 +1,7 @@
 #include "app.h"
 #include "debug.h"
 #include "renderer_pick.h"
+#include "silk_math.h"
 
 #include <wchar.h>
 #include <windowsx.h>
@@ -1038,15 +1039,19 @@ int silk_win32_run_input_integration_tests(void)
 	wheel_point.y = client_height / 2;
 	if (!ClientToScreen(window, &wheel_point))
 		goto cleanup;
-	SendMessageW(
-		window,
-		WM_MOUSEWHEEL,
-		MAKEWPARAM(0u, WHEEL_DELTA),
-		MAKELPARAM(wheel_point.x, wheel_point.y));
-	SILK_WIN32_INPUT_TEST_CHECK(
-		app.camera.zoom_factor > SILK_CAMERA_MIN_ZOOM_FACTOR &&
-		app.camera.zoom_factor <= SILK_CAMERA_MAX_ZOOM_FACTOR,
-		"wheel screen coordinates are converted to client coordinates before zoom");
+	{
+		const float zoom_before = app.camera.zoom_factor;
+		SendMessageW(
+			window,
+			WM_MOUSEWHEEL,
+			MAKEWPARAM(0u, WHEEL_DELTA),
+			MAKELPARAM(wheel_point.x, wheel_point.y));
+		SILK_WIN32_INPUT_TEST_CHECK(
+			silk_math_is_finite_float(app.camera.zoom_factor) &&
+			app.camera.zoom_factor > 0.0f &&
+			app.camera.zoom_factor > zoom_before,
+			"wheel screen coordinates are converted to client coordinates before zoom");
+	}
 
 	outside_point.x = client_width + 8;
 	outside_point.y = client_height + 8;

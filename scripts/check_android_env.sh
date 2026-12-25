@@ -392,7 +392,15 @@ grep -q 'silk_body_pose_evaluate_body_transform' src/core_app.c || fail "CoreApp
 grep -q 'AChoreographer_postFrameCallback64' src/platform/android/android_entry.c || fail "NativeActivity must schedule simulation from the display frame callback."
 grep -q 'SURFACE_OWNED_UNTIL_UP' src/touch_gesture.h || fail "Portable touch state must preserve a non-camera owner until UP/CANCEL."
 grep -q 'silk_camera_store_zoom_factor' src/camera.c || fail "Camera zoom must reject values outside the positive finite float range."
-if grep -REq --include='*.c' --include='*.h' 'SILK_CAMERA_(MIN|MAX)_ZOOM_FACTOR' src; then fail "Removed camera zoom policy identifiers must not be referenced by any C/H source file."; fi
+if zoom_policy_references="$(grep -nRE --include='*.c' --include='*.h' 'SILK_CAMERA_(MIN|MAX)_ZOOM_FACTOR' src)"; then
+	fail "Removed camera zoom policy identifiers remain in C/H source files:
+$zoom_policy_references"
+else
+	zoom_policy_grep_status=$?
+	if [[ "$zoom_policy_grep_status" -ne 1 ]]; then
+		fail "Could not complete the source-wide camera zoom identifier scan (grep status=$zoom_policy_grep_status)."
+	fi
+fi
 grep -q 'silk_test_pointer_ray_zoom_range' tests/android/android_core_app_test.c || fail "Core host tests must verify pointer-ray zoom factors below one and above eight."
 grep -q 'android_debug_scope.c' android/jni/Android.mk || fail "Android.mk must compile the Debug-only Android profiling adapter."
 grep -q -- '-lvulkan' android/jni/Android.mk || fail "Android.mk must link the Vulkan loader."

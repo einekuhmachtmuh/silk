@@ -33,7 +33,7 @@
 | Android APK | Saved Debug APK was aligned, signed and verified; current §46/§47 source does not yet have a rebuilt APK | The 156-line log records APK ZIP alignment, v3 signature verification, arm64-v8a native library/assets presence and ELF dynamic-section checks. It predates current gesture, zoom and ABI-v2 source changes. |
 | Android 實機測試 | Saved device log records renderer initialization and input-owner/drag events; current §46/§47 changes await a new run | `tests/debug.log` (171 lines; blob `7d666ae25883e40cb36f4fcd70d289a2d8f0ee6b`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, surface/swapchain and depth-tested renderer initialization, CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED events and drag releases. No pinch/handoff or ABI-v2 diagnostic is present; final event is NativeActivity destruction request, without `SESSION_END` or fatal stack. |
 | Camera/garment touch input | User confirms camera rotation, stocking drag and skirt drag function; second-finger takeover still needs device verification | The saved device log independently records CAMERA／STOCKING_DRAG／SKIRT_DRAG owner events and DRAG_END. It does not contain multi-touch takeover or pinch-range diagnostics; those are new source changes in §46. |
-| Zoom／gesture handoff and picking | Source fix committed; host/NDK/device verification pending | renderer_pick.c previously referenced the deleted SILK_CAMERA_MIN/MAX_ZOOM_FACTOR identifiers, causing the reported undeclared-identifier errors. It now validates positive finite zoom and uses the same overview_height / zoom_factor as the camera projection. A core regression covers 0.5 and 10 plus failure-atomic rejection of zero; environment checker scans all src C/H files for stale identifiers. |
+| Zoom／gesture handoff and picking | Picker and shared Win32 input regression now follow the positive-finite zoom contract; host/NDK/device verification pending | renderer_pick.c validates positive finite zoom and uses overview_height / zoom_factor. A follow-up source audit found the remaining deleted-macro references in the Win32-only Debug mouse-wheel integration test in src/win32_app.c; that assertion now checks finite positive zoom and a successful positive-wheel increase. The environment checker continues scanning all src C/H files and now reports matching file/line locations. |
 | CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; the saved device log confirms renderer initialization but not full scene submission or material rendering |
 | 視覺／物理驗收 | Partial renderer source integration; final optical/visual acceptance remains open | Transparent two-sided HOSIERY draws are source-integrated, but the supplied screenshot is a close-up rather than final material validation. UV, wale/stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and image-based comparison remain outstanding; no 120D physical-material claim is made |
 
@@ -1744,3 +1744,38 @@ Source commit:
   `scripts/check_android_env.sh`，再重跑 NDK Debug build。若 build
   成功，需以新的實際輸出取代 `tests/compile.log`，不可沿用舊
   successful snapshot。
+
+
+## 49. 2026-12-25 修正 Android preflight 偵測到的 Win32 舊 zoom macro 引用
+
+### Root cause
+
+- 使用者貼出的失敗發生於 `scripts/build.sh` 呼叫 environment preflight 的第 42 行；真正失敗階段是 checker 的 repository source consistency check，不是 NDK／Clang 語法解析。
+- 上一輪已修正 Android picker 的 `src/renderer_pick.c`，但全樹 C/H 掃描也會涵蓋未納入 Android target 的 `src/win32_app.c`。
+- 該檔 `silk_win32_run_input_integration_tests()` 的 wheel regression assertion 仍比較已移除的 `SILK_CAMERA_MIN_ZOOM_FACTOR` 與 `SILK_CAMERA_MAX_ZOOM_FACTOR`。這是唯一剩餘的 tracked `src/**/*.c`／`src/**/*.h` 命中。
+- `android/jni/Android.mk` 沒有編譯 `win32_app.c`；它不會造成 Android translation unit 的 undeclared-identifier error，但 checker 的全 source contract 會正確拒絕殘留引用。不能藉由縮小掃描範圍或重新定義舊 macro 來掩蓋它。
+
+### Changes
+
+- `src/win32_app.c`：加入 `silk_math.h`，將 Debug mouse-wheel integration assertion 改為檢查 zoom factor finite、positive，且正向 wheel event 後倍率確實增加。這驗證 shared camera contract 與事件效果，不再假設累積 zoom factor 有固定上限。
+- `scripts/check_android_env.sh`：保留整個 `src/` 的 C/H 掃描；改為輸出 grep 命中的檔案與行號，並區分「沒有命中」與 grep 掃描錯誤，避免把掃描失敗當成通過。
+- 更新本節狀態及本報告。沒有修改 camera API／數值政策、Android.mk source graph、touch ownership、renderer、Vulkan ABI、shader、assets 或 saved logs。
+
+### Recursive impact review
+
+- **Camera contract:** `camera.c` 的 zoom 驗證仍是正有限 float，zoom wheel 的單次 event delta guard 仍獨立限制每次輸入；本次沒有增加累積 zoom min/max。
+- **Win32 adapter:** 修改位於 Debug-only input integration test，不改 WM_MOUSEWHEEL routing、ScreenToClient、client bounds、pointer ownership 或 camera update implementation。新 assertion 以 wheel 前倍率作比較，正向 delta 的預期增加與 `silk_camera_zoom_at()` 的正指數方向一致。
+- **Android build graph:** Android.mk 仍不編譯 `win32_app.c`；Android source list、NDK flags、link dependencies、APK packaging 與 runtime assets 不變。全 source scan 仍涵蓋此 adapter，確保共用 camera header 移除舊識別符後所有 C/H source 一致。
+- **Tests/checker:** Android core regression 原有 0.5／10 ray test 未更動；新 Win32 assertion 不等於已執行 Win32 integration test。checker 新增路徑／行號診斷，不放寬舊 macro prohibition。
+- **Legacy reference:** `silk.html` 的原始 UI 仍 clamp zoom 到 [1,8]；本 branch 的 WORK_PROMPT 明確要求 native zoom 不設累積倍率界限，因此 native Win32 regression 應驗證 positive finite contract，而不是複製舊 HTML policy。
+
+### Evidence and verification boundary
+
+- 已重新讀取 `docs/WORK_PROMPT.txt`、前一版 `docs/LAST_WORK_REPORT.md`、`docs/android/WORK_STATUS.md)，以及完整 `tests/compile.log`（156 lines）與 `tests/debug.log`（171 lines）。
+- 已檢查 `src/` 下全部 67 個 tracked C/H files：修改前唯一仍引用舊 zoom identifiers 的檔案是 `src/win32_app.c`，位置在 wheel integration test；`renderer_pick.c`、camera core 及其餘 source 均沒有此引用。
+- 已讀取 `android/jni/Android.mk`、`scripts/test_android_core.sh`、`camera.c`、`silk_math.h)、`SILK_REF.md` 的 orthographic camera／ray sections，以及 `silk.html` 的 `placeZoom`／`zoomAt`／wheel implementation。
+- `tests/compile.log` 是先前 NDK r30／API 31／arm64-v8a Debug build、SPIR-V validation、APK alignment/signature verification 的成功 snapshot；不包含這次 preflight failure，也不驗證本次修正。 `tests/debug.log` 是舊裝置 session，沒有本次程式變更的 runtime evidence。兩份 log 均未修改。
+- 目前執行環境沒有 repository checkout、pinned NDK／SDK、MSYS2 CLANG64 或 adb。因此未執行 `bash -n`、`scripts/check_android_env.sh`、POSIX host tests、NDK Debug／Release build、APK packaging 或實機測試；不宣稱 PASS。GitHub source read-back 與檔案差異檢視只屬 source-level verification。
+- 後續應在 pinned MSYS2 CLANG64 + NDK r30 環境執行 `bash -n scripts/check_android_env.sh`、`bash scripts/check_android_env.sh --build`，再重跑 Debug build。成功 build 後才以真實輸出更新 `tests/compile.log`；不得人工修改 log。
+
+Commit: 本報告、工作狀態、source 與 checker 一併納入本次 branch commit。
