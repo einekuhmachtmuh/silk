@@ -133,3 +133,13 @@ was executed. Existing compile/debug logs predate ABI-v2 and are not current
 verification. Branch has no GitHub Actions workflow under `.github/workflows/`.
 The current renderer is source-integrated but unverified on the target device.
 
+### ABI host-contract follow-up
+
+Commit
+[877e661b7cf9e1077c4ad7808df75cf8acd6571c](https://github.com/einekuhmachtmuh/silk/commit/877e661b7cf9e1077c4ad7808df75cf8acd6571c)
+adds `scene_abi.c` to the core POSIX host runner and a test that
+`silk_vk_scene_abi_contract_version()` equals
+`SILK_VK_SCENE_ABI_VERSION`. It also makes extreme zoom-projection fixtures
+deterministic by setting explicit overview heights for vertical projection
+underflow and overflow. These tests have not been executed in this environment.
+

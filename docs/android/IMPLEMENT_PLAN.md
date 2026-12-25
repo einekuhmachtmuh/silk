@@ -670,7 +670,8 @@ scene; HOSIERY visual acceptance remains a separate later milestone.
 - Current GLSL does not sample UV or consume rest-wale/stretch, and this change
   does not establish any visual material response. No denier-derived opacity,
   pore size, yarn diameter, transmission, IOR or roughness is inferred.
-- Host fixtures cover UV/height/wale/stretch mapping and failure-atomic
-  rejection of non-finite UV/height/stretch; the complete tests/checker/build
-  still must be run for the current branch.
+- Host fixtures cover UV/height/wale/stretch mapping, runtime ABI version
+  query and failure-atomic rejection of non-finite UV/height/stretch. The
+  core host runner links `scene_abi.c`; the complete tests/checker/build still
+  must be run for the current branch.
 
