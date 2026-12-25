@@ -1327,7 +1327,7 @@ the interpolated world position/normal/wale direction. The pipeline still binds
 all four ABI-v2 vertex attributes.
 
 The frame UBO adds `camera_forward[4]` at byte 160. The CPU builder copies the normalized world-space camera forward direction; the fragment shader uses its negation as the constant orthographic view direction, validates the
-inputs and finite float range, and writes homogeneous w=1. The GLSL frame block
+unit-length vector and writes homogeneous w=0. The GLSL frame block
 matches the 176-byte C std140 layout. The SPIR-V checker verifies five frame
 members and offsets 0/64/128/144/160, active vertex inputs 0/1/3, and vertex to
 fragment varying locations 0/1/2. Manifest schema and scene ABI version are 3.
@@ -1338,7 +1338,7 @@ normal flag, and `parameters.zw` are provisional wale/course roughness inputs
 for HOSIERY. Opaque material retains its original Lambert path.
 
 **Resource/performance impact:** vertex payload remains 48 bytes; the added
-camera point costs 16 bytes per frame-slot UBO. No new descriptor, texture,
+camera-forward vector costs 16 bytes per frame-slot UBO. No new descriptor, texture,
 image, render pass, pipeline count or GPU resource owner is introduced. No
 performance improvement is claimed.
 
