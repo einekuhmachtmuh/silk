@@ -2192,17 +2192,6 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 #endif
 	vkCmdEndRenderPass(frame_slot->command_buffer);
 
-#if SILK_DEBUG
-	if (silk_android_vulkan_smoke.timestamp_queries_enabled)
-	{
-		vkCmdWriteTimestamp(
-			frame_slot->command_buffer,
-			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-			silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
-			1u);
-	}
-#endif
-
 	result = vkEndCommandBuffer(frame_slot->command_buffer);
 #if SILK_DEBUG
 	if (command_timer_valid &&
