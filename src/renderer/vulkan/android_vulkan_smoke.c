@@ -2,6 +2,7 @@
 
 #include "android_vulkan_smoke.h"
 #include "scene_pipeline_layout.h"
+#include "scene_graphics_pipeline.h"
 #include "scene_shader_modules.h"
 
 #include <android/log.h>
@@ -22,6 +23,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkDevice device;
 	SilkVkSceneShaderModules scene_shader_modules;
 	SilkVkScenePipelineLayout scene_pipeline_layout;
+	VkPipeline scene_graphics_pipeline;
 	VkQueue queue;
 	uint32_t queue_family_index;
 	uint32_t present_queue_family_index;
@@ -1145,6 +1147,9 @@ void silk_android_vulkan_smoke_destroy(void)
 			}
 		}
 
+		silk_vk_scene_graphics_pipeline_destroy(
+			silk_android_vulkan_smoke.device,
+			&silk_android_vulkan_smoke.scene_graphics_pipeline);
 		silk_vk_scene_pipeline_layout_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_pipeline_layout);
@@ -1308,13 +1313,30 @@ static int silk_android_vulkan_smoke_create_internal(
 		return 0;
 	}
 
-	if (!silk_android_vulkan_create_swapchain() ||
-		!silk_android_vulkan_create_frame_commands())
+	if (!silk_android_vulkan_create_swapchain())
 	{
 		if (silk_android_vulkan_smoke_retry(window, asset_manager, allow_retry))
 		{
 			return 1;
 		}
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+
+	if (!silk_vk_scene_graphics_pipeline_create(
+		silk_android_vulkan_smoke.physical_device,
+		silk_android_vulkan_smoke.device,
+		silk_android_vulkan_smoke.render_pass,
+		&silk_android_vulkan_smoke.scene_shader_modules,
+		&silk_android_vulkan_smoke.scene_pipeline_layout,
+		&silk_android_vulkan_smoke.scene_graphics_pipeline))
+	{
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+
+	if (!silk_android_vulkan_create_frame_commands())
+	{
 		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}

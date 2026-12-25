@@ -20,6 +20,7 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/renderer/vulkan/android_vulkan_smoke.c \
 	../../src/renderer/vulkan/scene_shader_modules.c \
 	../../src/renderer/vulkan/scene_pipeline_layout.c \
+	../../src/renderer/vulkan/scene_graphics_pipeline.c \
 	../../src/renderer/vulkan/scene_abi.c
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 	$(LOCAL_PATH)/../../src/platform/android \
@@ -39,7 +40,8 @@ ifeq ($(SILK_BUILD_TESTS),1)
 $(error SILK_BUILD_TESTS=1 is not supported yet: portable Android test targets have not been implemented)
 endif
 
-# Apply after all mode-specific flags so this is the final optimization level for this module.
+# ndk-build's NDK_DEBUG defaults to -O0 and NDK_DEBUG=0 defaults to -O2.
+# Module-specific LOCAL_CFLAGS appear later and keep both modes at -O3.
 LOCAL_CFLAGS += -O3
 
 LOCAL_STATIC_LIBRARIES := android_native_app_glue
