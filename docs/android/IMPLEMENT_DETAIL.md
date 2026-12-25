@@ -1017,4 +1017,12 @@ src/renderer/vulkan/scene_gpu_geometry.c/.h owns a single combined vertex/index 
 - The environment checker verifies the new source/header, Android.mk inclusion, host-visible memory selection, non-coherent flush path, smoke creation/destruction wiring and the scene-inventory call site. This is static contract checking only.
 - This initialization-only upload is not CPU frame preparation or a Vulkan draw pass; it therefore does not claim the required per-frame CPU/GPU profiling milestone is complete. The first actual frame-preparation/draw implementation must add the bounded Debug CPU scopes and fence-protected GPU timestamp query ring in the same change.
 
+### 22.8 Topology-checked dynamic geometry upload API
+
+- `silk_vk_scene_gpu_geometry_update()` now updates the existing combined host-visible vertex/index allocation from a newly packed CPU snapshot. It validates the source geometry and rejects changed aggregate counts or per-mesh topology/layout keys before mapping the allocation.
+- The caller must first wait for every submission that can read this buffer (normally the owning frame-slot fence), then call the update; subsequent queue submission must occur after the host write and any required non-coherent flush. The function does not wait on a queue, reset a fence, submit commands or create a second resource owner.
+- Vertex and index bytes are both copied, so the upload does not silently assume indices are immutable when the source snapshot changes. Updated mesh bounds/ranges are published only after mapping/copy/flush succeeds.
+- This API is not yet called by NativeActivity or a render loop. The current one-shot smoke still uploads only during initialization and still does not bind the buffer or draw. No frame-slot ring or multi-frame synchronization has been implemented; the caller-side fence contract must be completed before integration.
+- The API is source-integrated but is newer than the saved Debug build and device logs. It has not been compiled, run, or device-tested. The first frame-preparation/draw integration must add the required bounded CPU scopes and fence-protected GPU timestamp query ring in the same implementation chunk.
+
 The bootstrap upload does not change the expected clear-only output. Debug/Release NDK builds, APK packaging and physical-device upload evidence remain pending for this source snapshot.
