@@ -1790,7 +1790,7 @@ Commit: 本報告、工作狀態、source 與 checker 一併納入本次 branch 
 - `android_vulkan_smoke.c`：把 provisional wale/course roughness 0.34/0.48 明確送入原有 push constants；preview opacity 0.50 與雙面 flag 不變。
 - `check_vulkan_shader_abi.py`：manifest schema 3，檢查五個 UBO members、offsets、active vertex inputs 0/1/3、vertex-fragment varyings 0/1/2 及 176-byte frame block。
 - `check_android_env.sh`：加入 ABI-v3 size/offset、camera-forward direction、anisotropic shader 與 rest-wale consumption 的 source checks。
-- `android_core_app_test.c`：新增 normalized camera-forward direction 的 CPU UBO regression assertion。
+- `android_core_app_test.c`：新增 normalized camera-forward direction regression，以及 non-unit vector failure-atomic rejection assertion。
 
 ### 影響與未變更項目
 
