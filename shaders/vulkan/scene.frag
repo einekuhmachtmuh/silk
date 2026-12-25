@@ -1,11 +1,15 @@
 #version 450
 
+const float SILK_PI = 3.14159265358979323846;
+const vec3 SILK_DIELECTRIC_F0 = vec3(0.04);
+
 layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 {
 	mat4 view_projection;
 	mat4 body_model;
 	vec4 light_direction;
 	vec4 lighting;
+	vec4 camera_position;
 } frame_data;
 
 layout(push_constant, std430) uniform MaterialPushConstants
@@ -14,20 +18,124 @@ layout(push_constant, std430) uniform MaterialPushConstants
 	vec4 parameters;
 } material_data;
 
-layout(location = 0) in vec3 in_world_normal;
+layout(location = 0) in vec3 in_world_position;
+layout(location = 1) in vec3 in_world_normal;
+layout(location = 2) in vec3 in_world_wale;
 layout(location = 0) out vec4 out_color;
+
+float silk_anisotropic_lambda(
+	vec3 direction,
+	vec3 normal,
+	vec3 wale,
+	vec3 course,
+	float alpha_wale,
+	float alpha_course)
+{
+	float normal_dot_direction = max(dot(normal, direction), 1.0e-5);
+	float wale_dot_direction = dot(wale, direction);
+	float course_dot_direction = dot(course, direction);
+	float slope_squared =
+		(alpha_wale * alpha_wale * wale_dot_direction * wale_dot_direction +
+		 alpha_course * alpha_course * course_dot_direction * course_dot_direction) /
+		(normal_dot_direction * normal_dot_direction);
+	return 0.5 * (sqrt(1.0 + slope_squared) - 1.0);
+}
+
+vec3 silk_hosiery_dielectric_lighting(
+	vec3 normal,
+	vec3 wale,
+	vec3 view_direction,
+	vec3 light_direction,
+	vec3 base_color)
+{
+	vec3 tangent_wale = wale - normal * dot(wale, normal);
+	float tangent_length_squared = dot(tangent_wale, tangent_wale);
+	if (tangent_length_squared > 1.0e-12)
+	{
+		tangent_wale *= inversesqrt(tangent_length_squared);
+	}
+	else
+	{
+		vec3 fallback_axis = abs(normal.z) < 0.999
+			? vec3(0.0, 0.0, 1.0)
+			: vec3(0.0, 1.0, 0.0);
+		tangent_wale = normalize(cross(fallback_axis, normal));
+	}
+
+	vec3 tangent_course = normalize(cross(normal, tangent_wale));
+	vec3 half_vector_sum = light_direction + view_direction;
+	float half_length_squared = dot(half_vector_sum, half_vector_sum);
+	float normal_dot_light = max(dot(normal, light_direction), 0.0);
+	float normal_dot_view = max(dot(normal, view_direction), 1.0e-5);
+	if (normal_dot_light <= 0.0 || half_length_squared <= 1.0e-12)
+		return base_color * max(frame_data.lighting.x, 0.0);
+
+	vec3 half_vector = half_vector_sum * inversesqrt(half_length_squared);
+	float normal_dot_half = max(dot(normal, half_vector), 0.0);
+	float view_dot_half = max(dot(view_direction, half_vector), 0.0);
+
+	/* Provisional appearance inputs; not measured hosiery parameters. */
+	float roughness_wale = clamp(material_data.parameters.z, 0.045, 1.0);
+	float roughness_course = clamp(material_data.parameters.w, 0.045, 1.0);
+	float alpha_wale = roughness_wale * roughness_wale;
+	float alpha_course = roughness_course * roughness_course;
+	float wale_half = dot(tangent_wale, half_vector);
+	float course_half = dot(tangent_course, half_vector);
+	float distribution_denominator =
+		(wale_half * wale_half) / (alpha_wale * alpha_wale) +
+		(course_half * course_half) / (alpha_course * alpha_course) +
+		normal_dot_half * normal_dot_half;
+	float distribution =
+		1.0 / max(SILK_PI * alpha_wale * alpha_course *
+			distribution_denominator * distribution_denominator, 1.0e-7);
+
+	float lambda_view = silk_anisotropic_lambda(
+		view_direction, normal, tangent_wale, tangent_course,
+		alpha_wale, alpha_course);
+	float lambda_light = silk_anisotropic_lambda(
+		light_direction, normal, tangent_wale, tangent_course,
+		alpha_wale, alpha_course);
+	float geometry = 1.0 / (1.0 + lambda_view + lambda_light);
+	float fresnel_weight = pow(1.0 - view_dot_half, 5.0);
+	vec3 fresnel = SILK_DIELECTRIC_F0 +
+		(1.0 - SILK_DIELECTRIC_F0) * fresnel_weight;
+	vec3 specular = distribution * geometry * fresnel /
+		max(4.0 * normal_dot_light * normal_dot_view, 1.0e-5);
+	vec3 diffuse = base_color * (vec3(1.0) - fresnel) / SILK_PI;
+	float ambient_intensity = max(frame_data.lighting.x, 0.0);
+	float diffuse_intensity = max(frame_data.lighting.y, 0.0);
+	return base_color * ambient_intensity +
+		(diffuse + specular) * (normal_dot_light * diffuse_intensity);
+}
 
 void main()
 {
 	vec3 normal = normalize(in_world_normal);
-	if (material_data.parameters.y > 0.5 && !gl_FrontFacing)
+	bool hosiery_material = material_data.parameters.y > 0.5;
+	if (hosiery_material && !gl_FrontFacing)
 		normal = -normal;
+
 	vec3 light_direction = normalize(-frame_data.light_direction.xyz);
-	float diffuse = max(dot(normal, light_direction), 0.0);
-	float ambient_intensity = max(frame_data.lighting.x, 0.0);
-	float diffuse_intensity = max(frame_data.lighting.y, 0.0);
+	vec3 lit_color;
+	if (hosiery_material)
+	{
+		vec3 view_direction = normalize(frame_data.camera_position.xyz - in_world_position);
+		lit_color = silk_hosiery_dielectric_lighting(
+			normal,
+			in_world_wale,
+			view_direction,
+			light_direction,
+			material_data.base_color.rgb);
+	}
+	else
+	{
+		float diffuse = max(dot(normal, light_direction), 0.0);
+		float ambient_intensity = max(frame_data.lighting.x, 0.0);
+		float diffuse_intensity = max(frame_data.lighting.y, 0.0);
+		lit_color = material_data.base_color.rgb *
+			(ambient_intensity + diffuse_intensity * diffuse);
+	}
+
 	float opacity = clamp(material_data.parameters.x, 0.0, 1.0);
-	vec3 lit_color = material_data.base_color.rgb *
-		(ambient_intensity + diffuse_intensity * diffuse);
 	out_color = vec4(lit_color, material_data.base_color.a * opacity);
 }
