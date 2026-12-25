@@ -284,7 +284,9 @@ static void silk_android_recreate_vulkan_smoke(
 #endif
 
 	silk_android_vulkan_smoke_destroy();
-	if (app->window != NULL && !silk_android_vulkan_smoke_create(app->window))
+	if (app->window != NULL &&
+		(app->activity == NULL || app->activity->assetManager == NULL ||
+		 !silk_android_vulkan_smoke_create(app->window, app->activity->assetManager)))
 	{
 		__android_log_write(
 			ANDROID_LOG_ERROR,

@@ -1,6 +1,7 @@
 #define VK_USE_PLATFORM_ANDROID_KHR
 
 #include "android_vulkan_smoke.h"
+#include "scene_shader_modules.h"
 
 #include <android/log.h>
 #include <vulkan/vulkan.h>
@@ -18,6 +19,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkSurfaceKHR surface;
 	VkPhysicalDevice physical_device;
 	VkDevice device;
+	SilkVkSceneShaderModules scene_shader_modules;
 	VkQueue queue;
 	uint32_t queue_family_index;
 	uint32_t present_queue_family_index;
@@ -1141,6 +1143,10 @@ void silk_android_vulkan_smoke_destroy(void)
 			}
 		}
 
+		silk_vk_scene_shader_modules_destroy(
+			silk_android_vulkan_smoke.device,
+			&silk_android_vulkan_smoke.scene_shader_modules);
+
 		if (silk_android_vulkan_smoke.framebuffers != NULL)
 		{
 			for (index = 0; index < silk_android_vulkan_smoke.image_count; ++index)
@@ -1220,9 +1226,15 @@ void silk_android_vulkan_smoke_destroy(void)
 	memset(&silk_android_vulkan_smoke, 0, sizeof(silk_android_vulkan_smoke));
 }
 
-static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int allow_retry);
+static int silk_android_vulkan_smoke_create_internal(
+	ANativeWindow *window,
+	AAssetManager *asset_manager,
+	int allow_retry);
 
-static int silk_android_vulkan_smoke_retry(ANativeWindow *window, int allow_retry)
+static int silk_android_vulkan_smoke_retry(
+	ANativeWindow *window,
+	AAssetManager *asset_manager,
+	int allow_retry)
 {
 	int retry_result;
 
@@ -1242,18 +1254,21 @@ static int silk_android_vulkan_smoke_retry(ANativeWindow *window, int allow_retr
 		silk_android_vulkan_result_name(silk_android_vulkan_smoke.swapchain_status));
 	ANativeWindow_acquire(window);
 	silk_android_vulkan_smoke_destroy();
-	retry_result = silk_android_vulkan_smoke_create_internal(window, 0);
+	retry_result = silk_android_vulkan_smoke_create_internal(window, asset_manager, 0);
 	ANativeWindow_release(window);
 	return retry_result;
 }
 
-static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int allow_retry)
+static int silk_android_vulkan_smoke_create_internal(
+	ANativeWindow *window,
+	AAssetManager *asset_manager,
+	int allow_retry)
 {
 	int present_ok;
 
-	if (window == NULL)
+	if (window == NULL || asset_manager == NULL)
 	{
-		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Cannot create Vulkan surface without an ANativeWindow.");
+		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Cannot create Vulkan surface or load shaders without a window and AAssetManager.");
 		return 0;
 	}
 
@@ -1270,10 +1285,19 @@ static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int 
 		return 0;
 	}
 
+	if (!silk_vk_scene_shader_modules_create(
+		asset_manager,
+		silk_android_vulkan_smoke.device,
+		&silk_android_vulkan_smoke.scene_shader_modules))
+	{
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+
 	if (!silk_android_vulkan_create_swapchain() ||
 		!silk_android_vulkan_create_frame_commands())
 	{
-		if (silk_android_vulkan_smoke_retry(window, allow_retry))
+		if (silk_android_vulkan_smoke_retry(window, asset_manager, allow_retry))
 		{
 			return 1;
 		}
@@ -1283,7 +1307,7 @@ static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int 
 
 	present_ok = silk_android_vulkan_present_clear();
 	if ((!present_ok || silk_android_vulkan_smoke.swapchain_dirty) &&
-		silk_android_vulkan_smoke_retry(window, allow_retry))
+		silk_android_vulkan_smoke_retry(window, asset_manager, allow_retry))
 	{
 		return 1;
 	}
@@ -1298,7 +1322,9 @@ static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int 
 	return 1;
 }
 
-int silk_android_vulkan_smoke_create(ANativeWindow *window)
+int silk_android_vulkan_smoke_create(
+	ANativeWindow *window,
+	AAssetManager *asset_manager)
 {
-	return silk_android_vulkan_smoke_create_internal(window, 1);
+	return silk_android_vulkan_smoke_create_internal(window, asset_manager, 1);
 }
