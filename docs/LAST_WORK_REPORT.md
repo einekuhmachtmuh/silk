@@ -41,10 +41,9 @@ ownership or transparent draw contract.
   add HOSIERY anisotropic GGX NDF, height-correlated Smith geometry term and
   Schlick Fresnel. The fragment shader constructs a wale/course tangent frame
   from the interpolated rest-wale direction.
-- `SilkVkFrameUniform`: add camera world position at byte offset 160 and
-  increase the std140 block from 160 to 176 bytes. The CPU builder computes
-  `focus - forward * distance`, validates finite inputs/range and leaves output
-  unchanged on failure.
+- `SilkVkFrameUniform`: add orthographic camera-forward direction at byte offset 160 and
+  increase the std140 block from 160 to 176 bytes. The CPU builder copies the normalized `camera.forward` vector (w=0), validates its finite
+  unit-length contract and leaves output unchanged on failure.
 - Scene ABI version is now 3. The vertex struct remains 48 bytes; the material
   push-constant block remains 32 bytes. HOSIERY roughness inputs are passed in
   the existing `parameters.zw` lanes (wale/course).
@@ -63,7 +62,7 @@ ownership or transparent draw contract.
   independent 160-byte allocation constant was found in the reviewed path.
   The new member is aligned as a std140 vec4 at byte 160.
 - **Camera coordinates:** `SilkCamera.forward` points from camera toward focus;
-  camera position is therefore `focus - forward * distance`. The camera and
+  camera-forward direction is therefore `focus - forward * distance`. The camera and
   body transform share world coordinates. The body model remains rotation +
   translation, so transforming the rest-wale vector with its mat3 is valid.
 - **Vertex ABI:** the 48-byte vertex stride, position/normal/UV/auxiliary
