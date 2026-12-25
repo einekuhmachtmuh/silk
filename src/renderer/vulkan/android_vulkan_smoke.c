@@ -26,6 +26,8 @@
 
 #define SILK_ANDROID_VULKAN_LOG_TAG "SilkVulkanSmoke"
 #define SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT 120u
+#define SILK_ANDROID_VULKAN_TIMESTAMP_QUERY_COUNT 4u
+#define SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT 2u
 #define SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY 0.50f
 
 typedef struct SilkAndroidVulkanSmoke
@@ -60,9 +62,9 @@ typedef struct SilkAndroidVulkanSmoke
 	SilkVkSceneFrameResources scene_frame_resources;
 #if SILK_DEBUG
 	VkQueryPool timestamp_query_pools[SILK_VK_FRAME_SLOT_COUNT];
-	uint64_t timestamp_samples[SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT];
-	uint32_t timestamp_sample_count;
-	uint32_t timestamp_dropped_count;
+	uint64_t timestamp_samples[SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT][SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT];
+	uint32_t timestamp_sample_count[SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT];
+	uint32_t timestamp_dropped_count[SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT];
 	uint32_t timestamp_valid_bits;
 	double timestamp_period_ns;
 	int timestamp_queries_enabled;
@@ -1270,7 +1272,7 @@ static void silk_android_vulkan_create_timestamp_profiler(void)
 		memset(&query_info, 0, sizeof(query_info));
 		query_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
 		query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
-		query_info.queryCount = 2u;
+		query_info.queryCount = SILK_ANDROID_VULKAN_TIMESTAMP_QUERY_COUNT;
 		result = vkCreateQueryPool(
 			silk_android_vulkan_smoke.device,
 			&query_info,
@@ -1288,7 +1290,7 @@ static void silk_android_vulkan_create_timestamp_profiler(void)
 	__android_log_print(
 		ANDROID_LOG_INFO,
 		SILK_ANDROID_VULKAN_LOG_TAG,
-		"GPU timestamp profiler enabled: queueFamily=%u validBits=%u periodNs=%.6f queriesPerSlot=2.",
+		"GPU timestamp profiler enabled: queueFamily=%u validBits=%u periodNs=%.6f queriesPerSlot=4 scopes=opaque,hosiery.",
 		silk_android_vulkan_smoke.queue_family_index,
 		silk_android_vulkan_smoke.timestamp_valid_bits,
 		silk_android_vulkan_smoke.timestamp_period_ns);
@@ -1320,11 +1322,14 @@ unsupported:
 
 static void silk_android_vulkan_collect_timestamp(uint32_t slot_index)
 {
-	uint64_t values[4] = {0u, 0u, 0u, 0u};
+	uint64_t values[8] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
 	VkResult result;
 	uint64_t mask;
-	uint64_t delta;
-	double elapsed_ns;
+	uint32_t scope_index;
+	static const char *scope_names[SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT] = {
+		"opaque-bootstrap",
+		"hosiery-transparent"
+	};
 
 	if (!silk_android_vulkan_smoke.timestamp_queries_enabled ||
 		slot_index >= SILK_VK_FRAME_SLOT_COUNT ||
@@ -1337,66 +1342,82 @@ static void silk_android_vulkan_collect_timestamp(uint32_t slot_index)
 		silk_android_vulkan_smoke.device,
 		silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
 		0u,
-		2u,
+		SILK_ANDROID_VULKAN_TIMESTAMP_QUERY_COUNT,
 		sizeof(values),
 		values,
 		2u * sizeof(uint64_t),
 		VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
 	silk_android_vulkan_smoke.timestamp_query_pending[slot_index] = 0;
-	if (result != VK_SUCCESS || values[1] == 0u || values[3] == 0u)
+	if (result != VK_SUCCESS)
 	{
-		++silk_android_vulkan_smoke.timestamp_dropped_count;
+		for (scope_index = 0u; scope_index < SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT; ++scope_index)
+			++silk_android_vulkan_smoke.timestamp_dropped_count[scope_index];
 		return;
 	}
 
 	mask = silk_android_vulkan_smoke.timestamp_valid_bits >= 64u ?
 		UINT64_MAX :
 		((UINT64_C(1) << silk_android_vulkan_smoke.timestamp_valid_bits) - UINT64_C(1));
-	delta = (values[2] - values[0]) & mask;
-	elapsed_ns = (double)delta * silk_android_vulkan_smoke.timestamp_period_ns;
-	if (!isfinite(elapsed_ns) || elapsed_ns < 0.0 ||
-		elapsed_ns > (double)UINT64_MAX)
+	for (scope_index = 0u; scope_index < SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT; ++scope_index)
 	{
-		++silk_android_vulkan_smoke.timestamp_dropped_count;
-		return;
-	}
+		const uint32_t first_value = scope_index * 4u;
+		uint64_t delta;
+		double elapsed_ns;
 
-	if (silk_android_vulkan_smoke.timestamp_sample_count <
-		SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
-	{
-		silk_android_vulkan_smoke.timestamp_samples[
-			silk_android_vulkan_smoke.timestamp_sample_count++] = (uint64_t)(elapsed_ns + 0.5);
-	}
+		if (values[first_value + 1u] == 0u || values[first_value + 3u] == 0u)
+		{
+			++silk_android_vulkan_smoke.timestamp_dropped_count[scope_index];
+			continue;
+		}
 
-	if (silk_android_vulkan_smoke.timestamp_sample_count >=
-		SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
-	{
-		const double p50 = silk_android_vulkan_percentile_ms(
-			silk_android_vulkan_smoke.timestamp_samples,
-			silk_android_vulkan_smoke.timestamp_sample_count,
-			50u);
-		const double p95 = silk_android_vulkan_percentile_ms(
-			silk_android_vulkan_smoke.timestamp_samples,
-			silk_android_vulkan_smoke.timestamp_sample_count,
-			95u);
-		const double p99 = silk_android_vulkan_percentile_ms(
-			silk_android_vulkan_smoke.timestamp_samples,
-			silk_android_vulkan_smoke.timestamp_sample_count,
-			99u);
+		delta = (values[first_value + 2u] - values[first_value]) & mask;
+		elapsed_ns = (double)delta * silk_android_vulkan_smoke.timestamp_period_ns;
+		if (!isfinite(elapsed_ns) || elapsed_ns < 0.0 ||
+			elapsed_ns > (double)UINT64_MAX)
+		{
+			++silk_android_vulkan_smoke.timestamp_dropped_count[scope_index];
+			continue;
+		}
 
-		__android_log_print(
-			ANDROID_LOG_DEBUG,
-			SILK_ANDROID_VULKAN_LOG_TAG,
-			"[PERF][GPU] pass=opaque-bootstrap samples=%u dropped=%u validBits=%u periodNs=%.6f p50_ms=%.4f p95_ms=%.4f p99_ms=%.4f",
-			silk_android_vulkan_smoke.timestamp_sample_count,
-			silk_android_vulkan_smoke.timestamp_dropped_count,
-			silk_android_vulkan_smoke.timestamp_valid_bits,
-			silk_android_vulkan_smoke.timestamp_period_ns,
-			p50,
-			p95,
-			p99);
-		silk_android_vulkan_smoke.timestamp_sample_count = 0u;
-		silk_android_vulkan_smoke.timestamp_dropped_count = 0u;
+		if (silk_android_vulkan_smoke.timestamp_sample_count[scope_index] <
+			SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
+		{
+			silk_android_vulkan_smoke.timestamp_samples[scope_index][
+				silk_android_vulkan_smoke.timestamp_sample_count[scope_index]++] =
+				(uint64_t)(elapsed_ns + 0.5);
+		}
+
+		if (silk_android_vulkan_smoke.timestamp_sample_count[scope_index] >=
+			SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
+		{
+			const double p50 = silk_android_vulkan_percentile_ms(
+				silk_android_vulkan_smoke.timestamp_samples[scope_index],
+				silk_android_vulkan_smoke.timestamp_sample_count[scope_index],
+				50u);
+			const double p95 = silk_android_vulkan_percentile_ms(
+				silk_android_vulkan_smoke.timestamp_samples[scope_index],
+				silk_android_vulkan_smoke.timestamp_sample_count[scope_index],
+				95u);
+			const double p99 = silk_android_vulkan_percentile_ms(
+				silk_android_vulkan_smoke.timestamp_samples[scope_index],
+				silk_android_vulkan_smoke.timestamp_sample_count[scope_index],
+				99u);
+
+			__android_log_print(
+				ANDROID_LOG_DEBUG,
+				SILK_ANDROID_VULKAN_LOG_TAG,
+				"[PERF][GPU] pass=%s samples=%u dropped=%u validBits=%u periodNs=%.6f p50_ms=%.4f p95_ms=%.4f p99_ms=%.4f",
+				scope_names[scope_index],
+				silk_android_vulkan_smoke.timestamp_sample_count[scope_index],
+				silk_android_vulkan_smoke.timestamp_dropped_count[scope_index],
+				silk_android_vulkan_smoke.timestamp_valid_bits,
+				silk_android_vulkan_smoke.timestamp_period_ns,
+				p50,
+				p95,
+				p99);
+			silk_android_vulkan_smoke.timestamp_sample_count[scope_index] = 0u;
+			silk_android_vulkan_smoke.timestamp_dropped_count[scope_index] = 0u;
+		}
 	}
 }
 #endif
@@ -1711,6 +1732,8 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 	uint64_t prepare_end_ns = 0u;
 	uint64_t command_start_ns = 0u;
 	uint64_t command_end_ns = 0u;
+	uint64_t hosiery_command_start_ns = 0u;
+	uint64_t hosiery_command_end_ns = 0u;
 	uint64_t submit_start_ns = 0u;
 	uint64_t submit_end_ns = 0u;
 	uint64_t present_start_ns = 0u;
@@ -1720,6 +1743,7 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 	int acquire_timer_valid;
 	int prepare_timer_valid;
 	int command_timer_valid;
+	int hosiery_command_timer_valid;
 	int submit_timer_valid;
 	int present_timer_valid;
 #endif
@@ -1967,12 +1991,11 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 	if (silk_android_vulkan_smoke.timestamp_queries_enabled)
 	{
 		VkQueryPool query_pool = silk_android_vulkan_smoke.timestamp_query_pools[slot_index];
-		vkCmdResetQueryPool(frame_slot->command_buffer, query_pool, 0u, 2u);
-		vkCmdWriteTimestamp(
+		vkCmdResetQueryPool(
 			frame_slot->command_buffer,
-			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
 			query_pool,
-			0u);
+			0u,
+			SILK_ANDROID_VULKAN_TIMESTAMP_QUERY_COUNT);
 	}
 #endif
 
@@ -2044,6 +2067,16 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 		gpu_geometry->index_offset,
 		VK_INDEX_TYPE_UINT32);
 
+#if SILK_DEBUG
+	if (silk_android_vulkan_smoke.timestamp_queries_enabled)
+	{
+		vkCmdWriteTimestamp(
+			frame_slot->command_buffer,
+			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+			silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
+			0u);
+	}
+#endif
 	for (mesh_index = 0u; mesh_index < gpu_geometry->mesh_count; ++mesh_index)
 	{
 		const SilkVkSceneMeshRange *mesh = &gpu_geometry->mesh_ranges[mesh_index];
@@ -2069,7 +2102,23 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 			0u);
 		++draw_count;
 	}
-
+#if SILK_DEBUG
+	if (silk_android_vulkan_smoke.timestamp_queries_enabled)
+	{
+		vkCmdWriteTimestamp(
+			frame_slot->command_buffer,
+			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+			silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
+			1u);
+		vkCmdWriteTimestamp(
+			frame_slot->command_buffer,
+			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+			silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
+			2u);
+	}
+	hosiery_command_timer_valid =
+		silk_android_vulkan_debug_now_ns(&hosiery_command_start_ns);
+#endif
 	for (hosiery_index = 0u; hosiery_index < 2u; ++hosiery_index)
 	{
 		const SilkRendererSceneMeshRole role = hosiery_order[hosiery_index];
@@ -2122,6 +2171,25 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 			0u);
 		draw_count += 2u;
 	}
+#if SILK_DEBUG
+	if (silk_android_vulkan_smoke.timestamp_queries_enabled)
+	{
+		vkCmdWriteTimestamp(
+			frame_slot->command_buffer,
+			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+			silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
+			3u);
+	}
+	if (hosiery_command_timer_valid &&
+		silk_android_vulkan_debug_now_ns(&hosiery_command_end_ns) &&
+		hosiery_command_end_ns >= hosiery_command_start_ns &&
+		timings != NULL)
+	{
+		timings->hosiery_command_record_ns =
+			hosiery_command_end_ns - hosiery_command_start_ns;
+		timings->valid_mask |= SILK_ANDROID_VULKAN_TIMING_HOSIERY_COMMAND_RECORD;
+	}
+#endif
 	vkCmdEndRenderPass(frame_slot->command_buffer);
 
 #if SILK_DEBUG

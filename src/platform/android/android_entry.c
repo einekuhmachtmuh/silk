@@ -50,6 +50,7 @@ typedef struct SilkAndroidFrameMetrics
 	uint64_t derived_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t upload_prepare_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t command_record_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t hosiery_command_record_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t queue_submit_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t fence_wait_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t acquire_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
@@ -60,6 +61,7 @@ typedef struct SilkAndroidFrameMetrics
 	uint32_t derived_count;
 	uint32_t upload_prepare_count;
 	uint32_t command_record_count;
+	uint32_t hosiery_command_record_count;
 	uint32_t queue_submit_count;
 	uint32_t fence_wait_count;
 	uint32_t acquire_count;
@@ -135,6 +137,9 @@ static void silk_android_debug_record_frame(
 		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_COMMAND_RECORD) != 0u &&
 			metrics->command_record_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
 			metrics->command_record_ns[metrics->command_record_count++] = render_timings->command_record_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_HOSIERY_COMMAND_RECORD) != 0u &&
+			metrics->hosiery_command_record_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->hosiery_command_record_ns[metrics->hosiery_command_record_count++] = render_timings->hosiery_command_record_ns;
 		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_QUEUE_SUBMIT) != 0u &&
 			metrics->queue_submit_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
 			metrics->queue_submit_ns[metrics->queue_submit_count++] = render_timings->queue_submit_ns;
@@ -158,7 +163,8 @@ static void silk_android_debug_record_frame(
 			SILK_ANDROID_LOG_TAG,
 			"[PERF][CPU ms] frames=%u fixed_steps=%llu sim[n=%u p50=%.4f p95=%.4f p99=%.4f] "
 			"derived[n=%u p50=%.4f p95=%.4f p99=%.4f] upload[n=%u p50=%.4f p95=%.4f p99=%.4f] "
-			"record[n=%u p50=%.4f p95=%.4f p99=%.4f]",
+			"record[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"hosiery_record[n=%u p50=%.4f p95=%.4f p99=%.4f]",
 			metrics->frame_count,
 			(unsigned long long)metrics->fixed_steps,
 			metrics->simulation_count,
@@ -176,7 +182,11 @@ static void silk_android_debug_record_frame(
 			metrics->command_record_count,
 			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 50u),
 			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 95u),
-			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 99u));
+			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 99u),
+			metrics->hosiery_command_record_count,
+			silk_android_debug_percentile_ms(metrics->hosiery_command_record_ns, metrics->hosiery_command_record_count, 50u),
+			silk_android_debug_percentile_ms(metrics->hosiery_command_record_ns, metrics->hosiery_command_record_count, 95u),
+			silk_android_debug_percentile_ms(metrics->hosiery_command_record_ns, metrics->hosiery_command_record_count, 99u));
 		__android_log_print(
 			ANDROID_LOG_DEBUG,
 			SILK_ANDROID_LOG_TAG,
