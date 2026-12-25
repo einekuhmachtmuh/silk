@@ -30,7 +30,7 @@ typedef struct SilkVkFrameUniform
 	float lighting[4];
 } SilkVkFrameUniform;
 
-/* std430 fragment push constants: linear RGBA and parameters.x opacity multiplier. */
+/* std430 fragment push constants: linear RGBA; parameters = opacity, two-sided flag, wale roughness, course roughness. */
 typedef struct SilkVkMaterialPushConstants
 {
 	float base_color[4];
