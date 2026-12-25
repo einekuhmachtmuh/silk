@@ -22,12 +22,16 @@ static void silk_vk_scene_graphics_pipeline_log_result(
 		(int)result);
 }
 
-int silk_vk_scene_graphics_pipeline_create(
+static int silk_vk_scene_graphics_pipeline_create_variant(
 	VkPhysicalDevice physical_device,
 	VkDevice device,
 	VkRenderPass render_pass,
 	const SilkVkSceneShaderModules *shader_modules,
 	const SilkVkScenePipelineLayout *pipeline_layout,
+	VkCullModeFlags cull_mode,
+	VkBool32 blend_enabled,
+	VkBool32 depth_write_enabled,
+	const char *pipeline_name,
 	VkPipeline *pipeline_out)
 {
 	VkPhysicalDeviceProperties device_properties;
@@ -57,6 +61,7 @@ int silk_vk_scene_graphics_pipeline_create(
 		shader_modules->fragment == VK_NULL_HANDLE ||
 		pipeline_layout == NULL ||
 		pipeline_layout->pipeline_layout == VK_NULL_HANDLE ||
+		pipeline_name == NULL ||
 		pipeline_out == NULL ||
 		*pipeline_out != VK_NULL_HANDLE)
 	{
@@ -144,7 +149,7 @@ int silk_vk_scene_graphics_pipeline_create(
 	rasterization_info.depthClampEnable = VK_FALSE;
 	rasterization_info.rasterizerDiscardEnable = VK_FALSE;
 	rasterization_info.polygonMode = VK_POLYGON_MODE_FILL;
-	rasterization_info.cullMode = VK_CULL_MODE_NONE;
+	rasterization_info.cullMode = cull_mode;
 	rasterization_info.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 	rasterization_info.depthBiasEnable = VK_FALSE;
 	rasterization_info.lineWidth = 1.0f;
@@ -157,18 +162,18 @@ int silk_vk_scene_graphics_pipeline_create(
 	memset(&depth_stencil_info, 0, sizeof(depth_stencil_info));
 	depth_stencil_info.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
 	depth_stencil_info.depthTestEnable = VK_TRUE;
-	depth_stencil_info.depthWriteEnable = VK_TRUE;
+	depth_stencil_info.depthWriteEnable = depth_write_enabled;
 	depth_stencil_info.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
 	depth_stencil_info.depthBoundsTestEnable = VK_FALSE;
 	depth_stencil_info.stencilTestEnable = VK_FALSE;
 
 	memset(&color_blend_attachment, 0, sizeof(color_blend_attachment));
-	color_blend_attachment.blendEnable = VK_FALSE;
-	color_blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-	color_blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+	color_blend_attachment.blendEnable = blend_enabled;
+	color_blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+	color_blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 	color_blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
 	color_blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-	color_blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+	color_blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 	color_blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
 	color_blend_attachment.colorWriteMask =
 		VK_COLOR_COMPONENT_R_BIT |
@@ -228,9 +233,93 @@ int silk_vk_scene_graphics_pipeline_create(
 	__android_log_print(
 		ANDROID_LOG_INFO,
 		SILK_VK_SCENE_PIPELINE_LOG_TAG,
-		"Created scene ABI graphics pipeline: vertex stride=%zu bytes; attributes=2; topology=triangle-list; samples=1; dynamic viewport/scissor.",
-		sizeof(SilkVkSceneVertex));
+		"Created %s scene ABI graphics pipeline: stride=%zu attributes=2 cull=%u blend=%u depthWrite=%u.",
+		pipeline_name,
+		sizeof(SilkVkSceneVertex),
+		(uint32_t)cull_mode,
+		(uint32_t)blend_enabled,
+		(uint32_t)depth_write_enabled);
 	return 1;
+}
+
+int silk_vk_scene_graphics_pipeline_create(
+	VkPhysicalDevice physical_device,
+	VkDevice device,
+	VkRenderPass render_pass,
+	const SilkVkSceneShaderModules *shader_modules,
+	const SilkVkScenePipelineLayout *pipeline_layout,
+	VkPipeline *pipeline_out)
+{
+	return silk_vk_scene_graphics_pipeline_create_variant(
+		physical_device,
+		device,
+		render_pass,
+		shader_modules,
+		pipeline_layout,
+		VK_CULL_MODE_NONE,
+		VK_FALSE,
+		VK_TRUE,
+		"opaque-bootstrap",
+		pipeline_out);
+}
+
+int silk_vk_scene_hosiery_pipelines_create(
+	VkPhysicalDevice physical_device,
+	VkDevice device,
+	VkRenderPass render_pass,
+	const SilkVkSceneShaderModules *shader_modules,
+	const SilkVkScenePipelineLayout *pipeline_layout,
+	SilkVkSceneHosieryPipelines *pipelines)
+{
+	SilkVkSceneHosieryPipelines pending = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+
+	if (pipelines == NULL ||
+		pipelines->back_faces != VK_NULL_HANDLE ||
+		pipelines->front_faces != VK_NULL_HANDLE)
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_VK_SCENE_PIPELINE_LOG_TAG,
+			"Hosiery pipeline output must be non-null and empty.");
+		return 0;
+	}
+
+	if (!silk_vk_scene_graphics_pipeline_create_variant(
+			physical_device, device, render_pass, shader_modules, pipeline_layout,
+			VK_CULL_MODE_FRONT_BIT, VK_TRUE, VK_FALSE,
+			"hosiery-back-faces", &pending.back_faces))
+	{
+		return 0;
+	}
+	if (!silk_vk_scene_graphics_pipeline_create_variant(
+			physical_device, device, render_pass, shader_modules, pipeline_layout,
+			VK_CULL_MODE_BACK_BIT, VK_TRUE, VK_FALSE,
+			"hosiery-front-faces", &pending.front_faces))
+	{
+		vkDestroyPipeline(device, pending.back_faces, NULL);
+		return 0;
+	}
+
+	*pipelines = pending;
+	return 1;
+}
+
+void silk_vk_scene_hosiery_pipelines_destroy(
+	VkDevice device,
+	SilkVkSceneHosieryPipelines *pipelines)
+{
+	if (pipelines == NULL)
+	{
+		return;
+	}
+	if (device != VK_NULL_HANDLE)
+	{
+		if (pipelines->back_faces != VK_NULL_HANDLE)
+			vkDestroyPipeline(device, pipelines->back_faces, NULL);
+		if (pipelines->front_faces != VK_NULL_HANDLE)
+			vkDestroyPipeline(device, pipelines->front_faces, NULL);
+	}
+	*pipelines = (SilkVkSceneHosieryPipelines){VK_NULL_HANDLE, VK_NULL_HANDLE};
 }
 
 void silk_vk_scene_graphics_pipeline_destroy(

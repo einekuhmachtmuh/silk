@@ -6,6 +6,12 @@
 
 #include <vulkan/vulkan.h>
 
+typedef struct SilkVkSceneHosieryPipelines
+{
+	VkPipeline back_faces;
+	VkPipeline front_faces;
+} SilkVkSceneHosieryPipelines;
+
 /*
  * Creates the initial opaque ABI-probe graphics pipeline for the supplied
  * render pass. The caller owns the returned pipeline and must destroy it
@@ -18,6 +24,22 @@ int silk_vk_scene_graphics_pipeline_create(
 	const SilkVkSceneShaderModules *shader_modules,
 	const SilkVkScenePipelineLayout *pipeline_layout,
 	VkPipeline *pipeline_out);
+
+/*
+ * Create the two-pass transparent hosiery state. back_faces culls front
+ * faces; front_faces culls back faces. Both depth-test without depth writes.
+ */
+int silk_vk_scene_hosiery_pipelines_create(
+	VkPhysicalDevice physical_device,
+	VkDevice device,
+	VkRenderPass render_pass,
+	const SilkVkSceneShaderModules *shader_modules,
+	const SilkVkScenePipelineLayout *pipeline_layout,
+	SilkVkSceneHosieryPipelines *pipelines);
+
+void silk_vk_scene_hosiery_pipelines_destroy(
+	VkDevice device,
+	SilkVkSceneHosieryPipelines *pipelines);
 
 void silk_vk_scene_graphics_pipeline_destroy(
 	VkDevice device,
