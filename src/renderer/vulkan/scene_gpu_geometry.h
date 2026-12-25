@@ -15,6 +15,8 @@ typedef struct SilkVkSceneGpuGeometry
 	VkDeviceSize buffer_size;
 	uint32_t vertex_count;
 	uint32_t index_count;
+	uint32_t mesh_count;
+	SilkVkSceneMeshRange mesh_ranges[SILK_RENDERER_SCENE_MESH_COUNT];
 	uint32_t memory_type_index;
 	VkMemoryPropertyFlags memory_properties;
 } SilkVkSceneGpuGeometry;
