@@ -30,13 +30,6 @@ silk_test_configure_compiler()
 	if [[ "${SILK_TEST_SANITIZERS:-0}" == "1" ]]; then
 		requested_compiler="${SILK_SANITIZER_CC:-}"
 
-		if [[ -z "$requested_compiler" && -n "${CC:-}" ]]; then
-			if command -v "$CC" >/dev/null 2>&1 &&
-				"$CC" --version 2>&1 | grep -qi 'clang'; then
-				requested_compiler="$CC"
-			fi
-		fi
-
 		if [[ -z "$requested_compiler" ]]; then
 			case "$host_os" in
 				MSYS*|MINGW*|CYGWIN*)
@@ -47,6 +40,13 @@ silk_test_configure_compiler()
 					fi
 					;;
 			esac
+		fi
+
+		if [[ -z "$requested_compiler" && -n "${CC:-}" ]]; then
+			if command -v "$CC" >/dev/null 2>&1 &&
+				"$CC" --version 2>&1 | grep -qi 'clang'; then
+				requested_compiler="$CC"
+			fi
 		fi
 
 		if [[ -z "$requested_compiler" ]] && command -v clang >/dev/null 2>&1; then
