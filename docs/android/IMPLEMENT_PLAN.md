@@ -508,10 +508,12 @@ The GPU owner also retains the complete per-mesh draw-range table, including rol
 ## 20. CPU frame-uniform ABI preparation
 
 The new pure-C `scene_frame_uniform.c/.h` module builds the existing 160-byte
-std140 `SilkVkFrameUniform` from the authoritative `SilkCamera` state, an
-aspect ratio, a caller-selected directional light and validated ambient /
-diffuse intensities. It initializes `body_model` to identity because current
-CPU scene geometry already contains the body-pose transform.
+std140 `SilkVkFrameUniform` from the authoritative `SilkCamera` and
+`SilkBodyTransform` state, an aspect ratio, a caller-selected directional
+light and validated ambient / diffuse intensities. The `body_model` matrix
+encodes the source body's Z rotation and world-X translation; the CPU scene
+mesh inventory does not bake in this separate group transform. This preserves
+the same local/world mapping used by the CPU picker.
 
 This helper is an ABI preparation layer only. It is included in Android.mk and
 the portable CPU regression source list; the environment checker verifies
