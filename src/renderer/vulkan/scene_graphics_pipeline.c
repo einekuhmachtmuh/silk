@@ -253,7 +253,7 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 	__android_log_print(
 		ANDROID_LOG_INFO,
 		SILK_VK_SCENE_PIPELINE_LOG_TAG,
-		"Created %s scene ABI graphics pipeline: stride=%zu attributes=2 cull=%u frontFace=%u blend=%u depthWrite=%u.",
+		"Created %s scene ABI graphics pipeline: stride=%zu attributes=4 cull=%u frontFace=%u blend=%u depthWrite=%u.",
 		pipeline_name,
 		sizeof(SilkVkSceneVertex),
 		(uint32_t)cull_mode,
