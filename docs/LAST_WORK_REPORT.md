@@ -51,7 +51,7 @@ ownership or transparent draw contract.
   0/64/128/144/160, active vertex inputs 0/1/3, vertex-fragment varying
   locations 0/1/2, and the 176-byte frame block.
 - The Android environment checker now checks the ABI-v3 layout and shader
-  inputs; the host core fixture checks the calculated orthographic camera-forward direction.
+  inputs; the host core fixture checks the normalized orthographic camera-forward vector and failure-atomic rejection of a non-unit vector.
 - Updated `IMPLEMENT_DETAIL.md`, `IMPLEMENT_PLAN.md`,
   `HOSIERY_DENIER_AND_RENDERING.md` and `WORK_STATUS.md`.
 
