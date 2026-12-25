@@ -29,6 +29,7 @@ Branch: `native-armv8-dev`
   
   Source title: **sources/android/native_app_glue/android_native_app_glue.h** (Android Open Source Project, NDK r30; no individual author identified on the source file). URL:
   https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/android_native_app_glue.h
+- Clang Compiler User's Manual, **Controlling Diagnostics via Pragmas**（LLVM Project）說明 diagnostic pragmas 可將 warning suppression 限制在 push/pop 區段，並在 pop 時還原原診斷狀態。URL: https://clang.llvm.org/docs/UsersManual.html#controlling-diagnostics-via-pragmas
 - 同一 NDK r30 glue module 的 `Android.mk` 匯出：
   `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`
   
@@ -44,7 +45,7 @@ Branch: `native-armv8-dev`
 1. `src/platform/android/android_entry.c`
    - 移除 `android_main()` 中唯一的 `app_dummy();` call。
    - 在 `#include <android_native_app_glue.h>` 前後加上 Clang diagnostic push/pop；只在這個 NDK header include scope 忽略 `-Wstrict-prototypes`，避免 upstream 舊式 declaration 警告。Project source 的 `-Wall -Wextra -Wpedantic` 與 strict-prototype checking 仍保留。
-   - Commit `d8c8d935843837a878a566a4fe1988be5673cc78`.
+   - Commits `d8c8d935843837a878a566a4fe1988be5673cc78`、`39faef1e0abbe73327961c47f7dc31c94ed585fc`（補充 diagnostic-scope 註解）。
 
 2. `scripts/check_android_env.sh`
    - 確認 NDK root 的 `sources/android/native_app_glue/Android.mk` 存在，且含 `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`。
