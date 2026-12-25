@@ -118,7 +118,8 @@ Date: 2026-12-25
 - 已檢查本機可用工具：有 Bash 與一般 Clang，但沒有 ndk-build、adb、
   Android NDK headers 或 Vulkan headers。沒有 MSYS2 CLANG64、Android SDK/NDK
   或可連線的實體手機環境。
-- 因此，本輪沒有執行 bash -n、scripts/check_android_env.sh、host regression、
+- 新增的 renderer/profiling checker assertion block 已獨立通過 `bash -n`；但完整
+  scripts/check_android_env.sh 與 prerequisite checks 未執行。沒有執行 host regression、
   Debug/Release NDK build、APK packaging/signature、APK install/launch、
   Vulkan validation layers 或 physical-device rendering。不能宣稱本次 source
   build PASS，也不能宣稱本次 APK 已在手機成功運行。
@@ -147,6 +148,7 @@ Date: 2026-12-25
 - https://github.com/einekuhmachtmuh/silk/commit/420de0df9741feedc1448058be053cf1fdc1b00e — NativeActivity frame integration。
 - https://github.com/einekuhmachtmuh/silk/commit/c88c4e06801235a6f8a29c30ccf089f6198daa7c — Release profiling compile-out。
 - https://github.com/einekuhmachtmuh/silk/commit/a83c7e33fe54da7bfd710ef3401679547ffe472d — static checker assertions。
+- https://github.com/einekuhmachtmuh/silk/commit/5aa226b340fa0f8a43ee5e3ec6955b6997bfc658 — repair and read back checker assertions。
 - https://github.com/einekuhmachtmuh/silk/commit/4e79fff4aebf3ec6d273305ec7424ff949264ede — implementation detail。
 - https://github.com/einekuhmachtmuh/silk/commit/f7afa58d697ccfa392013a7cb4199265a184d420 — implementation plan。
 - https://github.com/einekuhmachtmuh/silk/commit/741b95abb03dfa415089e265b03f0ad9d0882fc7 — work status.
