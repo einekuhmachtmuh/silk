@@ -1,5 +1,5 @@
 Silk Android debug log
-Timestamp UTC=2026-12-25T10:09:18Z
+Timestamp UTC=2026-12-25T10:43:46Z
 Log path=/storage/emulated/0/debug.log
 Build mode=Debug
 NativeActivity sdkVersion=31
@@ -41,14 +41,14 @@ GPU[0] name=Mali-G57 MC2
   VK_KHR_swapchain=yes
   queue[0] count=2 flags=0x00000007 timestampValidBits=64
 
-[EVENT] monotonic=11990.561216175 SESSION_BEGIN: NativeActivity native session started.
+[EVENT] monotonic=12277.446422577 SESSION_BEGIN: NativeActivity native session started.
 
-[EVENT] monotonic=11990.561825098 CPU core scene initialization started.
+[EVENT] monotonic=12277.447036731 CPU core scene initialization started.
 
-[EVENT] monotonic=11992.085747252 CPU core scene initialization completed and validated.
+[EVENT] monotonic=12278.946959116 CPU core scene initialization completed and validated.
 
-[EVENT] monotonic=11992.090160868 APP_CMD_RESUME: Silk screen entered foreground.
+[EVENT] monotonic=12278.950322577 APP_CMD_RESUME: Silk screen entered foreground.
 
-[EVENT] monotonic=11992.134071945 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
+[EVENT] monotonic=12278.997039808 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
 
-[EVENT] monotonic=11992.136405406 Recreating Vulkan surface/swapchain: window initialized.
+[EVENT] monotonic=12278.997727192 Recreating Vulkan surface/swapchain: window initialized.
