@@ -17,12 +17,12 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
 
 1. Added src/renderer/vulkan/scene_frame_uniform.h/.c.
    - Added a Vulkan-header-independent CPU helper for constructing the existing 160-byte SilkVkFrameUniform.
-   - Validates camera/aspect/light/intensity inputs and publishes output only on success.
+   - Validates camera/body-transform/aspect/light/intensity inputs and publishes output only on success.
    - Documents that camera row-major row-vector bytes, interpreted as GLSL column-major bytes, represent the required mathematical transpose for column-vector multiplication. It intentionally does not reorder the 16 floats.
-   - Uses identity body_model because current CPU scene geometry already includes the evaluated body/pose transform.
+   - Builds body_model from SilkBodyTransform (Z rotation plus world-X translation); renderer_scene_build_geometry does not bake this separate group transform into the mesh streams.
 
 2. Added portable regression coverage.
-   - tests/android/android_core_app_test.c compares CPU row-vector and GLSL column-vector transforms using a non-symmetric sample, checks std140 fields, and checks failure atomicity.
+   - tests/android/android_core_app_test.c compares CPU row-vector and GLSL column-vector transforms using a non-symmetric sample, checks std140 fields, validates the source body-group transform against a non-symmetric point, and checks failure atomicity.
    - scripts/test_android_core.sh compiles the new CPU-only module.
    - android/jni/Android.mk includes the helper in the Android native target.
 
@@ -30,7 +30,7 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
    - scripts/check_android_env.sh checks the new header/source, Android.mk and host-test source-list integration, the matrix-equivalence regression and the absence of Vulkan runtime headers in the CPU-only module.
 
 4. Updated project documents.
-   - docs/android/IMPLEMENT_DETAIL.md §22.2 and §22.10 document the matrix byte interpretation, API contract, test coverage, identity-model assumption and current non-integration boundary.
+   - docs/android/IMPLEMENT_DETAIL.md §22.2 and §22.10 document the matrix byte interpretation, API contract, test coverage, source body-group matrix and current non-integration boundary.
    - docs/android/IMPLEMENT_PLAN.md §20 records the frame-uniform ABI preparation step and the remaining render/profile gates.
    - docs/android/WORK_STATUS.md §36 records the implementation, impact review, pre-existing logs and validation limitations.
    - Replaced this last-work report.
@@ -39,7 +39,7 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
 
 - No GLSL source, SPIR-V ABI, SilkVkFrameUniform layout, descriptor/pipeline layout, geometry packer/buffer owner, frame-slot synchronization owner, Android lifecycle, fixed-step simulation, input owner, package metadata, or legacy Windows/D3D11 source was changed.
 - The new helper is not called by the frame loop yet. It creates no Vulkan object, buffer, descriptor, command buffer, timestamp query or draw; the one-shot clear/present behavior and expected black screen remain unchanged.
-- The body-model identity is only valid while the current CPU scene meshes already contain the body/pose transform. If mesh ownership changes to body-local geometry, this assumption must be revisited before integration.
+- Recursive audit confirmed the CPU scene meshes remain in body-group local coordinates: renderer_scene_build_geometry only exposes borrowed mesh streams, while renderer picking applies the inverse SilkBodyTransform to world-space rays. The frame UBO therefore carries the corresponding forward Z-rotation/world-X-translation matrix. If the CPU scene ownership/coordinate contract changes, update both rendering and picking together.
 - The first per-frame use must add bounded Debug CPU scopes and a fence-protected GPU timestamp-query ring in the same change, with all profiler resources and commands compiled out of Release. The helper alone does not close the renderer phase.
 
 ## Verification and limitations
@@ -57,7 +57,10 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
 - [Android.mk integration](https://github.com/einekuhmachtmuh/silk/commit/0ea825737d759fbde4979917f45664a4e095c752)
 - [Portable host-test runner integration](https://github.com/einekuhmachtmuh/silk/commit/040e9acc0682b05596763bff7a05edbd069d562e)
 - [Frame-uniform regression tests](https://github.com/einekuhmachtmuh/silk/commit/d44a8be9be51ce44ac4dc44d42dff588685672a7)
+- [Body-transform frame-uniform regression](https://github.com/einekuhmachtmuh/silk/commit/9e9b723fb29731d912b6eaca31fcce68c6f56066)
+- [Explicit body-transform point comparison](https://github.com/einekuhmachtmuh/silk/commit/550239613c3657f8961b31e4482601c32966d743)
 - [Environment-checker integration](https://github.com/einekuhmachtmuh/silk/commit/b0e283642a0f2d3b8b822509455296c1a7944579)
-- [Detail documentation](https://github.com/einekuhmachtmuh/silk/commit/f19985501bd7a9d11c28ee93c486aa15da55689d)
-- [Plan documentation](https://github.com/einekuhmachtmuh/silk/commit/b8d80312332168382fac9d48655a4e7225ad5e07)
+- [Detail documentation](https://github.com/einekuhmachtmuh/silk/commit/fd95eb80e1576d2aa6fb51229c96285887f2201e)
+- [Plan documentation](https://github.com/einekuhmachtmuh/silk/commit/e05276014d87dd33cf9e741c081156abdabf0eae)
+- [Work status documentation](https://github.com/einekuhmachtmuh/silk/commit/9982d5a0b050b65a4ddda24bbbe98d0938d1a1d1)
 
