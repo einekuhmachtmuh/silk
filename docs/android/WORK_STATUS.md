@@ -25,15 +25,15 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Saved Debug native build/package evidence includes the ABI-v1 CPU packer, descriptor/pipeline layout, graphics pipeline and `scene_gpu_geometry.c` bootstrap upload | `tests/compile.log` records NDK 30.0.16248370, SDK Platform 31, arm64-v8a native link, SPIR-V 1.3 ABI validation, APK ZIP alignment, v3 signature and ELF checks. It does not include the later `silk_vk_scene_gpu_geometry_update()` function. No V=1 compiler commands; effective per-file C flags are not independently proven. Release remains unverified |
+| Android ndk-build target | Prior Debug native build/package completed for an earlier ABI-v1 smoke/resource snapshot | `tests/compile.log` (82 lines; blob `b2873bd09cdac53d8ccff781495b6d89ed5d4a7f`) records NDK 30.0.16248370, SDK 31, arm64-v8a native link, SPIR-V 1.3 ABI validation, APK ZIP alignment and v3 signature. It predates this task's depth attachments, per-frame draw and NativeActivity render integration. Current branch source has not been rebuilt |
 | Android C source port | CPU scene/picker/drag/body-pose and 11-mesh inventory are integrated; the owned ABI-v1 geometry packer and host fixtures have been added | The packer copies position/normal to 24-byte vertices and preserves local-index ranges. New host fixtures are source-only until the host runner is executed |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
-| Vulkan renderer | ABI-v1 CPU packer, bootstrap GPU upload, descriptor/pipeline layout and ABI-probe graphics pipeline have saved Debug build evidence; topology-checked dynamic upload and two-slot synchronization owner are source-integrated | `tests/compile.log` includes the bootstrap renderer sources but predates `silk_vk_scene_gpu_geometry_update()` and `scene_frame_slots.c/.h`. The new owner uses two slot fences/command pools/acquire semaphores, per-image render-finished semaphores and image-to-fence tracking. No descriptor set allocation, buffer binding, dynamic update call, scene draw, material passes or continuous frame loop exists |
-| Android APK | Debug APK build/package succeeded for the previously logged renderer snapshot; user confirms that APK installed and launched on the phone | `tests/compile.log` records ARM64 native link, APK alignment and v3 signature verification, but it predates the dynamic-update and frame-slot source changes. The current source snapshot has not been rebuilt into an APK. Clear-only black screen remains expected because no scene draw is recorded |
-| Android 實機測試 | Xiaomi Android 12 session records Vulkan surface/swapchain, two geometry-upload smoke successes, resize, input-owner events and normal Activity end; no scene draw | `tests/debug.log` timestamp is 2026-12-25T06:05:51Z. It records Mali-G57 MC2 / Vulkan 1.1.177 and `SESSION_END status=normal`. The opening physical-device probe line describes that probe only; later NativeActivity events separately record surface/swapchain creation. No scene draw or visible mesh evidence exists |
+| Vulkan renderer | First depth-tested opaque bootstrap draw is source-integrated: two frame slots, per-slot geometry/UBO, descriptors, host-write barriers, depth attachments, indexed draws, swapchain recreation and Debug profiling | Transparent HOSIERY meshes are skipped; ABI-v1 shader has no final material textures, alpha/transmission or yarn response. No environment checker, NDK build, validation-layer run or device test has been executed for this source snapshot |
+| Android APK | The previous source snapshot has saved Debug APK package/signature success; the user reported installing and launching that APK with a black screen | `tests/compile.log` records the old APK's ARM64 link, alignment and v3 signature. It predates the current renderer and was not rebuilt, packaged or installed during this task. No current APK artifact is available from this execution |
+| Android 實機測試 | Earlier Xiaomi Android 12 session records surface/swapchain smoke, resize and input events, but no scene draw | `tests/debug.log` (167 lines; blob `10c562792a5a0c6d35468597ef32928fdd8fc251`) is timestamped `2026-12-25T08:39:12Z`, records model `22041219NY`, Mali-G57 MC2 and Vulkan 1.1.177. Its probe header says physical-device diagnostics only; later runtime events separately record surface/swapchain and geometry-upload smoke. It ends with `APP_CMD_DESTROY`, without `SESSION_END`; it predates the current draw path |
 | Camera/garment touch input | source integration；既有裝置 session 有部分輸入事件 | `debug.log` 有 CAMERA、STOCKING_DRAG 及 DRAG_END；這不是本輪 loader 的驗證，也不提供可見 mesh deformation 證據 |
-| CPU frame loop | Source 已接入 reflex／bilateral pose／body swing；新 snapshot 未驗證 | Choreographer timestamp → 0.055 s clamp → display-clock reflex/apply → 1/90 s body swing → stocking/contact → skirt → body transform/derived data；這仍是 CPU simulation frame loop，不是 Vulkan render loop |
-| 視覺／物理驗收 | 未執行 | GPU buffer upload and clear/present do not issue a scene draw. Vulkan still has no allocated descriptor set, bound scene buffer, indexed draw or project material passes; clear-only black screen remains expected |
+| CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; this source path has not been built or device-tested |
+| 視覺／物理驗收 | 未執行 | Source now records indexed draws for non-transparent meshes through a depth-tested bootstrap pass, but no current-device output has been observed. Transparent hosiery and final material-specific passes are not implemented; no visual or physical acceptance is claimed |
 
 
 
@@ -1247,3 +1247,81 @@ In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when
   -Wpedantic -Werror -fsyntax-only`；負向測試則如預期拒絕不存在的
   `pDescriptorSets` member。這是對 API 用法的最小語法驗證，不是實際 NDK header、
   完整 Android source、Bionic 或 APK build 驗證。
+
+## 40. 2026-12-25 depth-tested opaque Vulkan frame integration
+
+- `src/renderer/vulkan/android_vulkan_smoke.c` now owns one depth image, memory
+  allocation and depth view per swapchain image. It selects a depth format from
+  D32_SFLOAT, D24_UNORM_S8_UINT or D16_UNORM by querying the optimal-tiling
+  depth-attachment feature; framebuffers and the render pass both bind color
+  plus depth. The graphics pipeline enables depth test/write.
+- Each of the two frame slots owns a distinct combined vertex/index buffer and
+  UBO/descriptor set. The frame callback waits the current slot fence and the
+  acquired image's prior fence before updating those resources. The recorded
+  command buffer publishes host writes with buffer barriers, binds pipeline,
+  per-slot descriptor, vertex/index buffers and push constants, then calls
+  `vkCmdDrawIndexed()` for each non-transparent mesh range.
+- `android_entry.c` invokes this renderer only after fixed-step simulation and
+  `silk_core_app_update_derived_data()` succeed. NativeActivity's frame scheduler
+  is gated on Vulkan readiness. Out-of-date/suboptimal acquire or present stops
+  scheduling, recreates the full surface/swapchain renderer and resumes only
+  after successful creation.
+- The opaque pass is deliberately provisional: all opaque ranges currently
+  use one ABI-v1 push-constant material; transparent HOSIERY ranges are skipped.
+  The pass does not yet implement the project's 120D alpha/transmission/yarn
+  appearance, material textures, or final material-specific sorting/blending.
+- Debug profiling is part of the same integration. Bounded 120-frame CPU
+  samples cover simulation, derived data, upload preparation, command recording,
+  queue submission, fence wait, acquire and present; valid sample counts are
+  independent and p50/p95/p99 are logged periodically. GPU timestamp pools have
+  two queries per frame slot, gate creation on graphics-queue timestamp support,
+  mask wraparound using timestampValidBits and are read only after that slot's
+  fence signals. Unsupported query timing is not represented as zero.
+- The timing data structure/parameter and profiler state/commands are inside
+  `SILK_DEBUG` guards. Release uses the renderer API without a timing object;
+  its profiler/query state and timestamp command path are preprocessed out.
+- `scripts/check_android_env.sh` now contains static assertions for depth
+  resources, depth pipeline state, per-slot geometry/UBO update, descriptor and
+  buffer binding, indexed draw, transparent-mesh exclusion, derived-data-before-
+  render ordering, timestamp capability checks, bounded sample aggregation and
+  absence of queue/device idle waits in the steady-state frame function. These
+  assertions have not been executed in this environment.
+- Recursive source review: frame-slot/fence ownership, image-indexed semaphore
+  associations, UBO descriptor layout, matrix ABI convention, local mesh index
+  ranges, NativeActivity lifecycle/recreate path, partial depth-resource cleanup
+  and Debug/Release compile gates were reviewed. CPU simulation equations,
+  picking, touch ownership, geometry topology, shader ABI-v1, shader sources,
+  Android package metadata and Windows/D3D11 code were not changed. The current
+  shader/renderer remains a bootstrap stage rather than a final material path.
+- Current historical evidence was re-read. `tests/compile.log` is 82 lines
+  (blob `b2873bd09cdac53d8ccff781495b6d89ed5d4a7f`) and records an earlier
+  Debug build/package: NDK 30.0.16248370, SDK 31, ARM64 shared-library link,
+  SPIR-V ABI validation, APK alignment and v3 signing. `tests/debug.log` is 167
+  lines (blob `10c562792a5a0c6d35468597ef32928fdd8fc251`) and records Xiaomi
+  22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177, plus earlier
+  NativeActivity surface/swapchain and geometry-upload smoke events. Both logs
+  predate this source integration; neither is current build or draw evidence.
+- Environment limitation: this execution has no checked-out repository, NDK,
+  SDK, MSYS2 CLANG64, PowerShell or `adb`. Therefore the new checker and Bash
+  syntax, host tests, Debug/Release NDK builds, APK packaging/signature,
+  install/launch, Vulkan validation layers and physical-device rendering were
+  not run. Do not mark the current source as build- or device-PASS until the
+  exact branch revision is rebuilt and that APK is tested on the phone.
+
+Source commits:
+- `1141cb63be4e6b25986c85c188ed171a9ed8ae11` — enable depth test/write.
+- `4bd7ea6e1708adfb292eedbcbed8f8a355dad205` — per-image depth attachments.
+- `eb1a5ecf63210cbd337799303e6e6eeb0441ad40` — per-slot geometry and Debug
+  GPU timestamp query owner.
+- `e454288c91299363e022fc0b7d220653063b55ac` — frame draw/present path.
+- `effbe307ff9f25598ad7416ed32a64253542bdb8` — NativeActivity render callback.
+- `c9f9f64bf70c2c621f411741864478dd44bbeec6`,
+  `0f6e3cd5ef3eed348ed5a71701f9b61569595b1e` and
+  `c88c4e06801235a6f8a29c30ccf089f6198daa7c` — Debug-only timing API and
+  Release call-site guards.
+- `a83c7e33fe54da7bfd710ef3401679547ffe472d` — renderer/profiling environment
+  checker assertions.
+
+Documentation commits:
+- `4e79fff4aebf3ec6d273305ec7424ff949264ede` — implementation detail.
+- `f7afa58d697ccfa392013a7cb4199265a184d420` — implementation plan.
