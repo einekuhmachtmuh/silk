@@ -966,7 +966,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 ### 22.3 Renderer boundary
 
-The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, transparent alpha blending or calibrated color management. Runtime source now creates a frame descriptor-set layout, pipeline layout and one opaque ABI-probe graphics pipeline; it still has no allocated descriptor set, vertex/index GPU buffer, draw command or continuous scene render loop. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
+The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, transparent alpha blending or calibrated color management. Runtime source creates a frame descriptor-set layout, pipeline layout and one opaque ABI-probe graphics pipeline, and now owns an initialization-only host-visible combined vertex/index buffer snapshot. It still has no allocated descriptor set, buffer binding, dynamic per-frame geometry update, draw command or continuous scene render loop. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
 
 ### 22.4 Runtime SPIR-V module loading
 
