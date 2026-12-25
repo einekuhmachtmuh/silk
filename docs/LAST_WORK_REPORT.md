@@ -4,97 +4,75 @@ Date: 2026-12-25
 
 ## Work target
 
-在使用者重新建置／實機測試前，依 pinned Android NDK r30 的實際實作移除 NativeActivity deprecated `app_dummy()` 用法，並處理附帶的 `-Wstrict-prototypes` header warning。
+修正 Android NativeActivity 中「在裙子／絲襪拖曳時加入第二指，後續 pinch 被當成 garment-owned pointer stream 而不能縮放相機」的問題；移除 orthographic zoom factor 固定 [1, 8] 政策界限，並同步維護工作規格、Plan、Detail、Status 與本報告。
 
-Branch: `native-armv8-dev`
+Branch: native-armv8-dev
 
 ## Evidence read
 
-- 依 `docs/WORK_PROMPT.txt` 順序閱讀既有 `docs/LAST_WORK_REPORT.md`、`docs/android/WORK_STATUS.md`、完整 `tests/compile.log` 與 `tests/debug.log`，再讀取 implementation plan/detail、Android entry、Android.mk、Application.mk 與 environment checker。
-- `tests/compile.log`：139 lines，NDK 30.0.16248370、SDK Platform 31、arm64-v8a Debug compile/link/package snapshot。它記錄兩項本工作目標 warnings：
-  1. NDK `android_native_app_glue.h:342` 的 `void app_dummy();` 舊式 non-prototype declaration，觸發 `-Wstrict-prototypes`。
-  2. `android_entry.c:643` 的 `app_dummy();` call，觸發 `-Wdeprecated-declarations`。
-  該 log 另保留前次已修正的 Vulkan physical-device pointer mismatch warning；它是舊 snapshot，不能當成本輪 source/build 驗證。
-- `tests/debug.log`：55 lines，Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177；最後事件為 `window initialized`，沒有 `SESSION_END`。它與本輪 NativeActivity glue warning 修正無直接 runtime 關係。
-- 兩份 test logs 均保持原樣。
+- 依 docs/WORK_PROMPT.txt 規定讀取本 branch 的 WORK_PROMPT、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、完整 tests/compile.log 與 tests/debug.log，再查閱 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、legacy SILK_REF、silk.html 與相關 source/test/checker。
+- tests/compile.log：156 lines；NDK r30 30.0.16248370、Android API 31、arm64-v8a。紀錄 native compile/link、SPIR-V 1.3 validation、APK alignment、v3 signature 與 ELF/payload checks。檢查未發現 warning/error/failure 字串。此為本次修改前的 build/package snapshot，不驗證本次 source changes。
+- tests/debug.log：171 lines；Xiaomi 22041219NY、Android 12/API 31、Mali-G57 MC2、Vulkan 1.1.177。紀錄 renderer initialization、CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner events 與 drag release；未包含第二指 takeover 或 pinch zoom diagnostic，最後是 NativeActivity destruction request，沒有 SESSION_END 或 fatal stack。
+- tests/test_draw_debug2.jpg：使用者提供的實機截圖顯示人物佔據大部分畫面且近距離裁切，與 zoom factor 最低為 1 的限制一致。使用者另回報相機旋轉、絲襪拉扯及裙子拉扯原操作正常。
+- silk.html legacy input path：第二個 touch contact 加入時先 release 現有 garment drag，再建立 two-finger camera gesture；legacy zoom 使用 cursor-anchor orthographic zoom，另以 ±500 限制單次 wheel delta。
 
-## Findings and official NDK guidance
+## Findings
 
-- Deprecated warning 來自 app code 仍呼叫 `app_dummy()`。
-- Strict-prototype warning 則來自 NDK header 自己仍宣告舊式 `void app_dummy();`；不應為了這一個 upstream header warning 全域關閉 `-Wstrict-prototypes`。
-- AOSP NDK r30 header 對該函式的 deprecated text 原文為：
-  > “Calls to app_dummy are no longer necessary.”
-  
-  核實翻譯：不再需要呼叫 `app_dummy()`。
-  
-  Source title: **sources/android/native_app_glue/android_native_app_glue.h** (Android Open Source Project, NDK r30; no individual author identified on the source file). URL:
-  https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/android_native_app_glue.h
-- Clang Compiler User's Manual, **Controlling Diagnostics via Pragmas**（LLVM Project）說明 diagnostic pragmas 可將 warning suppression 限制在 push/pop 區段，並在 pop 時還原原診斷狀態。URL: https://clang.llvm.org/docs/UsersManual.html#controlling-diagnostics-via-pragmas
-- 同一 NDK r30 glue module 的 `Android.mk` 匯出：
-  `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`
-  
-  意義：向 consumer target 匯出 linker `-u` 選項，以要求 linker 保留 `ANativeActivity_onCreate` symbol。這是目前 app target 不再需要 app-side dummy call 的 linker retention mechanism。
-  
-  Source title: **sources/android/native_app_glue/Android.mk** (Android Open Source Project, NDK r30; no individual author identified on the source file). URL:
-  https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/Android.mk
-- Android Developers 的 NativeActivity sample page 仍展示 `app_dummy()` sample call；這與 pinned NDK r30 header 的 deprecation 及同版本 glue module 的 exported linker flag 不一致。此工作以實際使用中的 pinned NDK r30 header/module source 為準，而非照搬舊 sample snippet。Sample title: **範例：native-activity** (Android Developers). URL:
-  https://developer.android.com/ndk/samples/sample_na
+1. Android adapter 在 ACTION_DOWN 只 pick 一次並固定 owner。STOCKING／SKIRT owner 會將 gesture state 設成 SURFACE_OWNED_UNTIL_UP；原 POINTER_DOWN handler 對該 mode 直接 consume，所以第二指加入時不會轉成雙指 camera gesture。
+2. 這不是應以 MOVE re-pick 解決的 hit-test 問題。正確行為是沿用原 captured pointer ID，在第二指加入時明確 end garment drag，再把當前兩指交給 camera；BLOCKED／INVALID hit 仍必須 fail-closed。
+3. Camera core 原先在 wheel、pinch、pan、roll-anchor 與 MVP validation 多處限制 zoom_factor 為 [1, 8]。預設 factor=1 因而無法繼續 zoom-out。
 
 ## Changes
 
-1. `src/platform/android/android_entry.c`
-   - 移除 `android_main()` 中唯一的 `app_dummy();` call。
-   - 在 `#include <android_native_app_glue.h>` 前後加上 Clang diagnostic push/pop；只在這個 NDK header include scope 忽略 `-Wstrict-prototypes`，避免 upstream 舊式 declaration 警告。Project source 的 `-Wall -Wextra -Wpedantic` 與 strict-prototype checking 仍保留。
-   - Commits `d8c8d935843837a878a566a4fe1988be5673cc78`、`39faef1e0abbe73327961c47f7dc31c94ed585fc`（補充 diagnostic-scope 註解）。
+### Gesture ownership and handoff
 
-2. `scripts/check_android_env.sh`
-   - 確認 NDK root 的 `sources/android/native_app_glue/Android.mk` 存在，且含 `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`。
-   - 確認 app target 仍以 `LOCAL_STATIC_LIBRARIES := android_native_app_glue` 和 `import-module` 引入 NDK glue。
-   - 確認 entry source 的 header diagnostic scope 存在，且沒有 app-side `app_dummy()` call。
-   - Commits:
-     - `8c6ad09bfd220358f87411e1fce53372a69c484a`
-     - `fdea9aae049dfefddb0a889f96c46e8e1444b7b7`
-     - `fc704f5bbfa72e5e876318fc3378619d864872f2`
+- src/touch_gesture.h/.c：新增 silk_touch_gesture_take_over_surface_with_camera_pair。只接受 SURFACE_OWNED stream、恰好兩個不同且有效的 pointer、原 captured pointer ID 仍存在；使用當前 pair positions 建立 TWO_POINTER state。錯誤輸入不修改原 gesture state。
+- src/platform/android/android_input.c：只在 active STOCKING_DRAG／SKIRT_DRAG 的 ACTION_POINTER_DOWN 且 pointer_count 恰為二時嘗試 handoff。先驗證原 pointer ID 與 pair，再建立候選 camera gesture，接著呼叫 silk_core_app_end_drag；只有 drag end 成功才清除 captured pick／drag pointer 並切換 CAMERA owner。該事件不重新 pick、不重複 dispatch，也不會同時更新 garment drag target 與 camera。BLOCKED／INVALID 不進入 handoff 路徑；end-drag failure 會還原 gesture state。Debug 新增 CAMERA_GESTURE_TAKEOVER diagnostic。
+- POINTER_UP 後仍遵守 IGNORE_UNTIL_UP；不將剩餘手指提升為新單指 gesture。ACTION_CANCEL 與既有 lifecycle cancellation path 不變。
 
-3. `docs/android/IMPLEMENT_DETAIL.md`
-   - 記錄 NDK r30 linker retention contract、app_dummy removal 與局部 header-warning suppression rule。
-   - Commit `17e67db0227ae7efb78cacc600e6412fa4465845`.
+### Orthographic zoom range
 
-4. `docs/android/IMPLEMENT_PLAN.md`
-   - 補充 NativeActivity entry 的 NDK r30 linker retention contract，並將 entry 語意更正為 NativeActivity 而非 JNI。
-   - Commits `e3efda98d3afac705916fbdea8d27b9907d7fafe`、`66c0e70e918e11c045bd2b46f922187e154a0d11`.
+- src/camera.h/.c：移除 SILK_CAMERA_MIN_ZOOM_FACTOR=1 與 SILK_CAMERA_MAX_ZOOM_FACTOR=8 policy constants。
+- 新倍率以 double 計算，只有在能表示成正有限 float、focus 仍有限、且以目前 viewport aspect 可建構非退化且有限的 orthographic MVP 時才 commit。不可表示的候選值 failure-atomic 拒絕，不把 camera 留在部分更新狀態。
+- cursor/centroid anchor 計算仍以舊 zoom factor 得 previous_height、新倍率得 next_height；確認 focus 與 MVP 後才發布新 zoom factor，維持 anchor-preserving zoom。
+- wheel 單次 delta 的 ±500 guard 保留，因它只限制單一事件的指數增量，不是累積 zoom factor 的上下限。
 
-5. `docs/android/WORK_STATUS.md`
-   - 加入 NativeActivity glue warning cleanup status 與 §45 根因、來源、修改、impact review、驗證限制。
-   - Commits `c5600d75a219ec31f47d32729c09b1630acf2cd5`、`ed122d0d465a7d013ff3b37a181e20a9ba2a9faf`、`645aac10230b08d1fb0db818582c83da3a80f00a`、`db83dbb68210f283b2335bb837955f1781c93f8a`。
+### Regression fixtures and checker
 
-6. `docs/LAST_WORK_REPORT.md`
-   - 依工作原則完整替換為本輪報告。
+- tests/android/android_touch_gesture_test.c：新增 drag-to-camera handoff、wrong captured pointer rejection、pointer reorder、POINTER_UP no-promotion、anchor continuity、zoom factor 0.5 與 10，以及 projection underflow/overflow rejection 的 fixtures。
+- scripts/check_android_env.sh：新增 handoff API／adapter／debug event／test assertions，並禁止重新引入舊 zoom factor policy macros。
 
-`android/jni/Android.mk` 與 `android/jni/Application.mk` 不需修改：既有 static glue import、NDK target 與 warning flags 已正確。此次在 environment checker 加入 assertions，避免未來不慎移除 linker retention 或 static module import。
+### Documentation
+
+- docs/WORK_PROMPT.txt：更新第二指 handoff 與 zoom numeric contract。
+- docs/android/IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md：同步 owner transition、fail-closed exclusions、pointer lifecycle、anchor-preserving zoom 與 projection representability。
+- docs/android/WORK_STATUS.md：更新目前 logs 的實際行數與 SHA、build/device evidence 邊界，新增本輪工作 §46，並註明 §45 的 log 行數是當時歷史 snapshot。
+- docs/LAST_WORK_REPORT.md：本檔完整覆寫成本輪工作報告。
+- tests/compile.log、tests/debug.log、tests/test_draw_debug2.jpg 未修改。
+
+## Commits
+
+- fbc0af41c09cfec279622e3eb6b590a0ed56a837 — gesture handoff、zoom factor policy removal、regression fixtures 與 checker assertions。
+  https://github.com/einekuhmachtmuh/silk/commit/fbc0af41c09cfec279622e3eb6b590a0ed56a837
+- db34c3c2998d3754d1b89c872d650ffae0c061ec — 保留 pre-zoom orthographic anchor，將新倍率暫存至 candidate 通過 focus 計算後才發布。
+  https://github.com/einekuhmachtmuh/silk/commit/db34c3c2998d3754d1b89c872d650ffae0c061ec
+- a862f107757c8ca84accbde1d6ff461e2504f26b — 加入 orthographic MVP representability gate 與極端倍率 rejection fixtures。
+  https://github.com/einekuhmachtmuh/silk/commit/a862f107757c8ca84accbde1d6ff461e2504f26b
+- 30d452c141f297ec2e323892b7c203be6ea382ed — 同步 WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、WORK_STATUS。
+  https://github.com/einekuhmachtmuh/silk/commit/30d452c141f297ec2e323892b7c203be6ea382ed
 
 ## Recursive impact review
 
-- 檢查 `android_main(struct android_app *)`、app callback fields、NativeActivity event/poll loop、command/input handlers 與 lifecycle owners；沒有任何 app-side code 依賴 `app_dummy()` 的 runtime side effect，它只曾作為舊式 linker anchor。
-- 核對 NDK r30 glue module exported `-u ANativeActivity_onCreate`、app `LOCAL_STATIC_LIBRARIES` 及 `import-module`；沒有切換至 `LOCAL_WHOLE_STATIC_LIBRARIES`、複製 NDK glue source 或修改 NDK 安裝目錄。
-- `-Wstrict-prototypes` 只在 NDK glue header include scope 局部忽略；沒有使用 `-Wno-strict-prototypes` global flag，也沒有關閉 `-Wdeprecated-declarations`。
-- 未改變 Activity manifest、application library name、ABI/API level、ELF export policy、runtime dependencies、Vulkan renderer、CPU simulation、input、lifecycle behavior 或 asset packaging。
-- `tests/compile.log`、`tests/debug.log` 未修改；不以舊 build log 推論本輪 warning 已消失。
+- Input ownership：每段 stream 仍只在 ACTION_DOWN 做一次 CPU nearest-surface pick；MOVE 不 re-pick。新 handoff 僅限已有成功 drag backend 的 STOCKING／SKIRT owner。背景 CAMERA 保持原路徑；BLOCKED／INVALID、第三指、失效 pointer、不一致 captured ID 與 end-drag failure 都不會取得 camera owner。
+- Solver lifetime：先 end drag 再切換 owner。Stocking patch 沿用 release-settling semantics；skirt drag 釋放 weighted pins。handoff 成功後清除 drag pointer，因此後續 MOVE 不再更新 garment target。
+- Pointer identity/lifecycle：使用 pointer ID 而非 event index；pair order 可變。POINTER_UP 不 promotion；ACTION_CANCEL、focus loss、pause/resume/stop、window teardown 沿用既有清理路徑。
+- Camera math：保留 orthographic projection、screen-right/up pan、yaw/pitch/roll、cursor/centroid anchor preservation 與 camera.distance 語意。zoom factor 不再有任意 [1,8] 限制；以 positive finite float、focus 及完整 MVP representability 作硬邊界。
+- Renderer/scene/build graph：未更動 scene geometry、nearest-surface precedence、occlusion classification、drag plane、solver internals、Vulkan resource/synchronization、shader ABI、draw ordering 或 Android.mk source graph。
+- Tests/docs：加入 host regression source 與靜態 checker assertions；同步核心及非核心文件。原始 logs 與實機圖片保持不變。
 
-## Verification
+## Verification and limitations
 
-Executed:
-
-- 讀取完整 compile/debug logs 並核對兩個 warning 的來源位置。
-- 核實 Android Open Source Project NDK r30 header 的 deprecation attribute，以及同版 glue module Android.mk 的 exported linker flag。
-- Local Clang fixture：包住 NDK header include 的 diagnostic pragma 可消除 `-Wstrict-prototypes`；若保留 deprecated call，`-Werror=deprecated-declarations` 仍會使 compilation 失敗。這只驗證 Clang diagnostic scope，不是 Android NDK target build。
-- Local Bash snippet：驗證新增的 deprecated-call grep pattern 與 NDK linker-flag assertion 的 shell syntax/behavior。
-- 從 GitHub 讀回修改後的 entry source、checker、Android.mk、Application.mk 與相關文件；確認 app-side deprecated call 已移除，static glue import 未改動。
-
-Not executed:
-
-- 完整 `bash -n scripts/check_android_env.sh`；此執行環境沒有 local repository checkout，container 亦無法解析 GitHub raw host，故只對新增 shell snippet 做語法/行為測試。
-- `bash scripts/check_android_env.sh --build`。
-- NDK Debug/Release build、APK link/export audit、package/signature verification、device install/launch 或實機 log collection。
-
-本輪不能宣稱兩項 warning 已由完整 NDK build 證明消失。下一次使用 pinned NDK 30.0.16248370 執行完整 environment checker 及 Debug/Release build，確認 `android_entry.c` compilation 不再出現這兩項 warnings，並從新建置的 `libsilk_android.so` 確認 `ANativeActivity_onCreate` 仍被匯出。舊 `tests/compile.log` 保持原樣，須由真實建置生成新 log。
+- GitHub source changes與文件均已提交並讀回。Branch 沒有 .github/workflows/ workflow，因此沒有可觸發的 repository CI job。
+- 本執行環境沒有 repository checkout；container 對 github.com DNS 解析失敗，也沒有 pinned Android NDK／SDK、MSYS2 CLANG64 或 adb。因此本輪未能執行 scripts/test_android_touch.sh、scripts/test_android_core.sh、scripts/check_android_env.sh、ASan／UBSan、NDK Debug/Release build、APK packaging/install 或實機測試。
+- 新增 regression fixtures 尚未執行，不能標示 PASS。156-line compile.log 與 171-line debug.log 是本輪修改前的 baseline，不能作為目前 source 的 build/device PASS 證據。
+- 下一輪須先在 pinned NDK r30 host 執行 touch/core host runners 與 environment checker，重建 exact branch HEAD 的 Debug APK，安裝至 Android 12 裝置，驗證：背景 pinch、裙子 drag 中加入第二指、絲襪 ordinary/rise drag 中加入第二指、遮擋區不轉交 camera、POINTER_UP 不 promotion、zoom factor 小於 1 與大於 8、anchor continuity 及極端倍率 rejection。新 debug log 應出現 CAMERA_GESTURE_TAKEOVER。
