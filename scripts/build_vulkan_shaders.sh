@@ -15,6 +15,7 @@ fi
 
 case "$(uname -s)" in
 	MSYS*|MINGW*|CYGWIN*)
+		[[ "${MSYSTEM:-}" == "CLANG64" ]] || fail "Use the MSYS2 CLANG64 environment (MSYSTEM=CLANG64)."
 		command -v cygpath >/dev/null 2>&1 || fail "cygpath is required in MSYS2."
 		ndk_root="$(cygpath -u "$NDK_ROOT")"
 		shader_host=windows-x86_64
