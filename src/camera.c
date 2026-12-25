@@ -119,6 +119,33 @@ static double silk_camera_orthographic_height(const SilkCamera *camera)
 	return (double)camera->overview_height / (double)camera->zoom_factor;
 }
 
+static int silk_camera_zoom_result_is_representable(
+	const SilkCamera *candidate,
+	float viewport_width_pixels,
+	float viewport_height_pixels)
+{
+	float mvp[16];
+	double aspect_ratio;
+
+	if (candidate == NULL ||
+		!silk_math_is_finite_float(viewport_width_pixels) ||
+		!silk_math_is_finite_float(viewport_height_pixels) ||
+		viewport_width_pixels <= 0.0f || viewport_height_pixels <= 0.0f)
+		return 0;
+
+	aspect_ratio = (double)viewport_width_pixels / (double)viewport_height_pixels;
+	if (!isfinite(aspect_ratio) || aspect_ratio < (double)FLT_TRUE_MIN ||
+		aspect_ratio > (double)FLT_MAX)
+		return 0;
+
+	return silk_camera_build_orthographic_mvp(
+		candidate,
+		(float)aspect_ratio,
+		SILK_CAMERA_RENDER_NEAR_PLANE,
+		SILK_CAMERA_RENDER_FAR_PLANE,
+		mvp);
+}
+
 static int silk_camera_update_basis(SilkCamera *camera)
 {
 	SilkVec3 right;
@@ -346,7 +373,11 @@ int silk_camera_zoom_at(
 		fabs(focus_x) > FLT_MAX || fabs(focus_y) > FLT_MAX || fabs(focus_z) > FLT_MAX)
 		return 0;
 
+	candidate.zoom_factor = next_zoom_factor_float;
 	candidate.focus = (SilkVec3){(float)focus_x, (float)focus_y, (float)focus_z};
+	if (!silk_camera_zoom_result_is_representable(
+			&candidate, viewport_width_pixels, viewport_height_pixels))
+		return 0;
 	*camera = candidate;
 	return 1;
 }
@@ -477,6 +508,9 @@ int silk_camera_zoom_by_factor_at(
 
 	candidate.zoom_factor = next_zoom_factor_float;
 	candidate.focus = (SilkVec3){(float)focus_x, (float)focus_y, (float)focus_z};
+	if (!silk_camera_zoom_result_is_representable(
+			&candidate, viewport_width_pixels, viewport_height_pixels))
+		return 0;
 	*camera = candidate;
 	return 1;
 }
@@ -626,6 +660,12 @@ int silk_camera_build_orthographic_mvp(
 
 	projection[0] = 2.0 / width;
 	projection[5] = 2.0 / height;
+	if (!isfinite(projection[0]) || !isfinite(projection[5]) ||
+		projection[0] < (double)FLT_TRUE_MIN ||
+		projection[0] > (double)FLT_MAX ||
+		projection[5] < (double)FLT_TRUE_MIN ||
+		projection[5] > (double)FLT_MAX)
+		return 0;
 	projection[10] = 1.0 / depth;
 	projection[14] = -(double)near_plane / depth;
 	projection[15] = 1.0;

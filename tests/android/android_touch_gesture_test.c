@@ -332,33 +332,20 @@ static int silk_test_touch_zoom_float_boundaries(void)
 	SilkCamera camera;
 	SilkCamera before;
 
-	if (!silk_camera_initialize(&camera) ||
-		!silk_camera_zoom_by_factor_at(
+	if (!silk_camera_initialize(&camera))
+		return silk_test_touch_check(0, "camera initialization");
+	before = camera;
+	if (silk_camera_zoom_by_factor_at(
 			&camera, FLT_TRUE_MIN, 200.0f, 150.0f,
 			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
-		camera.zoom_factor != FLT_TRUE_MIN)
-		return silk_test_touch_check(0, "smallest positive float zoom factor is representable");
-
-	before = camera;
-	if (silk_camera_zoom_by_factor_at(
-			&camera, 0.5f, 200.0f, 150.0f,
-			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
 		!silk_test_touch_camera_equal(&camera, &before))
-		return silk_test_touch_check(0, "zoom underflow is rejected without partial camera update");
+		return silk_test_touch_check(0, "projection underflow is rejected without partial camera update");
 
-	if (!silk_camera_initialize(&camera) ||
-		!silk_camera_zoom_by_factor_at(
+	if (silk_camera_zoom_by_factor_at(
 			&camera, FLT_MAX, 200.0f, 150.0f,
 			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
-		camera.zoom_factor != FLT_MAX)
-		return silk_test_touch_check(0, "largest finite float zoom factor can be stored");
-
-	before = camera;
-	if (silk_camera_zoom_by_factor_at(
-			&camera, 2.0f, 200.0f, 150.0f,
-			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
 		!silk_test_touch_camera_equal(&camera, &before))
-		return silk_test_touch_check(0, "zoom overflow is rejected without partial camera update");
+		return silk_test_touch_check(0, "projection overflow is rejected without partial camera update");
 
 	return 1;
 }
