@@ -671,6 +671,26 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 		return 0;
 	}
 
+	{
+		SilkCamera invalid_camera = app->camera;
+		invalid_camera.forward.x *= 2.0f;
+		uniform = unchanged;
+		if (!silk_test_check(
+				!silk_vk_scene_frame_uniform_build(
+					&invalid_camera,
+					&body_transform,
+					16.0f / 9.0f,
+					light_direction,
+					0.22f,
+					0.78f,
+					&uniform) &&
+				memcmp(&uniform, &unchanged, sizeof(uniform)) == 0,
+				"non-unit orthographic camera forward is rejected failure-atomically"))
+		{
+			return 0;
+		}
+	}
+
 	uniform = unchanged;
 	if (!silk_test_check(
 			!silk_vk_scene_frame_uniform_build(
