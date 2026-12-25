@@ -272,6 +272,8 @@ static int silk_vk_scene_gpu_geometry_has_same_topology(
 	if (destination == NULL || source == NULL ||
 		destination->buffer == VK_NULL_HANDLE ||
 		destination->memory == VK_NULL_HANDLE ||
+		destination->allocation_size < destination->buffer_size ||
+		(destination->memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0u ||
 		destination->vertex_count != source->vertex_count ||
 		destination->index_count != source->index_count ||
 		destination->mesh_count != source->mesh_count)
