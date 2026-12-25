@@ -2124,12 +2124,17 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 		const SilkRendererSceneMeshRole role = hosiery_order[hosiery_index];
 		const SilkVkSceneMeshRange *mesh =
 			&gpu_geometry->mesh_ranges[(uint32_t)role];
+		const int expected_side =
+			role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT ? -1 : 1;
 		const uint32_t required_flags =
 			SILK_RENDERER_SCENE_MESH_FLAG_TRANSPARENT |
 			SILK_RENDERER_SCENE_MESH_FLAG_DOUBLE_SIDED |
 			SILK_RENDERER_SCENE_MESH_FLAG_DEPTH_WRITE_DISABLED;
 
-		if (mesh->role != role || mesh->index_count == 0u ||
+		if (mesh->role != role ||
+			mesh->material != SILK_RENDERER_SCENE_MATERIAL_HOSIERY ||
+			mesh->side != expected_side ||
+			mesh->index_count == 0u ||
 			(mesh->flags & required_flags) != required_flags)
 		{
 			__android_log_write(

@@ -423,6 +423,8 @@ grep -q 'hosiery_order\[hosiery_index\]' <<< "$renderer_frame_source" || fail "H
 grep -q 'hosiery_pipelines.back_faces' <<< "$renderer_frame_source" || fail "Each HOSIERY leg must draw its back-face pass."
 grep -q 'hosiery_pipelines.front_faces' <<< "$renderer_frame_source" || fail "Each HOSIERY leg must draw its front-face pass."
 grep -q 'mesh->role != role' <<< "$renderer_frame_source" || fail "Each ordered HOSIERY mesh range must match its requested role."
+grep -q 'mesh->material != SILK_RENDERER_SCENE_MATERIAL_HOSIERY' <<< "$renderer_frame_source" || fail "HOSIERY render pass must accept only HOSIERY material ranges."
+grep -q 'mesh->side != expected_side' <<< "$renderer_frame_source" || fail "HOSIERY render pass must preserve the left/right side mapping."
 grep -q 'SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY 0.50f' src/renderer/vulkan/android_vulkan_smoke.c || fail "The uncalibrated preview opacity must remain explicit."
 grep -q 'silk_vk_scene_hosiery_pipelines_create' src/renderer/vulkan/android_vulkan_smoke.c || fail "The transparent HOSIERY pipeline pair must be created."
 grep -q 'silk_vk_scene_hosiery_pipelines_destroy' src/renderer/vulkan/android_vulkan_smoke.c || fail "The transparent HOSIERY pipeline pair must be destroyed."
