@@ -13,6 +13,7 @@
 #include "android_input.h"
 #include "android_debug_scope.h"
 #include "core_app.h"
+#include "renderer_scene.h"
 #include "jobs.h"
 
 #ifndef SILK_DEBUG
@@ -284,23 +285,37 @@ static void silk_android_recreate_vulkan_smoke(
 #endif
 
 	silk_android_vulkan_smoke_destroy();
-	if (app->window != NULL &&
-		(app->activity == NULL || app->activity->assetManager == NULL ||
-		 !silk_android_vulkan_smoke_create(app->window, app->activity->assetManager)))
+	if (app->window != NULL)
 	{
-		__android_log_write(
-			ANDROID_LOG_ERROR,
-			SILK_ANDROID_LOG_TAG,
-			"Vulkan surface/swapchain smoke recreation failed.");
+		SilkRendererSceneGeometry scene_inventory = {0};
+
+		if (!silk_android_core_ready ||
+			app->activity == NULL ||
+			app->activity->assetManager == NULL ||
+			!silk_renderer_scene_build_geometry(
+				&silk_android_core.scene,
+				&scene_inventory) ||
+			!silk_android_vulkan_smoke_create(
+				app->window,
+				app->activity->assetManager,
+				&scene_inventory))
+		{
+			__android_log_write(
+				ANDROID_LOG_ERROR,
+				SILK_ANDROID_LOG_TAG,
+				"Vulkan surface/swapchain or scene-geometry upload smoke failed.");
 #if SILK_DEBUG
-		silk_android_debug_log_event("Vulkan surface/swapchain smoke recreation failed.");
+			silk_android_debug_log_event(
+				"Vulkan surface/swapchain or scene-geometry upload smoke failed.");
 #endif
-	}
-	else if (app->window != NULL)
-	{
+		}
+		else
+		{
 #if SILK_DEBUG
-		silk_android_debug_log_event("Vulkan surface/swapchain smoke recreation succeeded.");
+			silk_android_debug_log_event(
+				"Vulkan surface/swapchain and scene-geometry upload smoke succeeded.");
 #endif
+		}
 	}
 }
 
