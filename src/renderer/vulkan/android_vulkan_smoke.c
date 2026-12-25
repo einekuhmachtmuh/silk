@@ -4,6 +4,8 @@
 #include "scene_pipeline_layout.h"
 #include "scene_graphics_pipeline.h"
 #include "scene_shader_modules.h"
+#include "scene_geometry_pack.h"
+#include "scene_gpu_geometry.h"
 
 #include <android/log.h>
 #include <vulkan/vulkan.h>
@@ -22,6 +24,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkPhysicalDevice physical_device;
 	VkDevice device;
 	SilkVkSceneShaderModules scene_shader_modules;
+	SilkVkSceneGpuGeometry scene_gpu_geometry;
 	SilkVkScenePipelineLayout scene_pipeline_layout;
 	VkPipeline scene_graphics_pipeline;
 	VkQueue queue;
@@ -1147,6 +1150,9 @@ void silk_android_vulkan_smoke_destroy(void)
 			}
 		}
 
+		silk_vk_scene_gpu_geometry_destroy(
+			silk_android_vulkan_smoke.device,
+			&silk_android_vulkan_smoke.scene_gpu_geometry);
 		silk_vk_scene_graphics_pipeline_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_graphics_pipeline);
@@ -1239,11 +1245,13 @@ void silk_android_vulkan_smoke_destroy(void)
 static int silk_android_vulkan_smoke_create_internal(
 	ANativeWindow *window,
 	AAssetManager *asset_manager,
+	const SilkRendererSceneGeometry *scene_geometry,
 	int allow_retry);
 
 static int silk_android_vulkan_smoke_retry(
 	ANativeWindow *window,
 	AAssetManager *asset_manager,
+	const SilkRendererSceneGeometry *scene_geometry,
 	int allow_retry)
 {
 	int retry_result;
@@ -1264,7 +1272,8 @@ static int silk_android_vulkan_smoke_retry(
 		silk_android_vulkan_result_name(silk_android_vulkan_smoke.swapchain_status));
 	ANativeWindow_acquire(window);
 	silk_android_vulkan_smoke_destroy();
-	retry_result = silk_android_vulkan_smoke_create_internal(window, asset_manager, 0);
+	retry_result = silk_android_vulkan_smoke_create_internal(
+		window, asset_manager, scene_geometry, 0);
 	ANativeWindow_release(window);
 	return retry_result;
 }
@@ -1272,11 +1281,13 @@ static int silk_android_vulkan_smoke_retry(
 static int silk_android_vulkan_smoke_create_internal(
 	ANativeWindow *window,
 	AAssetManager *asset_manager,
+	const SilkRendererSceneGeometry *scene_geometry,
 	int allow_retry)
 {
+	SilkVkSceneGeometry packed_geometry = {0};
 	int present_ok;
 
-	if (window == NULL || asset_manager == NULL)
+	if (window == NULL || asset_manager == NULL || scene_geometry == NULL)
 	{
 		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Cannot create Vulkan surface or load shaders without a window and AAssetManager.");
 		return 0;
@@ -1294,6 +1305,28 @@ static int silk_android_vulkan_smoke_create_internal(
 		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}
+
+	if (!silk_vk_scene_pack_geometry(scene_geometry, &packed_geometry))
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"CPU scene inventory could not be packed for the Vulkan ABI.");
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+
+	if (!silk_vk_scene_gpu_geometry_create(
+		silk_android_vulkan_smoke.physical_device,
+		silk_android_vulkan_smoke.device,
+		&packed_geometry,
+		&silk_android_vulkan_smoke.scene_gpu_geometry))
+	{
+		silk_vk_scene_destroy_geometry(&packed_geometry);
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+	silk_vk_scene_destroy_geometry(&packed_geometry);
 
 	if (!silk_vk_scene_shader_modules_create(
 		asset_manager,
@@ -1315,7 +1348,7 @@ static int silk_android_vulkan_smoke_create_internal(
 
 	if (!silk_android_vulkan_create_swapchain())
 	{
-		if (silk_android_vulkan_smoke_retry(window, asset_manager, allow_retry))
+		if (silk_android_vulkan_smoke_retry(window, asset_manager, scene_geometry, allow_retry))
 		{
 			return 1;
 		}
@@ -1343,7 +1376,7 @@ static int silk_android_vulkan_smoke_create_internal(
 
 	present_ok = silk_android_vulkan_present_clear();
 	if ((!present_ok || silk_android_vulkan_smoke.swapchain_dirty) &&
-		silk_android_vulkan_smoke_retry(window, asset_manager, allow_retry))
+		silk_android_vulkan_smoke_retry(window, asset_manager, scene_geometry, allow_retry))
 	{
 		return 1;
 	}
@@ -1360,7 +1393,9 @@ static int silk_android_vulkan_smoke_create_internal(
 
 int silk_android_vulkan_smoke_create(
 	ANativeWindow *window,
-	AAssetManager *asset_manager)
+	AAssetManager *asset_manager,
+	const SilkRendererSceneGeometry *scene_geometry)
 {
-	return silk_android_vulkan_smoke_create_internal(window, asset_manager, 1);
+	return silk_android_vulkan_smoke_create_internal(
+		window, asset_manager, scene_geometry, 1);
 }
