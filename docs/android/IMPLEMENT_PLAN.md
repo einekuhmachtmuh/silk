@@ -558,3 +558,28 @@ IMPLEMENT_DETAIL §18.4: bounded Debug CPU aggregation and a frame-slot-owned
 GPU timestamp query ring, read only after the corresponding fence, with every
 profiling state/object/command compiled out of Release. This resource owner
 does not satisfy that gate by itself.
+
+
+
+## 22. NDK compile-failure isolation
+
+\`scripts/build.sh\` now uses a serial NDK build by default
+(\`SILK_BUILD_JOBS=1\`) to limit simultaneous compiler memory demand and avoid
+ambiguous parallel-build failure attribution. A positive integer override
+enables parallel NDK compilation when the host has adequate memory. The
+selected job count is saved in the per-mode build configuration.
+
+Combined NDK stdout/stderr is displayed and retained at
+\`build/android/<mode>/ndk/ndk-build.log\` on both Linux and MSYS2 CLANG64.
+The Bash wrapper preserves the NDK process exit code across the \`tee\`
+pipeline. This log, rather than the final Bash ERR-trap line, must be used to
+identify the first Clang diagnostic and the failed translation unit.
+\`Android.mk\` no longer repeats the C11/warning flags already supplied by
+\`Application.mk:APP_CFLAGS\`; the effective C optimization remains \`-O3\`
+through \`APP_CONLYFLAGS\`.
+
+The reported excerpt does not include a Clang diagnostic, so it does not
+establish that \`geometry.c\` itself failed. Its current source blob matches the
+earlier successful build snapshot. The serial/logging change improves
+isolation and evidence capture but is not represented as a confirmed source
+fix. Actual Debug/Release NDK build and APK tests remain required.
