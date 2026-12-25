@@ -1,6 +1,10 @@
 #ifndef SILK_ANDROID_VULKAN_SMOKE_H
 #define SILK_ANDROID_VULKAN_SMOKE_H
 
+#ifndef SILK_DEBUG
+#define SILK_DEBUG 0
+#endif
+
 #include <android/asset_manager.h>
 #include <android/native_window.h>
 #include <stdint.h>
@@ -12,6 +16,7 @@
 #define SILK_ANDROID_VULKAN_FRAME_RECREATE 0
 #define SILK_ANDROID_VULKAN_FRAME_PRESENTED 1
 
+#if SILK_DEBUG
 #define SILK_ANDROID_VULKAN_TIMING_FENCE_WAIT 0x00000001u
 #define SILK_ANDROID_VULKAN_TIMING_SCENE_PREPARE 0x00000002u
 #define SILK_ANDROID_VULKAN_TIMING_COMMAND_RECORD 0x00000004u
@@ -29,7 +34,7 @@ typedef struct SilkAndroidVulkanFrameTimings
 	uint64_t acquire_ns;
 	uint32_t valid_mask;
 } SilkAndroidVulkanFrameTimings;
-
+#endif
 int silk_android_vulkan_smoke_create(
 	ANativeWindow *window,
 	AAssetManager *asset_manager,
@@ -40,9 +45,13 @@ int silk_android_vulkan_smoke_create(
  * fixed-step and derived-data update first. Returns PRESENTED, RECREATE for a
  * stale/suboptimal swapchain, or FATAL for a non-recoverable renderer error.
  */
+#if SILK_DEBUG
 int silk_android_vulkan_smoke_render_frame(
 	const SilkCoreApp *core_app,
 	SilkAndroidVulkanFrameTimings *timings);
+#else
+int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app);
+#endif
 
 void silk_android_vulkan_smoke_destroy(void);
 
