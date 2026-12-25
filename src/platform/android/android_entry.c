@@ -48,7 +48,7 @@ typedef struct SilkAndroidFrameMetrics
 {
 	uint64_t simulation_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t derived_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
-	uint64_t scene_prepare_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t upload_prepare_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t command_record_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t queue_submit_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t fence_wait_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
@@ -58,7 +58,7 @@ typedef struct SilkAndroidFrameMetrics
 	uint32_t frame_count;
 	uint32_t simulation_count;
 	uint32_t derived_count;
-	uint32_t scene_prepare_count;
+	uint32_t upload_prepare_count;
 	uint32_t command_record_count;
 	uint32_t queue_submit_count;
 	uint32_t fence_wait_count;
@@ -129,9 +129,9 @@ static void silk_android_debug_record_frame(
 		metrics->derived_ns[metrics->derived_count++] = derived_ns;
 	if (render_timings != NULL)
 	{
-		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_SCENE_PREPARE) != 0u &&
-			metrics->scene_prepare_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
-			metrics->scene_prepare_ns[metrics->scene_prepare_count++] = render_timings->scene_prepare_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_UPLOAD_PREPARE) != 0u &&
+			metrics->upload_prepare_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->upload_prepare_ns[metrics->upload_prepare_count++] = render_timings->upload_prepare_ns;
 		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_COMMAND_RECORD) != 0u &&
 			metrics->command_record_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
 			metrics->command_record_ns[metrics->command_record_count++] = render_timings->command_record_ns;
@@ -157,7 +157,7 @@ static void silk_android_debug_record_frame(
 			ANDROID_LOG_DEBUG,
 			SILK_ANDROID_LOG_TAG,
 			"[PERF][CPU ms] frames=%u fixed_steps=%llu sim[n=%u p50=%.4f p95=%.4f p99=%.4f] "
-			"derived[n=%u p50=%.4f p95=%.4f p99=%.4f] scene[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"derived[n=%u p50=%.4f p95=%.4f p99=%.4f] upload[n=%u p50=%.4f p95=%.4f p99=%.4f] "
 			"record[n=%u p50=%.4f p95=%.4f p99=%.4f]",
 			metrics->frame_count,
 			(unsigned long long)metrics->fixed_steps,
@@ -169,10 +169,10 @@ static void silk_android_debug_record_frame(
 			silk_android_debug_percentile_ms(metrics->derived_ns, metrics->derived_count, 50u),
 			silk_android_debug_percentile_ms(metrics->derived_ns, metrics->derived_count, 95u),
 			silk_android_debug_percentile_ms(metrics->derived_ns, metrics->derived_count, 99u),
-			metrics->scene_prepare_count,
-			silk_android_debug_percentile_ms(metrics->scene_prepare_ns, metrics->scene_prepare_count, 50u),
-			silk_android_debug_percentile_ms(metrics->scene_prepare_ns, metrics->scene_prepare_count, 95u),
-			silk_android_debug_percentile_ms(metrics->scene_prepare_ns, metrics->scene_prepare_count, 99u),
+			metrics->upload_prepare_count,
+			silk_android_debug_percentile_ms(metrics->upload_prepare_ns, metrics->upload_prepare_count, 50u),
+			silk_android_debug_percentile_ms(metrics->upload_prepare_ns, metrics->upload_prepare_count, 95u),
+			silk_android_debug_percentile_ms(metrics->upload_prepare_ns, metrics->upload_prepare_count, 99u),
 			metrics->command_record_count,
 			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 50u),
 			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 95u),
