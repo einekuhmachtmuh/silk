@@ -5,7 +5,7 @@
 ## Repository path convention
 
 - Repository-relative paths、Bash variables、script arguments 與文件指令一律使用 POSIX/Linux path convention，以 `/` 分隔；不可使用 Windows backslash 或混合分隔符。
-- Linux 與 MSYS2 UCRT64 的 shell 內部都保留 POSIX path。外部環境變數若提供 Windows path，先用 `cygpath -u` 正規化。
+- Linux 與 MSYS2 CLANG64 的 shell 內部都保留 POSIX path。外部環境變數若提供 Windows path，先用 `cygpath -u` 正規化。
 - 只有呼叫 Windows 原生 `.cmd`／`.bat` 或 PowerShell 時，才在 wrapper 邊界用 `cygpath -m` 轉成 drive-qualified、forward-slash path；不得在一般 script logic 中手動拼接 Windows path。
 - NDK 的輸出目錄參數也經同一 wrapper 轉換，避免 Windows backslash prefix 與後續 `/arm64-v8a` suffix 形成混合分隔符。
 
@@ -14,7 +14,7 @@
 
 支援：
 - Linux x86_64：直接執行 NDK `ndk-build`。
-- Windows：使用 MSYS2 UCRT64 Bash，透過 PowerShell 執行 NDK `ndk-build.cmd`。
+- Windows：使用 MSYS2 CLANG64 Bash 與其 `/clang64` LLVM toolchain，透過 PowerShell 執行 NDK `ndk-build.cmd`。
 
 必要環境變數：
 
@@ -28,7 +28,7 @@ export JAVA_HOME='/path/to/jdk' # optional when java/keytool are on PATH
 bash scripts/check_android_env.sh --environment-only # also checks host glslc/spirv-val and python3
 ```
 
-MSYS2 UCRT64 範例使用 POSIX/MSYS path，例如 `/c/Android/Sdk/ndk/<version>`。所有 Bash 內部路徑都維持 `/`；外部 Windows path 先以 `cygpath -u` 正規化，只有 `.cmd/.bat`／PowerShell 呼叫邊界才以 `cygpath -m` 轉換。不得把 `NDK_ROOT` 設成 SDK 根目錄或 NDK parent directory。
+MSYS2 CLANG64 範例使用 POSIX/MSYS path，例如 `/c/Android/Sdk/ndk/<version>`。所有 Bash 內部路徑都維持 `/`；外部 Windows path 先以 `cygpath -u` 正規化，只有 `.cmd/.bat`／PowerShell 呼叫邊界才以 `cygpath -m` 轉換。不得把 `NDK_ROOT` 設成 SDK 根目錄或 NDK parent directory。
 
 `SILK_NDK_REVISION` 必須與 `NDK_ROOT/source.properties` 的 `Pkg.Revision` 完全相同；`SILK_BUILD_TOOLS_VERSION` 必須是 SDK 中存在的目錄名稱。兩者都不會由 script 自動選取「最新版」。首次實際成功 build 後，應將這兩個值記錄在 build report，未確認前不可填造版本。
 
@@ -48,9 +48,9 @@ JDK：
 - `java` 與 `keytool`。NativeActivity bootstrap 沒有 Java source，因此不需要 javac 或 d8；apksigner 的 Windows batch wrapper 仍須可找到 Java runtime。
 - 若設定 `JAVA_HOME`，應指向完整 JDK root。
 
-Build-time shader ABI reflection also requires `python3` on PATH. This is a host-only tool; Python is not packaged into the APK.
+MSYS2 host regression tests and Android build scripts require the CLANG64 shell; the default host C compiler is `/clang64/bin/clang.exe` (an explicit `CC` override must still be CLANG64 Clang). UCRT64 is not a supported host environment. Android application code continues to use the pinned Android NDK Clang targeting AArch64/Bionic; CLANG64 is only the Windows host toolchain.\n\nBuild-time shader ABI reflection also requires `python3` on PATH. This is a host-only tool; Python is not packaged into the APK.
 
-目前建置已要求 pinned NDK 內的 `shader-tools/<host>/glslc` 與 `spirv-val`，並要求 Python 3 執行 SPIR-V ABI reflection。工具路徑依 Linux x86_64 或 MSYS2 UCRT64 host 選取；NDK revision 必須與 `SILK_NDK_REVISION` 完全相同。
+目前建置已要求 pinned NDK 內的 `shader-tools/<host>/glslc` 與 `spirv-val`，並要求 Python 3 執行 SPIR-V ABI reflection。工具路徑依 Linux x86_64 或 MSYS2 CLANG64 host 選取；NDK revision 必須與 `SILK_NDK_REVISION` 完全相同。
 
 ## 3. Build layout and commands
 
@@ -138,7 +138,7 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold and evidence boundary
 
-The current saved `tests/compile.log` (132 lines) records Windows/MSYS2 UCRT64, NDK 30.0.16248370, SDK Platform 31 and Build-Tools 37.0.0. It includes `scene_shader_modules.c`, but does not include the later `scene_pipeline_layout.c` or `scene_graphics_pipeline.c`; it therefore cannot prove the current Vulkan layout/pipeline sources compile. The log does not contain `V=1` compiler invocations, so it cannot independently show the effective final `-O` option. It records Vulkan GLSL/SPIR-V build/reflection, APK packaging, ZIP alignment, apksigner v3 verification and package/ELF checks. It does not prove a Release build.
+The current saved `tests/compile.log` (132 lines) records Windows/MSYS2 CLANG64, NDK 30.0.16248370, SDK Platform 31 and Build-Tools 37.0.0. It includes `scene_shader_modules.c`, but does not include the later `scene_pipeline_layout.c` or `scene_graphics_pipeline.c`; it therefore cannot prove the current Vulkan layout/pipeline sources compile. The log does not contain `V=1` compiler invocations, so it cannot independently show the effective final `-O` option. It records Vulkan GLSL/SPIR-V build/reflection, APK packaging, ZIP alignment, apksigner v3 verification and package/ELF checks. It does not prove a Release build.
 
 The current saved `tests/debug.log` is 2026-12-25T01:43:32Z (UTC), for Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177. It records successful CPU scene initialization, NativeActivity window initialization, Vulkan surface/swapchain smoke recreation, resize recreation, camera/stocking/skirt input events and `SESSION_END status=normal reason=activity-destroyed`. This snapshot predates `scene_pipeline_layout.c` and `scene_graphics_pipeline.c`; it contains no successful graphics-pipeline creation or scene draw evidence.
 
