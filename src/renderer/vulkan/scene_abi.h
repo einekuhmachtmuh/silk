@@ -28,6 +28,7 @@ typedef struct SilkVkFrameUniform
 	float body_model[16];
 	float light_direction[4];
 	float lighting[4];
+	float camera_position[4];
 } SilkVkFrameUniform;
 
 /* std430 fragment push constants: linear RGBA; parameters = opacity, two-sided flag, wale roughness, course roughness. */
