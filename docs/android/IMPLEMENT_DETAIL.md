@@ -114,6 +114,7 @@
 - `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`；以 `APP_CONLYFLAGS += -O3` 對所有 C translation units 設定 project-wide optimization level。NDK r30 的 `setup-app.mk` 將 `APP_CONLYFLAGS` 映射為 `NDK_APP_CONLYFLAGS`，`definitions.mk` 再把它放在 target defaults 之後、module-specific flags 之前；本專案沒有後置的 module optimization override。不設定 `APP_OPTIM`，Debug／Release 選擇仍由 `NDK_DEBUG` 與 manifest 決定。目前 project 是 C11，不連結 libc++ runtime。
 - `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry/input、math/camera/touch、`core_app.c`、profile/geometry/scene/skirt/renderer_pick、Android pthread jobs 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。新增 source graph 尚待本輪 NDK compile/link 驗證。
 - `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
+- Pinned NDK r30 的 `sources/android/native_app_glue/Android.mk` 透過 `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate` 保留 NativeActivity glue entry；application code 不再呼叫已 deprecated 的 `app_dummy()`。NDK header 本身仍宣告舊式 `void app_dummy();`，故 `android_entry.c` 只在 include 此 header 的小範圍以 Clang diagnostic pragma 忽略 `-Wstrict-prototypes`；其餘 project source 的 strict-prototype warnings 保持啟用。Environment checker 必須同時驗證 NDK linker flag、static-library import、header-local diagnostic scope 與不存在 app-side deprecated call。
 - Debug 傳入 `NDK_DEBUG=1 SILK_DEBUG=1 SILK_BUILD_TESTS=0`；Release 傳入 `NDK_DEBUG=0 SILK_DEBUG=0 SILK_BUILD_TESTS=0`。Debug/Release 使用獨立 `NDK_OUT` 與 `NDK_LIBS_OUT`，避免因 flags 變更而誤用舊 object files。
 - `SILK_BUILD_TESTS=1` 暫時明確 fail；`scripts/test_android_core.sh`、`scripts/test_android_jobs.sh` 與 `scripts/test_android_touch.sh` 是 POSIX host runners，不是 Android/Bionic target tests；仍未建立 Android/Bionic test target 與完整 regression matrix，因此不得開放。
 - NDK revision 由 `SILK_NDK_REVISION` 對照 `source.properties` pin；Build-Tools 由 `SILK_BUILD_TOOLS_VERSION` pin。Android platform/min/target SDK skeleton baseline 是 31。
@@ -1144,13 +1145,18 @@ The NativeActivity Choreographer callback calls
   queue/device idle wait was introduced.
 
 This is a source-integrated transparent draw bootstrap, not final visual
-acceptance. The saved build/debug logs and screenshot refer to the prior
-APK/source state and predate the transparent pass and pitch-pole fix. The user
-reports that the prior APK installed/launched, skirt dragging worked, and
-camera yaw/pitch/roll/zoom worked. This execution did not run host regressions,
-the full checker, Debug/Release NDK builds, APK packaging/install, Vulkan
-validation layers or a new device render. Current HEAD is not marked
-build-PASS or device-PASS.
+acceptance. The saved pre-fix `tests/compile.log` includes the transparent
+pipeline/frame source and APK packaging, but records that the HOSIERY pipeline
+call passed `VkPhysicalDevice *` where `VkPhysicalDevice` was required. The
+saved 55-line `tests/debug.log` ends after the surface is initialized; it has
+no pipeline-creation, frame, draw or `SESSION_END` record. The call-site fix
+and `-Werror=incompatible-pointer-types` guard are recorded in
+`docs/android/WORK_STATUS.md` §44. This corrected source has not yet been
+rebuilt or run on the device. Earlier user-reported skirt dragging and camera
+controls remain historical tests, not evidence for the corrected renderer.
+No host regressions, complete checker, Debug/Release rebuild, APK
+repackaging/install, validation-layer run or new device render was executed
+in this environment; current HEAD is not build-PASS or device-PASS.
 
 ### 22.12 NDK failure isolation and complete compiler-output retention
 

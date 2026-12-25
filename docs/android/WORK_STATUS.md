@@ -25,13 +25,14 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | User-provided Debug build/package PASS for the prior opaque-renderer snapshot; later transparent-HOSIERY commits are not in that build | `tests/compile.log` (114 lines; blob `6843c122f3268e90081bcd48019b3f6221693219`) records NDK 30.0.16248370, SDK 31, arm64-v8a link, SPIR-V 1.3 validation, APK alignment and v3 signature. The log predates the transparent-pass commits made in this turn; it is not build evidence for the current HEAD |
+| Android ndk-build target | Pre-fix transparent-renderer Debug compile/link and APK package recorded; corrected HEAD still unbuilt | `tests/compile.log` (139 lines; blob `f0d9ee783c58cb8622a3e006f19c1ec123443d89`) includes the transparent pipeline/frame sources, arm64-v8a link, SPIR-V 1.3 validation, APK alignment and v3 signature. It also records the `VkPhysicalDevice *` / `VkPhysicalDevice` incompatible-pointer warning at `android_vulkan_smoke.c:2600`; the build did not use the new `-Werror` guard and is not evidence for the corrected source. The current branch HEAD has not been rebuilt |
+| NativeActivity glue warnings | Source cleanup committed; NDK build not rerun | Removed the deprecated `app_dummy()` call; locally suppresses only the old-style declaration warning emitted from the pinned NDK r30 glue header. `check_android_env.sh` verifies the NDK module's `-u ANativeActivity_onCreate` linker export, static-library import and absence of app-side call. No complete NDK build evidence exists for this revision |
 | Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, explicit camera world-up yaw state, legacy-compatible HOSIERY camera-order helper and host ordering fixtures are integrated | The packer still uploads ABI-v1 position/normal only. HOSIERY sorting consumes tracked yaw (stable at pitch poles), reproduces the legacy yaw score and validates left/right role mapping; host fixtures have not been run in this execution |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
-| Vulkan renderer | Opaque indexed rendering plus an ordered two-sided transparent HOSIERY bootstrap pass are source-integrated; per-pass Debug CPU/GPU profiling is added | HOSIERY uses per-leg far-to-near ordering, back-face then front-face draws, alpha blending, depth-test on/depth-write off. Preview opacity is an explicitly uncalibrated 0.50 constant. Current HEAD has not been built or device-validated; no final yarn/UV/stretch/transmission shader or calibrated material exists |
-| Android APK | User reports that the saved Debug APK was installed and launched successfully on the phone | The 114-line build log records native link, SPIR-V validation, APK alignment and v3 signing. Neither the log nor the screenshot identifies an exact source SHA for that APK; it predates this turn's new transparent renderer, so it cannot establish current-HEAD build/install success |
-| Android 實機測試 | User reports successful Debug APK install/launch, visible skirt/leg geometry, normal skirt dragging and camera yaw/pitch/roll/zoom | `tests/debug.log` (187 lines; blob `665a389ed5b360367e198b0a2b1a37e3db0ce564`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, surface/swapchain initialization, skirt/stocking drag events and `SESSION_END status=normal`. `tests/test_draw_debug1.jpg` (blob `a596853f7334f818081880be130bb2ce53b4d56d`) shows visible grey garment/leg geometry. Camera yaw/pitch/roll/zoom success is the user's manual report, not inferred from logcat. All these artifacts predate the transparent-pass changes in current HEAD |
-| Camera/garment touch input | Prior APK interaction acceptance reported by user; current source retains the touch/owner implementation unchanged | User reports normal skirt dragging and single-/multi-touch yaw, pitch, roll and zoom. The device log records garment drag events. This is not a test of current HEAD because the latest renderer source was committed after the APK test |
+| Vulkan renderer | Opaque indexed rendering plus an ordered two-sided transparent HOSIERY bootstrap pass are source-integrated; this task fixed its pre-draw physical-device handle argument | HOSIERY uses per-leg far-to-near ordering, back-face then front-face draws, alpha blending, depth-test on/depth-write off. Preview opacity is an explicitly uncalibrated 0.50 constant. The pre-fix compile log contains the argument-type warning; the corrected HEAD has not been built or device-validated. No final yarn/UV/stretch/transmission shader or calibrated material exists |
+| Android APK | The pre-fix Debug APK was packaged; corrected source has no APK yet | The 139-line `tests/compile.log` records native link, SPIR-V validation, APK alignment and v3 signing for the source snapshot containing transparent pipeline code. It records the incompatible `VkPhysicalDevice` argument warning. No build evidence exists for the corrected HEAD yet |
+| Android 實機測試 | Latest supplied run stops during surface initialization; corrected HEAD remains untested | `tests/debug.log` (55 lines; blob `e4dc8aa5e42f0294516bad15fa3c85f11ed7d25b`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177. Its final event is `window initialized`; no pipeline-creation/draw event or `SESSION_END` is present. Earlier user-reported visible geometry and interaction tests remain historical and do not validate this transparent renderer or the corrected source. No tombstone/stack is included |
+| Camera/garment touch input | Earlier interaction acceptance is historical; latest run provides no interaction evidence | Prior user-reported skirt drag and camera yaw/pitch/roll/zoom remain historical results. The current 55-line debug log ends at surface initialization and contains no touch/gesture events; this latest run does not test the corrected renderer |
 | CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; this source path has not been built or device-tested |
 | 視覺／物理驗收 | Partial renderer source integration; final optical/visual acceptance remains open | Current HEAD records transparent two-sided HOSIERY draws, but no build/device screenshot exists for these new draws. UV, wale/stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and image-based comparison remain outstanding; no 120D physical-material claim is made |
 
@@ -1469,3 +1470,87 @@ Source commit:
   repository checkout or pinned MSYS2 CLANG64 / Android NDK / SDK environment.
   Do not mark the complete preflight, current build or device rendering as
   PASS based on the focused assertion test.
+
+
+## 44. 2026-12-25 修正 HOSIERY pipeline 的 VkPhysicalDevice handle 傳遞錯誤
+
+### Root cause
+
+- 本輪開始時 branch HEAD 為 `5f014cd80f48240f981e5be6f0e5e63b2ff4fb4c`。
+- `tests/compile.log` 為 139 lines，SHA `f0d9ee783c58cb8622a3e006f19c1ec123443d89`。NDK arm64-v8a Debug compile/link 與 APK packaging 完成，但 Clang 在 `android_vulkan_smoke.c:2600` 報告 `-Wincompatible-pointer-types`：呼叫端傳入 `VkPhysicalDevice *`，函式參數要求 `VkPhysicalDevice`。因此該次 build/package completion 不能視為 renderer initialization 正確。
+- `silk_vk_scene_hosiery_pipelines_create` 在 header 與 implementation 都以 `VkPhysicalDevice physical_device` 接收 dispatchable handle 值。其 factory 內接著呼叫 `vkGetPhysicalDeviceProperties(physical_device, ...)`。但 smoke owner 在建立 opaque pipeline 後，建立透明 HOSIERY pipeline 時傳入 `&silk_android_vulkan_smoke.physical_device`。這把 handle 的位址（pointer-to-handle）誤當成 handle；錯誤發生於第一個 HOSIERY pipeline creation，早於 frame-slot setup、command recording 與任何 indexed draw。
+- 引入錯誤的 source change 是 `da5e53745b1f3955d7fcb0074569a2b28f059ba4`（Render HOSIERY through ordered transparent face passes）。
+- `tests/debug.log` 為 55 lines，SHA `e4dc8aa5e42f0294516bad15fa3c85f11ed7d25b`，裝置為 Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177。記錄最後停在 `window initialized`，沒有 pipeline-creation／frame／draw 診斷，也沒有 `SESSION_END`。這與初始化階段 failure 相符，但沒有 tombstone／signal stack，不能單靠此 log 證明實際 fatal instruction 或唯一故障原因。
+
+### Changes
+
+- `src/renderer/vulkan/android_vulkan_smoke.c`: 將 HOSIERY pipeline call 改為傳入 `silk_android_vulkan_smoke.physical_device`，與函式宣告、definition、opaque pipeline call 及其餘 device-level calls 一致。
+  - Commit `b3d98153c29570d6422037721945226f11269178` — Fix Vulkan physical-device handle passed to HOSIERY pipeline.
+- `android/jni/Android.mk`: 加入 `-Werror=incompatible-pointer-types`，使 Android native target 不會把這類 pointer-depth mismatch 留作可繼續 link 的 warning。
+  - Commit `4a907661ff857be50767d584e6ec04cc1e1e3ea7` — Fail Android builds on incompatible pointer types.
+- `scripts/check_android_env.sh`: 加入明確 assertion，確保 Android.mk 保留上述 compiler guard。
+  - Commit `a29e96f77ad1078cb38bd2e922e20aeb0ebf7982` — Check Android pointer-type warning policy.
+
+### Recursive impact review
+
+- 重新核對 `VkPhysicalDevice` 的選取／儲存、device creation、surface capability queries、GPU geometry、pipeline layout、opaque graphics pipeline、HOSIERY pipeline、per-frame resources 與相關 call sites；修正後所有已檢查呼叫均以 handle value 傳遞，未發現第二個相同 pointer-to-handle 誤用。
+- 核對 pipeline factory 的參數檢查與第一個 physical-device query，確認修正消除傳入錯誤型別的來源；不是調整 Vulkan API signature，也沒有把 handle 改成 pointer parameter。
+- 核對 teardown：GPU geometry、HOSIERY／opaque pipelines、frame resources、query pools、pipeline layout、shader modules、frame slots、framebuffers、render pass、swapchain、device、surface 與 instance 的 cleanup path。此次未改變任何 object owner、creation/destruction order、in-flight synchronization 或 partial-failure cleanup。
+- 未改變 render-pass／pipeline state、opaque/HOSIERY draw order、per-leg far-to-near selection、back-face/front-face passes、blend/depth state、shader/SPIR-V ABI、geometry packing/upload、CPU simulation、input/lifecycle、assets 或 package metadata；只新增 Android C compiler pointer-type error policy。
+- 依 `docs/android/legacy/SILK_REF.md` §4.4 與 `silk.html` 的 camera-relative stocking render-order expression 核對，這次沒有改動 legacy-observable transparency ordering／material intent。未將舊 D3D11 implementation 當成 Android Vulkan evidence。
+
+### Verification and limitations
+
+- 已讀取本文件規定的 `WORK_PROMPT.txt`、`LAST_WORK_REPORT.md`、`WORK_STATUS.md`、`tests/compile.log` 與 `tests/debug.log`；兩份 test logs 均保持原樣，沒有人工追加或覆寫。
+- 已讀取相關 legacy reference、`silk.html` 對應段落、Vulkan guide、implementation plan/detail、pipeline header/implementation、smoke initialization/teardown 與 Android.mk/checker。
+- 已從 GitHub 讀回修正後 source、Android.mk 與 checker，確認呼叫端傳值且兩個 compile-time guard 存在。
+- 已以本機 Clang 最小 C typedef fixture 驗證：正確傳入 `VkPhysicalDevice` 可通過；傳入 `&VkPhysicalDevice` 在 `-Werror=incompatible-pointer-types` 下會成為 compile error。這是 compiler-flag／型別規則測試，不是本專案 NDK build。
+- 此執行環境沒有 local repository checkout、pinned Android NDK／SDK、MSYS2 CLANG64、PowerShell 或 adb；完整 `bash -n`、`scripts/check_android_env.sh --build`、NDK Debug／Release build、APK package/signature audit、install/launch、Vulkan validation layers 與實機測試均未執行。不得將修正後 source 標示為 build-PASS 或 device-PASS。
+- 現存 `tests/compile.log` 是修正前 build，仍保留其 warning；`tests/debug.log` 是本輪問題發生時提供的裝置紀錄，結尾沒有 SESSION_END。必須以修正後的 exact branch HEAD 重新建置、安裝並收集新的 device log；若仍退出，需同時取得 Android tombstone／logcat fatal-signal stack，才能繼續定位。
+
+
+## 45. 2026-12-25 移除 NativeActivity deprecated app_dummy 用法與 NDK header warning
+
+### Root cause and official NDK contract
+
+- `tests/compile.log` 為 139 lines，NDK revision `30.0.16248370`。`android_entry.c` 的 `app_dummy();` 呼叫產生 `-Wdeprecated-declarations`；同一個 NDK header 中 `void app_dummy();` 的舊式非 prototype declaration 另產生 `-Wstrict-prototypes`。第二個 warning 來自 NDK header，不是 project 自有 function declaration。
+- Pinned NDK r30 的 `sources/android/native_app_glue/Android.mk` 已匯出 `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`，藉 linker undefined-symbol option 保留 NativeActivity glue entry。現有 app `Android.mk` 已用 `LOCAL_STATIC_LIBRARIES := android_native_app_glue` 並 import 此 module，因此不需要再呼叫 `app_dummy()` 來 anchor static library。
+- NDK r30 header deprecated attribute 的原文：`Calls to app_dummy are no longer necessary.`
+  - 核實翻譯：不再需要呼叫 `app_dummy()`。
+  - Official header: https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/android_native_app_glue.h
+- Clang Compiler User's Manual 的 **Controlling Diagnostics via Pragmas** 說明 diagnostic pragma 可限制 warning policy 到局部區段，push/pop 會保存並還原先前 diagnostic state。URL: https://clang.llvm.org/docs/UsersManual.html#controlling-diagnostics-via-pragmas
+- NDK r30 module 的原始 build flag：`LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`
+  - 意義：向 consuming target 匯出 linker 的 `-u` 選項，要求保留 `ANativeActivity_onCreate` symbol。
+  - Official module Android.mk: https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/Android.mk
+
+### Changes
+
+- `src/platform/android/android_entry.c`
+  - 移除 `android_main()` 中唯一的 `app_dummy();` 呼叫。
+  - NDK header include 前後使用 Clang diagnostic push/pop，只在該 include scope 忽略 `-Wstrict-prototypes`，處理 NDK r30 header 自身的舊式 prototype。沒有全域關閉 warning，也沒有忽略 deprecated warning。
+  - Commits `d8c8d935843837a878a566a4fe1988be5673cc78`、`39faef1e0abbe73327961c47f7dc31c94ed585fc`（補充 pragma scope 註解）。
+- `scripts/check_android_env.sh`
+  - 確認 NDK `android_native_app_glue/Android.mk` 存在且匯出 `-u ANativeActivity_onCreate`。
+  - 確認 app target 繼續 link/import `android_native_app_glue`、header-local pragma 存在，且 `android_entry.c` 不再呼叫 `app_dummy()`。
+  - Commits `8c6ad09bfd220358f87411e1fce53372a69c484a`、`fdea9aae049dfefddb0a889f96c46e8e1444b7b7`、`fc704f5bbfa72e5e876318fc3378619d864872f2`。
+- `docs/android/IMPLEMENT_DETAIL.md`: 補充 NDK linker retention 及 warning scope 規則。Commit `17e67db0227ae7efb78cacc600e6412fa4465845`.
+- `docs/android/IMPLEMENT_PLAN.md`: 補充 NativeActivity entry 的 NDK r30 linker retention contract，並將 entry 語意更正為 NativeActivity 而非 JNI。Commits `e3efda98d3afac705916fbdea8d27b9907d7fafe`、`66c0e70e918e11c045bd2b46f922187e154a0d11`.
+- `android/jni/Android.mk`、`android/jni/Application.mk` 不需修改：既有 static glue import 與 NDK toolchain 設定已正確；此次加入 checker 防止未來意外移除。
+
+### Recursive impact review
+
+- 確認 `android_main(struct android_app *)`、NativeActivity callback fields、poll loop、command/input handlers 與所有 lifecycle owner 不依賴 `app_dummy()` 的執行副作用；它只是舊 linker anchor。
+- 確認 app target 保持 `LOCAL_STATIC_LIBRARIES := android_native_app_glue` 及 `$(call import-module,android/native_app_glue)`；NDK r30 module 自身的 exported linker flag 保留 `ANativeActivity_onCreate`，沒有改用 `LOCAL_WHOLE_STATIC_LIBRARIES`、複製 glue source 或修改 NDK 安裝內容。
+- 確認 `-Wstrict-prototypes` 只在 `android_native_app_glue.h` include 範圍局部忽略；專案自有 C files 的 `-Wall -Wextra -Wpedantic` 與 warning policy 不變。沒有加入 `-Wno-deprecated-declarations` 或全域 `-Wno-strict-prototypes`。
+- 檢查 NativeActivity manifest/library name、Android.mk source graph、Application.mk C11/ABI/optimization flags；沒有修改 app entry symbol、ELF export configuration、runtime dependencies、lifecycle/input、Vulkan renderer、CPU simulation 或資產。
+- `tests/compile.log`、`tests/debug.log` 均保持原樣；沒有用舊 log 冒充修正後 NDK/device evidence。
+
+### Verification and limitations
+
+- 已讀取完整 `tests/compile.log`（139 lines）與 `tests/debug.log`（55 lines），以及既有工作報告、工作狀態、WORK_PROMPT、Android implementation plan/detail。
+- 已核實官方 NDK r30 header 的 deprecated attribute，及同版 `android_native_app_glue/Android.mk` 的 exported linker flag；來源網址如上。
+- 已以本機 Clang 最小 C fixture 測試：局部 pragma 可抑制 NDK header 的 `-Wstrict-prototypes`；若保留 deprecated call，`-Werror=deprecated-declarations` 仍會使 compilation 失敗。這不是本專案 NDK compilation。
+- 已從 GitHub 讀回修改後的 entry source、environment checker 及文件；source 不再包含 app-side `app_dummy()` 呼叫，linker anchor 與 static-module assertions 已加入 checker。
+- 完整 `bash -n scripts/check_android_env.sh`、`scripts/check_android_env.sh --build`、NDK Debug/Release build、APK packaging/link-symbol audit、實機 install/launch 均未執行。此環境沒有 repository checkout、NDK/SDK、MSYS2 CLANG64 或 adb；因此不能聲稱 warnings 已由本專案完整 NDK build 驗證為零。
+- 下一次在 pinned NDK r30 host 執行 environment checker 及 Debug/Release rebuild；檢查 `android_entry.c` 不再出現這兩項 warnings，並確認 final shared library 仍匯出 `ANativeActivity_onCreate`。不要覆寫舊 `tests/compile.log`，須由真實新 build 產生新 log。
+

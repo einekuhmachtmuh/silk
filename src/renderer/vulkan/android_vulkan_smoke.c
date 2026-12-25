@@ -2597,7 +2597,7 @@ static int silk_android_vulkan_smoke_create_internal(
 			&silk_android_vulkan_smoke.scene_pipeline_layout,
 			&silk_android_vulkan_smoke.scene_graphics_pipeline) ||
 		!silk_vk_scene_hosiery_pipelines_create(
-			&silk_android_vulkan_smoke.physical_device,
+			silk_android_vulkan_smoke.physical_device,
 			silk_android_vulkan_smoke.device,
 			silk_android_vulkan_smoke.render_pass,
 			&silk_android_vulkan_smoke.scene_shader_modules,

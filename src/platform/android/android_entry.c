@@ -9,7 +9,16 @@
 
 #include <android/choreographer.h>
 #include <android/log.h>
+
+/* NDK r30's glue header retains a legacy non-prototype stub declaration. */
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include <android_native_app_glue.h>
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 #include "android_vulkan_smoke.h"
 #include "android_input.h"
@@ -640,7 +649,6 @@ void android_main(struct android_app *app)
 	const char *exit_reason = "activity-destroyed";
 	struct android_poll_source *source = NULL;
 
-	app_dummy();
 	silk_android_app = app;
 	silk_android_vulkan_ready = 0;
 #if SILK_DEBUG

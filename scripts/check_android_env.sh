@@ -74,6 +74,9 @@ normalize_path() {
 CHECK_PHASE="NDK root, revision and compiler validation"
 [[ -n "${NDK_ROOT:-}" ]] || fail "NDK_ROOT must point to the Android NDK root directory."
 ndk_root="$(normalize_path "$NDK_ROOT")"
+native_app_glue_mk="$ndk_root/sources/android/native_app_glue/Android.mk"
+[[ -f "$native_app_glue_mk" ]] || fail "Pinned NDK native_app_glue Android.mk is missing."
+grep -Fq 'LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate' "$native_app_glue_mk" || fail "Pinned NDK native_app_glue must retain ANativeActivity_onCreate through its exported linker flag; app_dummy is not a substitute."
 [[ -f "$ndk_root/source.properties" ]] || fail "NDK_ROOT is not an NDK root (source.properties missing): $NDK_ROOT"
 ndk_revision="$(sed -n 's/^Pkg.Revision[[:space:]]*=[[:space:]]*//p' "$ndk_root/source.properties" | head -n 1)"
 [[ -n "$ndk_revision" ]] || fail "Cannot read NDK Pkg.Revision."
@@ -213,6 +216,12 @@ CHECK_PHASE="repository source, assets and build-graph consistency checks"
 [[ -f android/jni/Application.mk ]] || fail "android/jni/Application.mk is missing."
 [[ -f android/AndroidManifest.xml ]] || fail "android/AndroidManifest.xml is missing."
 [[ -f src/platform/android/android_entry.c ]] || fail "Android native entry source is missing."
+grep -Fq '#pragma clang diagnostic push' src/platform/android/android_entry.c || fail "The NDK native_app_glue diagnostic scope must push Clang diagnostics."
+grep -Fq '#pragma clang diagnostic ignored "-Wstrict-prototypes"' src/platform/android/android_entry.c || fail "The NDK native_app_glue include must locally suppress its legacy strict-prototype declaration warning."
+grep -Fq '#pragma clang diagnostic pop' src/platform/android/android_entry.c || fail "The NDK native_app_glue diagnostic scope must restore Clang diagnostics."
+if grep -Eq 'app_dummy[[:space:]]*[(]' src/platform/android/android_entry.c; then fail "NativeActivity must not call the deprecated app_dummy function."; fi
+grep -Fq 'LOCAL_STATIC_LIBRARIES := android_native_app_glue' android/jni/Android.mk || fail "Android.mk must retain the NDK native_app_glue static library."
+grep -Fq '$(call import-module,android/native_app_glue)' android/jni/Android.mk || fail "Android.mk must import the NDK native_app_glue module."
 [[ -f src/platform/android/android_input.c ]] || fail "Android native input adapter source is missing."
 [[ -f src/platform/android/android_input.h ]] || fail "Android native input adapter header is missing."
 [[ -f src/math.c ]] || fail "Portable math source is missing."
@@ -333,6 +342,7 @@ grep -Eq '^APP_CFLAGS[[:space:]]*[:?+]?=[[:space:]].*-std=c11.*-Wall.*-Wextra.*-
 grep -Eq '^APP_CONLYFLAGS[[:space:]]*\+=[[:space:]]*-O3([[:space:]]|$)' <<< "$application_mk_active_lines" || fail "Application.mk must set APP_CONLYFLAGS += -O3 for native C compilation."
 if grep -Eq '^APP_OPTIM[[:space:]]*[:?+]?=' <<< "$application_mk_active_lines"; then fail "Application.mk must leave APP_OPTIM unset; Debug/Release mode is selected by NDK_DEBUG and the manifest."; fi
 android_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Android.mk)"
+grep -Fq -- '-Werror=incompatible-pointer-types' <<< "$android_mk_active_lines" || fail "Android.mk must reject incompatible pointer types in Vulkan handle arguments."
 if grep -Eq '(^|[[:space:]])(-std=c11|-Wall|-Wextra|-Wpedantic)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not duplicate the global Application.mk C11/warning flags."; fi
 
 if grep -Eq '(^|[[:space:]])-O(fast|[0-3]|s|z)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not set optimization levels; use Application.mk APP_CONLYFLAGS."; fi
