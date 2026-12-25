@@ -596,3 +596,40 @@ without changing the two-slot pool/layout/UBO design or renderer behavior.
 The source checker covers both sides of this contract. This remains resource
 allocation only; descriptor binding, per-frame writes, draw submission and
 visual acceptance are later stages.
+
+## 24. 2026-12-25 first depth-tested opaque scene draw
+
+This stage supersedes the previous §§18–23 descriptions that said the renderer
+had no continuous frame loop, descriptor binding or indexed draw. The source
+now connects the NativeActivity Choreographer callback to the Vulkan renderer
+after CPU fixed-step and derived-data updates. It uses two fence-owned geometry
+buffers and UBOs, per-image depth attachments, a depth-tested opaque graphics
+pipeline, per-slot descriptor binding, buffer barriers and indexed mesh draws.
+Swapchain acquire/present errors trigger a bounded full surface/swapchain
+recreation path.
+
+The first pass intentionally skips transparent mesh ranges, including
+HOSIERY. The ABI-v1 shader still has no alpha/transmission/yarn response or
+material texture path; the current opaque meshes share one bootstrap material.
+This stage is therefore a first renderer integration, not visual or material
+acceptance of the final project.
+
+The same implementation adds bounded Debug CPU percentile aggregation and
+frame-slot-owned GPU timestamp queries. Query creation is capability-gated;
+query results are read only after the owning slot fence; unsupported timing is
+not reported as zero. The timing type/parameter and profiling state/commands
+are conditional on SILK_DEBUG, leaving the Release frame API without a
+profiling object.
+
+scripts/check_android_env.sh has static assertions for the new frame-render
+contracts, depth resources, indexed draw, transparent-mesh exclusion,
+NativeActivity update-before-render order, timing capability checks and the
+absence of queue/device idle waits in the steady-state frame function.
+
+**Validation status:** none of the updated checker, host regression, Android
+NDK Debug/Release builds, APK packaging, Vulkan validation layers or physical
+device execution has been run for this source snapshot in this environment.
+The saved tests/compile.log and tests/debug.log only document an earlier
+renderer snapshot. The next validation must rebuild Debug, install that exact
+APK on the Android 12 device, capture a fresh log and verify a visible opaque
+scene; HOSIERY visual acceptance remains a separate later milestone.
