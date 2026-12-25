@@ -17,6 +17,7 @@
 #define SILK_ANDROID_VULKAN_TIMING_COMMAND_RECORD 0x00000004u
 #define SILK_ANDROID_VULKAN_TIMING_QUEUE_SUBMIT 0x00000008u
 #define SILK_ANDROID_VULKAN_TIMING_PRESENT 0x00000010u
+#define SILK_ANDROID_VULKAN_TIMING_ACQUIRE 0x00000020u
 
 typedef struct SilkAndroidVulkanFrameTimings
 {
@@ -25,6 +26,7 @@ typedef struct SilkAndroidVulkanFrameTimings
 	uint64_t command_record_ns;
 	uint64_t queue_submit_ns;
 	uint64_t present_ns;
+	uint64_t acquire_ns;
 	uint32_t valid_mask;
 } SilkAndroidVulkanFrameTimings;
 
