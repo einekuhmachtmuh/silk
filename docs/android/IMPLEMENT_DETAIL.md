@@ -68,7 +68,7 @@
 - src/platform/android/android_input.c/.h：NativeActivity AInputEvent finger-event adapter；以 ANativeWindow pixel dimensions 呼叫 portable gesture core。
 - src/touch_gesture.c/.h：平台中立 pointer-ID gesture state machine；單指 yaw/pitch，雙指 Centroid pan、angle roll、distance-ratio zoom，處理第三指／pointer loss／cancel。
 - src/camera.c/.h：新增 camera roll、roll-at-centroid 與 ratio-based anchor zoom API；保留原 yaw/pitch、pan、wheel zoom API。
-- src/platform/android/android_jobs.c：Bionic pthread worker pool 已加入 Android.mk；`android_entry.c` 在 core scene build 前以明確的 `worker_count=1` 初始化，`scene.c` 透過 synchronous `silk_jobs_parallel_for` 使用 disjoint CPU ranges。`sysconf(_SC_NPROCESSORS_ONLN)` 僅在非 Windows POSIX 編譯分支使用；MSYS2 UCRT64 host fixture 排除 `unistd.h`／`sysconf`，自動 sizing 保留零 worker 的 caller-thread fallback，明確 worker count 與 pthread concurrency tests 不變。
+- src/platform/android/android_jobs.c：Bionic pthread worker pool 已加入 Android.mk；`android_entry.c` 在 core scene build 前以明確的 `worker_count=1` 初始化，`scene.c` 透過 synchronous `silk_jobs_parallel_for` 使用 disjoint CPU ranges。`sysconf(_SC_NPROCESSORS_ONLN)` 僅在非 Windows POSIX 編譯分支使用；MSYS2 CLANG64 host fixture 排除 `unistd.h`／`sysconf`，自動 sizing 保留零 worker 的 caller-thread fallback，明確 worker count 與 pthread concurrency tests 不變。
 - `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
 - `build/`、`dist/`：generated build/package artifacts，禁止 commit。
 
@@ -110,7 +110,7 @@
 
 ### 2.1 ndk-build native target
 
-- NDK native build 由 `scripts/build.sh` 直接呼叫 `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）；不經 Gradle `externalNativeBuild`。
+- NDK native build 由 `scripts/build.sh` 直接呼叫 `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 CLANG64）；不經 Gradle `externalNativeBuild`。
 - `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`；以 `APP_CONLYFLAGS += -O3` 對所有 C translation units 設定 project-wide optimization level。NDK r30 的 `setup-app.mk` 將 `APP_CONLYFLAGS` 映射為 `NDK_APP_CONLYFLAGS`，`definitions.mk` 再把它放在 target defaults 之後、module-specific flags 之前；本專案沒有後置的 module optimization override。不設定 `APP_OPTIM`，Debug／Release 選擇仍由 `NDK_DEBUG` 與 manifest 決定。目前 project 是 C11，不連結 libc++ runtime。
 - `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry/input、math/camera/touch、`core_app.c`、profile/geometry/scene/skirt/renderer_pick、Android pthread jobs 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。新增 source graph 尚待本輪 NDK compile/link 驗證。
 - `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
@@ -693,7 +693,7 @@ Device lost must not be treated as ordinary resize. Memory failure must not loop
 
 ### 14.1 Host portable-core suite
 
-Build the selected portable modules using the host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime and pick-to-input-owner classification, `bash scripts/test_android_touch.sh` for camera/gesture state transitions plus surface-owned-until-UP behavior, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior. Normal host runs use `CC` (default `cc`); `SILK_TEST_SANITIZERS=1` selects Clang and ASan+UBSan, with optional `SILK_SANITIZER_CC` override. Under MSYS2 UCRT64 the scripts use the CLANG64 `/clang64/bin/clang.exe` package when installed, verify the package's ASan import library/runtime DLL and UBSan archive, add `/clang64/bin` to runtime `PATH`, and use non-recovering UBSan checks. Install with `pacman -S mingw-w64-clang-x86_64-clang`; that package depends on the matching `mingw-w64-clang-x86_64-compiler-rt`. These host runners do not establish Android/Bionic or device correctness. Compare:
+Build the selected portable modules using the host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime and pick-to-input-owner classification, `bash scripts/test_android_touch.sh` for camera/gesture state transitions plus surface-owned-until-UP behavior, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior. Normal Linux host runs use `CC` (default `cc`); MSYS2 CLANG64 defaults to `/clang64/bin/clang.exe` and requires the CLANG64 MinGW target; `SILK_TEST_SANITIZERS=1` selects Clang and ASan+UBSan, with optional `SILK_SANITIZER_CC` override. Under MSYS2 CLANG64 the scripts use `/clang64/bin/clang.exe` by default, verify the package's ASan import library/runtime DLL and UBSan archive, add `/clang64/bin` to runtime `PATH`, and use non-recovering UBSan checks. Install with `pacman -S mingw-w64-clang-x86_64-clang`; that package depends on the matching `mingw-w64-clang-x86_64-compiler-rt`. These host runners do not establish Android/Bionic or device correctness. Compare:
 - math/profile/geometry outputs;
 - vertex/index/topology ranges;
 - rest/current transforms;
@@ -816,7 +816,7 @@ The following official references were checked for planning; no long verbatim qu
 
 ### 18.1 Host scripts and NDK build
 
-- `scripts/check_android_env.sh` 支援 Linux x86_64 與 MSYS2 UCRT64；檢查 `NDK_ROOT`、`SILK_NDK_REVISION`、Android SDK Platform 31、精確 `SILK_BUILD_TOOLS_VERSION`、aapt2/zipalign/apksigner、JDK keytool 與 zip/unzip。
+- `scripts/check_android_env.sh` 支援 Linux x86_64 與 MSYS2 CLANG64；檢查 `NDK_ROOT`、`SILK_NDK_REVISION`、Android SDK Platform 31、精確 `SILK_BUILD_TOOLS_VERSION`、aapt2/zipalign/apksigner、JDK keytool 與 zip/unzip。
 - Linux 直接執行 `$NDK_ROOT/ndk-build`；MSYS2 透過 PowerShell 執行 Windows NDK `ndk-build.cmd`。不要求 CMake、Ninja、Gradle 或 AGP。
 - `Android.mk` 定義 `libsilk_android.so`；`Application.mk` 固定 arm64-v8a、android-31 與 `APP_STL := none`。
 - `scripts/build.sh` 僅接受 `debug`、`release`、`clean`。Debug/Release 使用獨立 NDK object/library roots，之後透過 aapt2、zip、zipalign、apksigner 手動產生與檢查 APK。
@@ -825,7 +825,7 @@ The following official references were checked for planning; no long verbatim qu
 - Debug key 只為本機開發自動產生於 ignored build directory，固定測試密碼不可用於正式發行。
 - bash scripts/test_android_jobs.sh 是獨立的 host POSIX regression runner，覆蓋 Android jobs backend 的 range、failure barrier、concurrent caller 與 pool lifecycle。
 - bash scripts/test_android_touch.sh 是獨立的 host C11 runner，編譯 math.c、camera.c、touch_gesture.c 與 touch fixture，覆蓋單指 orbit、雙指 Pan/Roll/Zoom、pointer identity 與 cancellation；core／jobs／touch 三個 runners 共用 `scripts/test_host_common.sh`。一般測試以 `CC` 選 compiler；`SILK_TEST_SANITIZERS=1` 以 Clang + compiler-rt 建置並執行 ASan／UBSan，`SILK_SANITIZER_CC` 可指定 Clang。MSYS2 使用 CLANG64 compiler-rt package 的 ASan import library、ASan dynamic DLL、MinGW ASan runtime-thunk archive 與 UBSan standalone archive；腳本會先檢查這些 runtime，並把 CLANG64 `bin` 加入執行期 PATH。這些是 POSIX host tests，不使用 NDK，不能證明 Bionic 或 Android target behavior。
-- MSYS2 toolchain references: [Environments](https://www.msys2.org/docs/environments/) documents UCRT64 versus CLANG64 compiler/prefix separation; [mingw-w64-clang-x86_64-clang](https://packages.msys2.org/packages/mingw-w64-clang-x86_64-clang?repo=clang64) declares the matching compiler-rt dependency; [mingw-w64-clang-x86_64-compiler-rt](https://packages.msys2.org/packages/mingw-w64-clang-x86_64-compiler-rt?repo=clang64) lists the ASan DLL/import library, MinGW ASan runtime-thunk archive and UBSan standalone archive. Clang [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html) and [UndefinedBehaviorSanitizer](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html) documents define the sanitizer behavior and non-recovering UBSan flag.
+- MSYS2 toolchain references: [Environments](https://www.msys2.org/docs/environments/) documents CLANG64 versus CLANG64 compiler/prefix separation; [mingw-w64-clang-x86_64-clang](https://packages.msys2.org/packages/mingw-w64-clang-x86_64-clang?repo=clang64) declares the matching compiler-rt dependency; [mingw-w64-clang-x86_64-compiler-rt](https://packages.msys2.org/packages/mingw-w64-clang-x86_64-compiler-rt?repo=clang64) lists the ASan DLL/import library, MinGW ASan runtime-thunk archive and UBSan standalone archive. Clang [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html) and [UndefinedBehaviorSanitizer](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html) documents define the sanitizer behavior and non-recovering UBSan flag.
 - `SILK_BUILD_TESTS=1` 仍會明確中止；Android portable test targets 尚未建立，不能把 host jobs test、debug package 或 Windows log當成 Android regression PASS。
 
 ### 18.2 APK package stages
@@ -946,7 +946,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 ### 22.1 Toolchain contract
 
-- `scripts/build_vulkan_shaders.sh` uses the pinned NDK's `shader-tools/<host>/glslc` and `spirv-val`; host selection is Linux x86_64 or MSYS2 UCRT64. The installed NDK revision must exactly match `SILK_NDK_REVISION`.
+- `scripts/build_vulkan_shaders.sh` uses the pinned NDK's `shader-tools/<host>/glslc` and `spirv-val`; host selection is Linux x86_64 or MSYS2 CLANG64. The installed NDK revision must exactly match `SILK_NDK_REVISION`.
 - Compile `shaders/vulkan/scene.vert` and `scene.frag` with `--target-env=vulkan1.1`. The generated module is expected to be SPIR-V 1.3; the ABI checker rejects a different version. Each module is then validated by `spirv-val --target-env vulkan1.1`.
 - Python reflection checks actual binary instructions/decorations, not only GLSL source text: entry-point execution models/name, stage locations and scalar/vector types, descriptor set/binding, Block structures, member offsets, ColMajor/MatrixStride, and push-constant offsets.
 - The build-only `scene-abi-manifest.txt` records NDK/compiler/validator versions and SHA-256 hashes for source and SPIR-V. No compiler, validator, Python runtime or source GLSL is copied into the APK.
