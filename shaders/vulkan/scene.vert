@@ -10,7 +10,7 @@ layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 	mat4 body_model;
 	vec4 light_direction;
 	vec4 lighting;
-	vec4 camera_position;
+	vec4 camera_forward;
 } frame_data;
 
 layout(location = 0) out vec3 out_world_position;
