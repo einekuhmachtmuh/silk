@@ -174,10 +174,10 @@ esac
 output_root="$repo_root/build/android/$mode"
 package_root="$repo_root/build/package/$mode"
 mkdir -p "$package_root" "$repo_root/dist"
-printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nNDK_C_OPTIMIZATION=-O3\nSILK_NDK_VERBOSE=%s\nSILK_BUILD_TESTS=0\n' \
+printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nNDK_C_OPTIMIZATION=-O3\nNDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS\nSILK_NDK_VERBOSE=%s\nSILK_BUILD_TESTS=0\n' \
 	"$mode" "$host_kind" "$android_application_id" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" \
 	"$android_abi" "$android_min_sdk" "$android_target_sdk" "$version_code" "$version_name" "$silk_debug" "$ndk_verbose" > "$package_root/build-config.txt"
-echo "[android-build] Native C optimization override: -O3 (Debug/Release)"
+echo "[android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)"
 if [[ "$ndk_verbose" == 1 ]]; then
 	echo "[android-build] NDK verbose mode enabled; compiler command lines will be printed."
 fi

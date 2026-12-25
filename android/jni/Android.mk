@@ -40,9 +40,7 @@ ifeq ($(SILK_BUILD_TESTS),1)
 $(error SILK_BUILD_TESTS=1 is not supported yet: portable Android test targets have not been implemented)
 endif
 
-# ndk-build's NDK_DEBUG defaults to -O0 and NDK_DEBUG=0 defaults to -O2.
-# Module-specific LOCAL_CFLAGS appear later and keep both modes at -O3.
-LOCAL_CFLAGS += -O3
+# Keep optimization/debugging policy in Application.mk and ndk-build mode selection.
 
 LOCAL_STATIC_LIBRARIES := android_native_app_glue
 include $(BUILD_SHARED_LIBRARY)

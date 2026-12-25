@@ -237,9 +237,12 @@ shader_destroy_line="$(grep -n 'silk_vk_scene_shader_modules_destroy(' src/rende
 render_pass_destroy_line="$(grep -n 'vkDestroyRenderPass(' src/renderer/vulkan/android_vulkan_smoke.c | head -n 1 | cut -d: -f1)"
 [[ -n "$pipeline_destroy_line" && -n "$layout_destroy_line" && -n "$shader_destroy_line" && -n "$render_pass_destroy_line" ]] || fail "Could not locate Vulkan smoke pipeline teardown order."
 (( pipeline_destroy_line < layout_destroy_line && pipeline_destroy_line < shader_destroy_line && pipeline_destroy_line < render_pass_destroy_line )) || fail "Graphics pipeline must be destroyed before its layout, shader modules and render pass."
-grep -Eq '^LOCAL_CFLAGS[[:space:]]*\+=[[:space:]]+-O3([[:space:]]|$)' android/jni/Android.mk || fail "Android.mk must append -O3 after mode-specific module flags."
-if grep -Eq '(^|[[:space:]])-O(0|1|2|s|z)([[:space:]]|$)' android/jni/Android.mk; then fail "Android.mk must not append a lower C optimization level after -O3."; fi
+application_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Application.mk)"
+grep -Eq '^APP_CONLYFLAGS[[:space:]]*\+=[[:space:]]*-O3([[:space:]]|$)' <<< "$application_mk_active_lines" || fail "Application.mk must set APP_CONLYFLAGS += -O3 for native C compilation."
+android_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Android.mk)"
+if grep -Eq '(^|[[:space:]])-O(fast|[0-3]|s|z)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not set optimization levels; use Application.mk APP_CONLYFLAGS."; fi
 grep -q 'NDK_C_OPTIMIZATION=-O3' scripts/build.sh || fail "build.sh must record the expected native C optimization level."
+grep -q 'NDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS' scripts/build.sh || fail "build.sh must identify the project-wide C optimization setting."
 grep -q 'SILK_NDK_VERBOSE' scripts/build.sh || fail "build.sh must expose the optional NDK verbose command mode."
 grep -q 'assetManager' src/platform/android/android_entry.c || fail "NativeActivity must pass its AAssetManager to the Vulkan renderer."
 grep -q 'android_input.c' android/jni/Android.mk || fail "Android.mk must compile the Android native input adapter."
