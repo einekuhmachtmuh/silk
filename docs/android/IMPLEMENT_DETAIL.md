@@ -1304,7 +1304,7 @@ historical evidence for earlier source revisions only.
 `src/renderer/vulkan/scene_abi.h` retains
 `sizeof(SilkVkSceneVertex)=48` and static offsets 0/12/24/32 for
 position/normal/UV/auxiliary. The full scene ABI is now version 3 because the
-frame UBO has gained camera world position. The std140 UBO is 176 bytes with
+frame UBO has gained orthographic camera-forward direction. The std140 UBO is 176 bytes with
 member offsets 0/64/128/144/160; material push constants remain 32 bytes.
 
 | Pipeline location | C field | Format | Offset | Meaning |
@@ -1326,8 +1326,7 @@ inputs until the knit-footprint stage consumes UVs. The fragment shader receives
 the interpolated world position/normal/wale direction. The pipeline still binds
 all four ABI-v2 vertex attributes.
 
-The frame UBO adds `camera_position[4]` at byte 160. The CPU builder computes
-the world-space camera point as `focus - forward * distance`, validates the
+The frame UBO adds `camera_forward[4]` at byte 160. The CPU builder copies the normalized world-space camera forward direction; the fragment shader uses its negation as the constant orthographic view direction, validates the
 inputs and finite float range, and writes homogeneous w=1. The GLSL frame block
 matches the 176-byte C std140 layout. The SPIR-V checker verifies five frame
 members and offsets 0/64/128/144/160, active vertex inputs 0/1/3, and vertex to
@@ -1348,7 +1347,7 @@ performance improvement is claimed.
 The Vulkan fragment shader now uses the ABI-v3 world position, normal and
 rest-wale direction for a provisional anisotropic GGX dielectric reflection:
 
-- The view vector is computed from the per-frame world-space camera position.
+- The view vector is the negated normalized camera.forward direction. This is constant across the image, as required by the orthographic projection.
 - The interpolated rest-wale vector is projected onto the fragment tangent
   plane. A deterministic fallback axis handles a degenerate projection.
 - The course axis is the normalized cross product of the normal and wale axis.
