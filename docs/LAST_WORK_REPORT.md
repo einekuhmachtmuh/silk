@@ -36,7 +36,7 @@ anisotropic dielectric model, without disturbing the already-tested input
 ownership or transparent draw contract.
 
 - `shaders/vulkan/scene.vert`: consume ABI-v2 auxiliary rest-wale data and emit
-  world position, world normal and world-wale direction.
+  world normal and world-wale direction.
 - `shaders/vulkan/scene.frag`: retain Lambert shading for opaque materials;
   add HOSIERY anisotropic GGX NDF, height-correlated Smith geometry term and
   Schlick Fresnel. The fragment shader constructs a wale/course tangent frame
