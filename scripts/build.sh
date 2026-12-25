@@ -1,5 +1,23 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+BUILD_PHASE="script startup"
+silk_report_error() {
+	local status="$1"
+	local line="$2"
+	local command_text="$3"
+	trap - ERR
+	printf '[android-build] ERROR phase=%s status=%s file=%s line=%s\n' \
+		"${BUILD_PHASE:-unknown}" "$status" "${BASH_SOURCE[1]:-${BASH_SOURCE[0]:-unknown}}" "$line" >&2
+	printf '[android-build] ERROR command=%s\n' "$command_text" >&2
+	local frame
+	for ((frame = 1; frame < ${#FUNCNAME[@]}; frame++)); do
+		printf '[android-build] ERROR stack[%s]=%s at %s:%s\n' \
+			"$frame" "${FUNCNAME[$frame]}" "${BASH_SOURCE[$frame]:-unknown}" "${BASH_LINENO[$((frame - 1))]:-0}" >&2
+	done
+	exit "$status"
+}
+trap 'silk_report_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
@@ -8,6 +26,7 @@ cd "$repo_root"
 usage() { echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2; }
 if [[ "$#" -ne 1 ]]; then usage; exit 2; fi
 mode="$1"
+BUILD_PHASE="mode=$mode initialization"
 case "$mode" in
 	debug|release|clean) ;;
 	*) usage; exit 2 ;;
@@ -18,6 +37,8 @@ if [[ "$mode" == clean ]]; then
 	exit 0
 fi
 
+BUILD_PHASE="Android environment and project preflight"
+echo "[android-build] phase=$BUILD_PHASE"
 bash scripts/check_android_env.sh --build
 
 package_config="android/package.properties"
@@ -183,10 +204,15 @@ if [[ "$ndk_verbose" == 1 ]]; then
 fi
 
 shader_output="$output_root/shaders"
+BUILD_PHASE="Vulkan GLSL compilation and SPIR-V ABI validation"
+echo "[android-build] phase=$BUILD_PHASE"
 bash scripts/build_vulkan_shaders.sh "$shader_output"
 
+BUILD_PHASE="NDK native compilation and linking"
+echo "[android-build] phase=$BUILD_PHASE"
 run_ndk_build "$output_root/ndk" "$ndk_debug" "$silk_debug"
 native_library="$output_root/ndk/libs/$android_abi/libsilk_android.so"
+BUILD_PHASE="native library output verification"
 [[ -f "$native_library" ]] || { echo "ndk-build did not produce: $native_library" >&2; exit 1; }
 
 # Keep manifest source immutable; only the generated package manifest changes by build mode.
@@ -213,6 +239,8 @@ if ! grep -q "android:debuggable=\"$debuggable\"" "$manifest"; then
 	exit 1
 fi
 
+BUILD_PHASE="manifest and APK resource preparation"
+echo "[android-build] phase=$BUILD_PHASE"
 unsigned_apk="$package_root/silk-$mode-unsigned.apk"
 aligned_apk="$package_root/silk-$mode-aligned.apk"
 base_apk="$package_root/base.apk"
@@ -272,9 +300,13 @@ done
 		zip -q -r "$base_apk" assets
 	fi
 )
+BUILD_PHASE="APK ZIP alignment"
+echo "[android-build] phase=$BUILD_PHASE"
 cp "$base_apk" "$unsigned_apk"
 "$zipalign" -P 16 -f -v 4 "$unsigned_apk" "$aligned_apk"
 
+BUILD_PHASE="APK signing"
+echo "[android-build] phase=$BUILD_PHASE"
 if [[ "$mode" == debug ]]; then
 	debug_keystore="$repo_root/build/android/debug.keystore"
 	mkdir -p "$(dirname "$debug_keystore")"
@@ -302,6 +334,8 @@ else
 		--out "$final_apk" "$aligned_apk"
 fi
 
+BUILD_PHASE="APK signature, alignment, payload and ELF verification"
+echo "[android-build] phase=$BUILD_PHASE"
 "$zipalign" -c -P 16 -v 4 "$final_apk"
 run_apksigner "$apksigner" verify --verbose --print-certs "$final_apk"
 unzip -Z1 "$final_apk" | grep -Fx "lib/$android_abi/libsilk_android.so" >/dev/null
@@ -313,6 +347,7 @@ for asset_entry in "${asset_entries[@]}"; do
 done
 "$readelf" -d "$native_library" > "$package_root/native-dynamic-section.txt"
 
+BUILD_PHASE="complete"
 echo "[android-build] $mode APK: $final_apk"
 echo "[android-build] applicationId=$android_application_id; ABI=$android_abi; minSdk/targetSdk=$android_min_sdk/$android_target_sdk"
 echo "[android-build] Packaged runtime assets: ${#asset_entries[@]}"
