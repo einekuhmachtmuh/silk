@@ -257,8 +257,8 @@ int silk_vk_scene_frame_resources_create(
 	allocation_info.descriptorPool = pending.descriptor_pool;
 	allocation_info.descriptorSetCount = SILK_VK_FRAME_SLOT_COUNT;
 	allocation_info.pSetLayouts = layouts;
-	allocation_info.pDescriptorSets = descriptor_sets;
-
+	
+	/* vkAllocateDescriptorSets returns the handles through its third argument. */
 	result = vkAllocateDescriptorSets(device, &allocation_info, descriptor_sets);
 	if (result != VK_SUCCESS)
 	{

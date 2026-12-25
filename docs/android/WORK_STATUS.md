@@ -1202,3 +1202,41 @@ In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when
   `error:`／`fatal error:` 及其
   translation unit；再依該 diagnostic 修正實際 source。可在確認 host 記憶體
   足夠後以 `SILK_BUILD_JOBS=4` 重新啟用平行編譯。
+
+
+## 39. 2026-12-25 Vulkan descriptor-set allocation compile error
+
+- The supplied NDK Clang diagnostic identifies the exact failing source and
+  expression: `src/renderer/vulkan/scene_frame_resources.c:260`,
+  `allocation_info.pDescriptorSets = descriptor_sets;`. This is a direct C
+  type/member error, not a parallel-build/OOM inference: `VkDescriptorSetAllocateInfo`
+  has no `pDescriptorSets` member. Its members include `descriptorPool`,
+  `descriptorSetCount` and `pSetLayouts`.
+- Vulkan returns allocated handles through the third parameter of
+  `vkAllocateDescriptorSets`. The existing call already passes
+  `descriptor_sets` in that position, so the invalid assignment was redundant
+  and incorrect. It was removed; the `pSetLayouts = layouts` input and the
+  output-array function argument remain intact.
+- Recursive resource review: the two per-slot buffers are created/mapped
+  before pool allocation; the pool reserves two sets and two uniform-buffer
+  descriptors; the repeated layout array matches `descriptorSetCount`; each
+  returned set is copied to its owning slot and updated for binding 0. The
+  temporary owner and failure path release partially created buffers/mappings
+  and destroy the pool. Smoke teardown destroys frame resources before the
+  descriptor-set layout and logical device. No change was needed to the header,
+  frame-slot owner, pipeline-layout owner, smoke caller, Android.mk, shader ABI,
+  CPU simulation, geometry, touch/input, NativeActivity lifecycle or assets.
+- `scripts/check_android_env.sh` now asserts that `pSetLayouts` is assigned,
+  that `descriptor_sets` is supplied as the third argument to
+  `vkAllocateDescriptorSets`, and that no `allocation_info.pDescriptorSets`
+  assignment is present.
+- `tests/compile.log` (226 lines, blob
+  `e0045212995d88599fa833238365ec8cf65a37d1`) predates this resource source and
+  was not changed. `tests/debug.log` (147 lines, blob
+  `e374c153c775d16b2a712af6d05095b37666482e`) is the previously supplied
+  device session and was not changed. Neither is evidence for this correction.
+- This execution environment has no MSYS2 CLANG64, Android SDK/NDK, PowerShell
+  or adb. No NDK compile, APK package, device install/run, Vulkan validation
+  layer, host regression or full environment checker was executed. The
+  correction is source-reviewed and will need a real Debug NDK rebuild to
+  establish that the reported diagnostic is gone.

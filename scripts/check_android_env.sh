@@ -259,6 +259,9 @@ grep -q 'vkMapMemory' src/renderer/vulkan/scene_frame_resources.c || fail "Per-f
 grep -q 'vkFlushMappedMemoryRanges' src/renderer/vulkan/scene_frame_resources.c || fail "Per-frame UBO resources must flush non-coherent writes."
 grep -q 'vkCreateDescriptorPool' src/renderer/vulkan/scene_frame_resources.c || fail "Per-frame UBO resources must own a descriptor pool."
 grep -q 'vkAllocateDescriptorSets' src/renderer/vulkan/scene_frame_resources.c || fail "Per-frame UBO resources must allocate descriptor sets."
+grep -q 'allocation_info.pSetLayouts = layouts;' src/renderer/vulkan/scene_frame_resources.c || fail "Descriptor allocation info must supply the descriptor-set layouts through pSetLayouts."
+grep -Eq 'vkAllocateDescriptorSets[[:space:]]*\\([[:space:]]*device,[[:space:]]*&allocation_info,[[:space:]]*descriptor_sets[[:space:]]*\\)' src/renderer/vulkan/scene_frame_resources.c || fail "Descriptor-set handles must be returned through vkAllocateDescriptorSets' third argument."
+if grep -Eq 'allocation_info\\.pDescriptorSets[[:space:]]*=' src/renderer/vulkan/scene_frame_resources.c; then fail "VkDescriptorSetAllocateInfo has no pDescriptorSets member; use vkAllocateDescriptorSets' third output argument."; fi
 grep -q 'vkUpdateDescriptorSets' src/renderer/vulkan/scene_frame_resources.c || fail "Per-frame UBO resources must bind their UBOs to descriptor sets."
 grep -q 'silk_vk_scene_frame_resources_update' src/renderer/vulkan/scene_frame_resources.c || fail "Per-frame UBO resources must expose a checked update operation."
 

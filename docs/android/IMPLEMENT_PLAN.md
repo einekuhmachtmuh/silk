@@ -583,3 +583,16 @@ establish that \`geometry.c\` itself failed. Its current source blob matches the
 earlier successful build snapshot. The serial/logging change improves
 isolation and evidence capture but is not represented as a confirmed source
 fix. Actual Debug/Release NDK build and APK tests remain required.
+
+
+## 23. Vulkan descriptor-set allocation API correction
+
+The per-frame resource owner now follows the Vulkan C API boundary exactly:
+`VkDescriptorSetAllocateInfo` supplies the descriptor pool, set count and
+layout array; `vkAllocateDescriptorSets` writes the resulting handles through
+its third argument. The correction removes an invalid structure-member access
+without changing the two-slot pool/layout/UBO design or renderer behavior.
+
+The source checker covers both sides of this contract. This remains resource
+allocation only; descriptor binding, per-frame writes, draw submission and
+visual acceptance are later stages.

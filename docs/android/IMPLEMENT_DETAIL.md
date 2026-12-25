@@ -1191,3 +1191,52 @@ No NDK build, Bash execution, APK package, or device run was possible in this
 environment. Therefore the build-system changes are source-reviewed but not
 runtime-validated, and the actual compilation failure is not claimed resolved
 until a full NDK rerun succeeds.
+
+
+### 22.13 Descriptor-set allocation structure versus output parameter
+
+The NDK compiler diagnostic at `scene_frame_resources.c:260` was caused by
+assigning `allocation_info.pDescriptorSets`. That member does not exist in
+`VkDescriptorSetAllocateInfo`. The Vulkan structure contains the allocation
+inputs (`descriptorPool`, `descriptorSetCount`, and `pSetLayouts`); the
+`VkDescriptorSet` handles are returned separately by the third parameter of
+`vkAllocateDescriptorSets(device, &allocation_info, descriptor_sets)`.
+
+The corrected implementation therefore keeps `allocation_info.pSetLayouts =
+layouts` and removes the invalid member assignment. The existing
+`descriptor_sets` local array remains the function's output parameter. After a
+successful allocation, each returned handle is copied into the corresponding
+frame-slot owner and used as `VkWriteDescriptorSet::dstSet`. No output handle is
+read after an unsuccessful allocation.
+
+The surrounding allocation contract was reviewed and remains unchanged:
+
+- `layouts` contains one copy of the same live set-0 layout per frame slot;
+  its count equals `descriptorSetCount`.
+- The descriptor pool's `maxSets` and uniform-buffer descriptor capacity both
+  equal `SILK_VK_FRAME_SLOT_COUNT`; each set layout declares one binding-0
+  uniform-buffer descriptor.
+- The third argument points to a local output array that remains alive for the
+  duration of the call. The returned handles are copied into persistent slot
+  ownership before the function returns.
+- The resource constructor builds into a temporary owner. If buffer creation,
+  memory allocation/mapping, pool creation, or descriptor allocation fails,
+  the failure path destroys the pool (which owns its sets) and releases every
+  partially constructed UBO resource. Normal teardown destroys the pool before
+  the descriptor-set layout and destroys all Vulkan resources before the
+  logical device.
+- The checker now requires `pSetLayouts`, verifies that the output array is
+  passed as the third function argument, and rejects the invalid struct-member
+  assignment.
+
+This correction does not add descriptor binding, UBO updates, command
+recording, or draw calls. The renderer remains at the existing allocation-only
+stage; the one-shot clear/present and expected black screen are unchanged.
+
+Normative API references (Vulkan 1.0 core, retained by the project's Vulkan
+1.1 baseline):
+
+- `VkDescriptorSetAllocateInfo` structure definition and member descriptions:
+  <https://docs.vulkan.org/refpages/latest/refpages/source/VkDescriptorSetAllocateInfo.html>
+- `vkAllocateDescriptorSets` C signature and output-parameter description:
+  <https://docs.vulkan.org/refpages/latest/refpages/source/vkAllocateDescriptorSets.html>
