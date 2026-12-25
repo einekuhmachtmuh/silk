@@ -16,8 +16,10 @@
  *
  * body_model applies the separate body-group Z rotation and world-X translation;
  * the CPU scene mesh streams remain in that group's local coordinate space.
- * The light direction must be a finite, non-zero direction vector. The shader
- * normalizes it; ambient and diffuse intensities must be finite and nonnegative.
+ * Camera forward must be finite and normalized; the shader negates it to obtain
+ * the constant orthographic view direction. The light direction must be finite
+ * and non-zero. The shader normalizes it; ambient and diffuse intensities must
+ * be finite and nonnegative.
  *
  * On failure, uniform_out is left unchanged.
  */
