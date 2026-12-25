@@ -26,7 +26,7 @@ Branch: `native-armv8-dev`
 2. **Separate transparent pipeline pair**
    - Generalized the existing graphics-pipeline factory while retaining the opaque bootstrap's no-cull, blend-disabled, depth-test/write-enabled state.
    - Added two HOSIERY pipeline variants: back-face pass culls front faces; front-face pass culls back faces.
-   - Both HOSIERY variants use source-alpha blending, depth test with LESS_OR_EQUAL and disabled depth writes.
+   - Both HOSIERY variants use source-alpha blending, depth test with LESS_OR_EQUAL and disabled depth writes. Because the Vulkan viewport has negative height, both variants set `VK_FRONT_FACE_CLOCKWISE` to keep Vulkan front/back classification aligned with the generated mesh winding; the opaque no-cull state is unchanged.
    - Pair creation is transactional; if the second pipeline fails, the first handle is destroyed.
 
 3. **Ordered HOSIERY draw recording**

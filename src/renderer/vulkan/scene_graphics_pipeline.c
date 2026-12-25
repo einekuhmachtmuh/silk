@@ -29,6 +29,7 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 	const SilkVkSceneShaderModules *shader_modules,
 	const SilkVkScenePipelineLayout *pipeline_layout,
 	VkCullModeFlags cull_mode,
+	VkFrontFace front_face,
 	VkBool32 blend_enabled,
 	VkBool32 depth_write_enabled,
 	const char *pipeline_name,
@@ -150,7 +151,7 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 	rasterization_info.rasterizerDiscardEnable = VK_FALSE;
 	rasterization_info.polygonMode = VK_POLYGON_MODE_FILL;
 	rasterization_info.cullMode = cull_mode;
-	rasterization_info.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+	rasterization_info.frontFace = front_face;
 	rasterization_info.depthBiasEnable = VK_FALSE;
 	rasterization_info.lineWidth = 1.0f;
 
@@ -233,10 +234,11 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 	__android_log_print(
 		ANDROID_LOG_INFO,
 		SILK_VK_SCENE_PIPELINE_LOG_TAG,
-		"Created %s scene ABI graphics pipeline: stride=%zu attributes=2 cull=%u blend=%u depthWrite=%u.",
+		"Created %s scene ABI graphics pipeline: stride=%zu attributes=2 cull=%u frontFace=%u blend=%u depthWrite=%u.",
 		pipeline_name,
 		sizeof(SilkVkSceneVertex),
 		(uint32_t)cull_mode,
+		(uint32_t)front_face,
 		(uint32_t)blend_enabled,
 		(uint32_t)depth_write_enabled);
 	return 1;
@@ -257,6 +259,7 @@ int silk_vk_scene_graphics_pipeline_create(
 		shader_modules,
 		pipeline_layout,
 		VK_CULL_MODE_NONE,
+		VK_FRONT_FACE_COUNTER_CLOCKWISE,
 		VK_FALSE,
 		VK_TRUE,
 		"opaque-bootstrap",
@@ -286,14 +289,14 @@ int silk_vk_scene_hosiery_pipelines_create(
 
 	if (!silk_vk_scene_graphics_pipeline_create_variant(
 			physical_device, device, render_pass, shader_modules, pipeline_layout,
-			VK_CULL_MODE_FRONT_BIT, VK_TRUE, VK_FALSE,
+			VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE,
 			"hosiery-back-faces", &pending.back_faces))
 	{
 		return 0;
 	}
 	if (!silk_vk_scene_graphics_pipeline_create_variant(
 			physical_device, device, render_pass, shader_modules, pipeline_layout,
-			VK_CULL_MODE_BACK_BIT, VK_TRUE, VK_FALSE,
+			VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE,
 			"hosiery-front-faces", &pending.front_faces))
 	{
 		vkDestroyPipeline(device, pending.back_faces, NULL);

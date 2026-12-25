@@ -1345,7 +1345,7 @@ Documentation commits:
 
 - The authoritative scene, simulation, skirt/stocking solvers, CPU picker, NativeActivity touch ownership and fixed-step ordering were not changed. Quaternion camera control remains behaviorally unchanged; SilkCamera now additionally tracks world-up yaw so sorting remains defined at a pitch pole.
 - The geometry packer and GPU buffer ABI remain the existing position/normal-only ABI-v1. No new translation unit or Android.mk entry was added.
-- The original opaque pipeline keeps depth writes enabled. The transparent pipeline pair is separately owned, created after the render pass and destroyed before the pipeline layout, shader modules and render pass. Partial pair creation destroys the first pipeline if the second fails.
+- The original opaque pipeline keeps depth writes enabled. The renderer uses a negative-height Vulkan viewport, so transparent HOSIERY variants set `frontFace=VK_FRONT_FACE_CLOCKWISE` to preserve the mesh's original front/back classification after the Y flip; opaque rendering has culling disabled. The transparent pipeline pair is separately owned, created after the render pass and destroyed before the pipeline layout, shader modules and render pass. Partial pair creation destroys the first pipeline if the second fails.
 - The per-frame path does not add queue/device idle waits. Per-slot timestamp query pools are reset and collected only after the corresponding frame-slot fence has completed.
 - `vkCmdWriteTimestamp` is recorded inside the render-pass instance; Vulkan reference documentation identifies its render-pass scope as Both: https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html.
 

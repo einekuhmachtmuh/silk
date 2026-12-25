@@ -1116,9 +1116,12 @@ The NativeActivity Choreographer callback calls
   each HOSIERY range is checked for role, material, side mapping and the
   `TRANSPARENT | DOUBLE_SIDED | DEPTH_WRITE_DISABLED` flags. The renderer
   records legs far-to-near, then draws each leg's back faces before front faces.
-- The transparent pair consists of a back-face pipeline (front faces culled)
-  and a front-face pipeline (back faces culled). Both enable source-alpha
-  blending and depth testing with LESS_OR_EQUAL, while disabling depth writes.
+- The render viewport uses a negative height to flip framebuffer Y. The
+  transparent pipelines therefore use `VK_FRONT_FACE_CLOCKWISE` so Vulkan's
+  front/back classification still matches the mesh winding. The back-face
+  pass culls front faces; the front-face pass culls back faces. Both enable
+  source-alpha blending and depth testing with LESS_OR_EQUAL, while disabling
+  depth writes.
   The fragment shader flips the interpolated normal on back-facing fragments
   when push-constant `parameters.y` enables the two-sided HOSIERY variant.
 - Preview RGB retains the legacy dark HOSIERY value and
