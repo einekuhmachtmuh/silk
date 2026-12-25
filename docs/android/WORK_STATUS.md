@@ -1067,3 +1067,70 @@ In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when
 - No new build/test/device result is claimed for this change. The current execution environment has no local checkout, adb, Android SDK or NDK; cloning also failed because this environment could not resolve github.com. Consequently the new host regression, Bash syntax/preflight, Debug/Release NDK build, APK install and physical-device launch have not been rerun after these commits. The previously saved compile/device logs are preserved unchanged.
 - Before enabling the helper in the frame loop, add the required bounded Debug CPU scopes and per-frame-slot GPU timestamp-query ring in that same rendering integration; compile all such profiler code out of Release. The next steps remain per-slot/fence-owned dynamic geometry and UBO resources, descriptor sets, host-write visibility, depth/material pass setup and indexed draws. The ABI-probe shader must not be presented as final skin/hosiery/skirt shading.
 
+
+
+
+## 37. 2026-12-25 Per-frame Vulkan UBO／descriptor resource owner
+
+- 新增 `src/renderer/vulkan/scene_frame_resources.h/.c`。以現有
+  `SILK_VK_FRAME_SLOT_COUNT=2` 為數量，每個 slot 擁有一個
+  160-byte `SilkVkFrameUniform` uniform buffer、一段 persistently mapped
+  `VkDeviceMemory` 與一個 set-0/binding-0 descriptor set。
+- Memory type 必須為 `HOST_VISIBLE`；selection score 優先
+  `HOST_COHERENT`，其次 `DEVICE_LOCAL`。整個 allocation 從 offset 0
+  映射一次。Update 逐一驗證四個 ABI arrays 中的全部 float 都有限，再複製
+  160 bytes；non-coherent memory 以 offset 0、`VK_WHOLE_SIZE` flush。
+  這是固定 offset 的 per-slot buffer，不是 dynamic UBO/ring；descriptor
+  range 為 160 bytes，現有 pipeline-layout owner 已檢查
+  `maxUniformBufferRange`。
+- 每個 slot 的 update 契約要求 caller 先確認其 fence 已 signaled，且
+  update/flush 成功前不得提交讀取該 slot UBO 的 command。模組不會自行等待、
+  reset fence、queue submit 或同步其他 slot。Descriptor getter 回傳由 owner
+  持有的 borrowed handle。
+- 建立流程先以 temporary owner 配置兩個 buffer/mapping，再配置容量為兩個
+  uniform descriptors 的 pool，最後配置並更新兩個 descriptor sets；任何
+  中途失敗都會清理已建立的 pool、mapping、buffer 與 memory，成功前不發布
+  output。銷毀先清 descriptor pool，再 unmap、destroy buffer、free memory。
+- 整合 `android_vulkan_smoke.c`：建立在既有 pipeline layout 和 frame slots
+  完成後、初次 clear/present 前；teardown 在既有 device-idle gate 後，
+  並且先於 pipeline layout destroy。更新 `android/jni/Android.mk` 編譯來源。
+- 更新 `scripts/check_android_env.sh`：檢查新 source/header、Android.mk
+  source list、UBO usage、mapping/non-coherent flush、descriptor pool/set
+  allocation/update、update API，以及 smoke resource create/destroy 相對於
+  frame-slot／initial present／descriptor layout 的順序。這些是靜態 source
+  contract checks，本輪沒有執行該腳本。
+- C source review 修正 float validation：不再將整個 struct cast 成
+  `float *` 跨越不同 member 做 pointer arithmetic，而是逐一走訪
+  `view_projection`、`body_model`、`light_direction`、`lighting`
+  各自的陣列，避免依賴不成立的跨-member 指標運算。
+- Recursive impact review：本輪只增設 UBO／descriptor resource owner 與
+  smoke lifecycle；未改變 `SilkVkFrameUniform`／vertex／push-constant ABI、
+  SPIR-V reflection contract、GLSL source、scene geometry pack/GPU buffer
+  topology、frame-slot semaphore/fence logic、CPU simulation、body transform、
+  picking、touch/input ownership、NativeActivity frame scheduler、asset/package
+  metadata、Release/Debug optimization policy 或 Windows/D3D11 source。
+  Resource object 目前只配置／銷毀；沒有呼叫 update、沒有 bind descriptor、
+  沒有更新 dynamic geometry、沒有加 render pass/draw，原 clear-only 黑畫面不變。
+- 既有 build/device evidence 已重新讀取：`tests/compile.log` 為 226 lines，
+  blob SHA `e0045212995d88599fa833238365ec8cf65a37d1`；記錄 CLANG64、
+  NDK 30.0.16248370、Vulkan SPIR-V 1.3 ABI validation、25 個 AArch64 NDK C
+  translation units、native library link、APK ZIP alignment 與 v3 signing。
+  這份 log 的 Android.mk source list 不含本節新增的
+  `scene_frame_resources.c`，故不能作為本節 source 的 build evidence。
+- `tests/debug.log` 為 147 lines，blob SHA
+  `e374c153c775d16b2a712af6d05095b37666482e`，timestamp
+  `2026-12-25T07:46:31Z`；記錄 Xiaomi `22041219NY`、Android 12/API 31、
+  AArch64、Mali-G57 MC2、Vulkan 1.1.177，以及 NativeActivity resume/window、
+  Vulkan surface/swapchain、scene geometry upload smoke、resize 和 input/drag
+  event。Log 以 `APP_CMD_DESTROY` 結尾，沒有 `SESSION_END`，也沒有 scene
+  draw 或可見模型渲染事件。使用者另回報 APK 已在實機安裝並成功啟動、畫面正常
+  為黑畫面；該回報不等同本輪新 source 已經過重建或實機測試。
+- 本執行環境沒有 repository checkout、MSYS2 CLANG64、Android SDK/NDK 或
+  adb；因此沒有執行 Bash syntax/checker、host regression、Debug/Release NDK
+  build、APK packaging/signature、install、Vulkan validation layer 或實機 run。
+  不宣稱本節新增 source 已 compile/test/device PASS；以上兩份舊 log 保持原樣。
+- 下一階段仍須在同一個實作變更中完成 per-slot fence-protected UBO update、
+  dynamic geometry update、descriptor binding、正確 attachment/depth/material
+  pass 與 indexed draw，並先完成 IMPLEMENT_DETAIL §18.4 要求的 bounded Debug
+  CPU scopes 與 per-slot GPU timestamp-query ring；Release 必須完全編譯移除
+  profiling state/commands。不得以目前 opaque ABI probe 當成 HOSIERY 最終 shader。
