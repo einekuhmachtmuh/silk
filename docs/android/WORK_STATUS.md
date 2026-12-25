@@ -745,18 +745,11 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 
 ### Next gate
 
-1. 在 pinned MSYS2 UCRT64／NDK 環境執行 `bash scripts/build.sh debug`，確認 shader-tools host path、GLSL compile、SPIR-V validation/reflection、C ABI compile、APK entry 與 package checks。
-2. 以同一工具鏈執行 Release build，確認 Debug profiler／diagnostics 不被引入。
-3. 將新 Debug APK 安裝至實機並取得全新 `debug.log`，確認既有 NativeActivity／Vulkan smoke 未受影響；此步仍不期待 scene 顯示。
-4. 下一階段才建立 AAssetManager／SPIR-V loader、Vulkan device-level shader/descriptor/pipeline resource owner、明確 static/dynamic GPU buffer upload 與 synchronization；首次 frame preparation/draw 必須同批加入 bounded CPU scopes 與 GPU timestamp ring。
-### Next gate
-
 1. 在 pinned MSYS2 UCRT64／NDK 環境執行 `bash scripts/check_android_env.sh --build` 與 `bash scripts/build.sh debug`，確認新增 `scene_shader_modules.c`、AAssetManager/Vulkan headers 與 APK asset lookup 整合可編譯並成功封裝。
 2. 以同一工具鏈執行 Release build，確認 loader 不引入 Debug-only dependencies。
 3. 將新 Debug APK 安裝至實機，核對兩個 `vkCreateShaderModule` 成功事件、surface resize recreation、pause/resume 與正常結束；由裝置產生新的 `debug.log`。
 4. 下一階段建立 descriptor/pipeline layouts、經 ABI pack 的 GPU geometry buffers 及明確 frame/resource synchronization；首次 frame preparation/draw 必須同批加入 bounded CPU scopes 與 fence-protected GPU timestamp ring。
 
- 
 ## 25. Android AAssetManager SPIR-V runtime loader（2026-12-25）
 
 Implementation commit: e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79 — https://github.com/einekuhmachtmuh/silk/commit/e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79

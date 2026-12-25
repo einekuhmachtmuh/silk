@@ -39,7 +39,7 @@ https://github.com/einekuhmachtmuh/silk/commit/e6899a8c9e9e251dee40d8e0a1a7a2df6
 
 ## Evidence and verification
 
-- 已讀取 `docs/WORK_PROMPT.txt`、Android Plan/Detail、Vulkan optimization guide、legacy `SILK_REF.md)、實際 `silk.html` 相關 app source、現有 loader caller/owner/source graph，以及完整 `tests/compile.log` 和 `tests/debug.log`。
+- 已讀取 `docs/WORK_PROMPT.txt`、Android Plan/Detail、Vulkan optimization guide、legacy `SILK_REF.md`、實際 `silk.html` 相關 app source、現有 loader caller/owner/source graph，以及完整 `tests/compile.log` 和 `tests/debug.log`。
 - 保存的 `tests/compile.log` 記錄 NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0；arm64-v8a Debug compile list 包含 `renderer_scene.c` 與 `scene_abi.c`，GLSL→SPIR-V 1.3／ABI reflection、兩個 APK SPIR-V assets、APK alignment、v3 signature 與 package/ELF checks 均有紀錄。它不包含本輪新增的 `scene_shader_modules.c`。
 - 保存的 `tests/debug.log` 時間為 2026-12-25T01:27:14Z，記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、CPU scene startup、surface/swapchain smoke 與 resize recreation 成功、部分 input events，以及正常 `SESSION_END`。它沒有 shader-module creation 或 scene draw evidence。
 - 本工作執行環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb。因此沒有執行本輪 shell checker、GCC/Clang、NDK Debug／Release build、APK packaging、install/launch 或 physical-device test。靜態 source review 不能替代編譯或實機驗證。
