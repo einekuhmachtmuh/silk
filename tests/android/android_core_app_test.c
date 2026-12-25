@@ -631,29 +631,15 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 		}
 	}
 
+	if (!silk_test_check(
+			uniform.camera_forward[0] == app->camera.forward.x &&
+			uniform.camera_forward[1] == app->camera.forward.y &&
+			uniform.camera_forward[2] == app->camera.forward.z &&
+			uniform.camera_forward[3] == 0.0f,
+			"frame uniform preserves normalized orthographic camera-forward direction"))
 	{
-		const double expected_camera_position[3] = {
-			(double)app->camera.focus.x -
-				(double)app->camera.forward.x * (double)app->camera.distance,
-			(double)app->camera.focus.y -
-				(double)app->camera.forward.y * (double)app->camera.distance,
-			(double)app->camera.focus.z -
-				(double)app->camera.forward.z * (double)app->camera.distance
-		};
-		for (component = 0u; component < 3u; ++component)
-		{
-			if (!silk_test_check(
-					fabs((double)uniform.camera_position[component] -
-						expected_camera_position[component]) < 1.0e-6,
-					"frame uniform camera position matches focus - forward * distance"))
-				return 0;
-		}
-		if (!silk_test_check(
-				uniform.camera_position[3] == 1.0f,
-				"frame uniform camera position uses a point homogeneous coordinate"))
-			return 0;
+		return 0;
 	}
-
 	if (!silk_test_check(
 			uniform.light_direction[0] == light_direction[0] &&
 			uniform.light_direction[1] == light_direction[1] &&
