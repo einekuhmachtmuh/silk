@@ -220,7 +220,7 @@ Android Developers 的遊戲效能文件建議典型架構分離 Game Thread 與
 - CPU worker 只執行 disjoint ranges；不得呼叫 JNI、Android framework callback、Vulkan queue、command buffer recording 或 present。
 - Android 的 Vulkan threading guidance 另指出可由多個 render threads 平行準備 graphics commands；這與 CPU simulation/job pool 是不同工作域。未來若量測證明 command recording 是 bottleneck，才建立獨立 render-command workers，並按 thread/queue-family 管理 command pools 與同步；現行 android_jobs.c 不負責 Vulkan command recording。
 - Android 官方 threading guidance 並未規定 app 必須使用 pthread；本專案因為是 native C11 target，選擇 NDK/Bionic 提供的 POSIX pthread 作為 jobs backend。NDK stable APIs 文件明確指出 Android 沒有獨立 libpthread／librt，相關功能包含在 libc，不需額外 link。
-- 現行 android_jobs.c worker 上限為 4；worker_count=0 時以 online CPU count 減去兩個 owner slots 作為初始值，再受上限限制。這是保守的初始 oversubscription guard，不是已量測的最佳配置；低於三個 online CPUs 或 CPU count 不可查時使用 caller-thread fallback。
+- 現行 android_jobs.c worker 上限為 4；Android/Bionic 與 Linux host 的 `worker_count=0` 以 `sysconf(_SC_NPROCESSORS_ONLN)` 取得 online CPU 數，再扣除 app/Game 與 Render 兩個 owner slots，最後受上限限制。MSYS2 UCRT64 是 Windows/UCRT host，不提供此 POSIX `sysconf` API；`_WIN32` compile-time guard 會排除該 query，讓 `worker_count=0` 保留零個 worker 並走既有 caller-thread fallback。明確指定的 worker_count 不受影響。這是保守的初始 oversubscription guard，不是已量測的最佳配置；CPU 數低於三個或 POSIX query 失敗時也使用 caller-thread fallback。
 - 不設定 CPU affinity；不假設 online CPU count 等於同質高效能核心數。worker 數、priority 與 render/game overlap 需在實機以 Perfetto/system trace、p50/p95/p99 frame time、missed deadlines 及 sustained thermal profile 驗證。
 - Native worker 不呼叫 Java 時不需要 JNI attach；若未來 worker 要呼叫 Java，須另依 Android NDK JNI threading rules 審核 attach/detach 與 ClassLoader。
 
