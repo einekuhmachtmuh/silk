@@ -2217,3 +2217,32 @@ The Android copies under `docs/android/` are the authoritative files per `docs/a
 - Confirmed the rule is present in the core work prompt and consistent with the material/rendering guide, physics roadmap and implementation plan. This is GitHub content/tree read-back, not a test or validation of the referenced papers/images themselves.
 - The original `ref/` files were not modified, copied or packaged. `tests/compile.log` and `tests/debug.log` were not modified.
 - No build, shader compile, automated test, APK install or device test was required or executed for this documentation-only task.
+
+
+## 62. 2026-12-26 Two-sided HOSIERY micro-normal orientation
+
+### Evidence reviewed
+
+- Read all three current `debug3` images: `tests/test_hosiery_debug3_close.jpg`, `tests/test_hosiery_debug3_middle.jpg`, and `tests/test_hosiery_debug3_far.jpg`. The actual middle filename uses `hosiery`; the user-message spelling `hosuery` is not present in the branch.
+- Compared the saved `debug2` close/middle/far images from commit `9c590dd577388330cd2afe3b2465ef15424cf560`. `debug3` far appears to suppress the broad vertical banding seen in `debug2` far; `debug3` close retains obvious fine periodic relief, and `debug3` middle still shows local wavy bands. The framing and capture conditions differ, so these are qualitative observations, not a controlled A/B test.
+- Inspected `ref/ashy_black_tights.jpg` as a qualitative material reference. Its visible hosiery texture is fine and low contrast. No physical or optical coefficients were inferred; the image lacks calibrated scale, illumination, camera response and stretch metadata. The PDF and the other PNG reference were not needed for this normal-orientation correction and were not used as evidence.
+- Current `tests/compile.log` is 71 lines, blob `f9410cdd427274d7e303d49afe58c02e8bc62125`, and records Debug build revision `f7c570b41098de0e69cb74275b1fe35ae7b2950b`, SPIR-V schema-7 verification, NDK link/install, APK alignment, v3 signing and package/ELF checks. Its NDK output contains an install line but no per-translation-unit compile listing, so it is not proof of a clean full native rebuild.
+- Current `tests/debug.log` is 205 lines, blob `69da3d9b3e046e67e229c4d07bff1031eeabd575`; its device header reports revision `fad39d3155ad9c80532730195438d096969b00de`, different from the compile log. It records Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177, swapchain creation/resize and stocking, skirt and camera-takeover events. It ends at `EXIT_CLEANUP_BEGIN`; given the user's documented force-swipe exit, the absent final marker is not treated as a crash, but the log is not a build-matched runtime proof.
+
+### Source correction
+
+- `shaders/vulkan/scene.frag`: remove the early geometric-normal flip. Construct the cotangent micro-normal from the interpolated geometric normal, then negate the complete `shading_normal` on back faces before calling the HOSIERY dielectric-lighting function.
+- `scripts/check_android_env.sh`: assert that the old early flip is absent, the complete shading-normal flip exists, and its source order is after micro-normal construction but before the HOSIERY lighting call.
+- `docs/android/IMPLEMENT_DETAIL.md` §22.24, `IMPLEMENT_PLAN.md` §33, `HOSIERY_DENIER_AND_RENDERING.md` and `VULKAN_GL_OPT_GUIDE`: document the sign derivation and preserve the two-sided render contract.
+
+### Recursive impact review
+
+- The cotangent gradient uses `across = cross(position_dy, normal)`, `along = cross(normal, position_dx)` and `area = dot(position_dx, across)`. Under `normal -> -normal`, `across`, `along` and `area` all change sign; multiplication by `sign(area)` leaves the resulting `micro_slope` unchanged. Therefore the back-face result must negate the complete front-face perturbed normal, not only its unperturbed component.
+- No change to UV/phase or footprint equations, Gaussian moments, stretch weighting, micro-height/slope limits, anisotropic BRDF/F0/roughness, alpha preview proxies, mesh data, C/GLSL ABI, SPIR-V manifest schema, pipeline layouts, shader descriptors, leg sorting, transparent blend, depth, cull, pass order, Vulkan resources/synchronization, CPU simulation, contact, picking, touch/input, skirt interaction, NativeActivity lifecycle, assets or Windows/D3D11 source.
+- `tests/compile.log`, `tests/debug.log` and all screenshots/reference assets remain unmodified. This change does not claim physical yarn relief or calibrated optical properties.
+
+### Verification boundary
+
+- GitHub source read-back and formula inspection establish the source-level correction and its call ordering. The updated static checker assertion was authored but not executed as a repository script.
+- This environment has no checked-out working tree, pinned MSYS2 CLANG64/NDK/SDK, PowerShell or adb device. No `bash -n`, environment checker, host regression, `glslc`, `spirv-val`, SPIR-V reflection, Debug/Release NDK build, APK install or new device run was executed after this correction. Do not mark this commit build-PASS or device-PASS.
+- Next verification is a pinned build of the exact source commit, full checker and host tests, then a fresh target-device run that compares both face passes under matched near/middle/far conditions. Keep the user's force-swipe shutdown convention when interpreting a missing end marker.

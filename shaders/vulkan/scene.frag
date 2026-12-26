@@ -140,8 +140,6 @@ void main()
 {
 	vec3 normal = normalize(in_world_normal);
 	bool hosiery_material = material_data.parameters.y > 0.5;
-	if (hosiery_material && !gl_FrontFacing)
-		normal = -normal;
 
 	vec3 light_direction = normalize(-frame_data.light_direction.xyz);
 	vec3 lit_color;
@@ -256,6 +254,11 @@ void main()
 				}
 				shading_normal = normalize(normal - micro_slope);
 			}
+		}
+		/* Face-forward the complete perturbed normal, not only its base normal. */
+		if (!gl_FrontFacing)
+		{
+			shading_normal = -shading_normal;
 		}
 
 		vec3 view_direction = normalize(-frame_data.camera_forward.xyz);

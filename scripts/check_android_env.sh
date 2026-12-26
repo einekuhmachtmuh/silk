@@ -546,6 +546,13 @@ grep -q 'silk_renderer_scene_hosiery_order' tests/android/android_core_app_test.
 grep -q 'camera roll does not change horizontal hosiery sorting' tests/android/android_core_app_test.c || fail "Host regression must cover roll-invariant leg sorting."
 grep -q 'near-vertical pitch preserves tracked world-up HOSIERY ordering' tests/android/android_core_app_test.c || fail "Host regression must cover stable ordering near a pitch pole."
 grep -q 'gl_FrontFacing' shaders/vulkan/scene.frag || fail "Transparent two-sided shading must correct back-face normals."
+if grep -Fq 'if (hosiery_material && !gl_FrontFacing)' shaders/vulkan/scene.frag; then fail "HOSIERY geometric normals must not be face-flipped before cotangent micro-normal construction."; fi
+grep -Fq 'shading_normal = -shading_normal;' shaders/vulkan/scene.frag || fail "HOSIERY back faces must flip the complete perturbed shading normal."
+micro_normal_line="$(grep -nF 'shading_normal = normalize(normal - micro_slope)' shaders/vulkan/scene.frag | cut -d: -f1)"
+backface_normal_line="$(grep -nF 'shading_normal = -shading_normal;' shaders/vulkan/scene.frag | cut -d: -f1)"
+hosiery_lighting_line="$(grep -nF 'lit_color = silk_hosiery_dielectric_lighting(' shaders/vulkan/scene.frag | cut -d: -f1)"
+[[ -n "$micro_normal_line" && -n "$backface_normal_line" && -n "$hosiery_lighting_line" ]] || fail "Could not locate HOSIERY micro-normal and face-forward order."
+(( micro_normal_line < backface_normal_line && backface_normal_line < hosiery_lighting_line )) || fail "HOSIERY must construct the cotangent micro-normal before flipping the complete back-face normal."
 if grep -Eq 'vkQueueWaitIdle|vkDeviceWaitIdle' <<< "$renderer_frame_source"; then fail "The steady-state Vulkan frame function must not use queue/device idle waits."; fi
 
 grep -q 'silk_android_vulkan_create_depth_resources' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan swapchain creation must allocate depth attachments."
