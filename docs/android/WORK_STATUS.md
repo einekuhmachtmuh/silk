@@ -2703,7 +2703,7 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - Tobias ToMar Maier: three Wolford Cotton Velvet Rib tights images (two full-length product photos and one panty-section close-up), CC BY-SA 3.0; product described as 54% polyamide/nylon, 35% cotton, 11% elastane. These are ribbed/opaque garment references, not smooth black hosiery maps.
 - Dgs525: Donna con collant di nylon trasparenti sulle gambe.jpg, 1,600 × 1,160, CC BY 4.0; transparent tights on legs, uncontrolled photographic reference only.
 - Bevaringstenestene / Museumssenteret i Hordaland: Jana nylon stockings in packaging.jpg, 1,200 × 947, CC BY-SA 4.0; museum product-history record for seamless Jana stockings from Janusfabrikken.
-- Edward Dowlman: Nylon 40x.JPG, 1,024 × 768, Public Domain; 40× nylon fibre micrograph, not hosiery.
+- Nylon 40x.JPG: Commons infers Edward Dowlman as author from the copyright claim (not machine-readable author metadata); EXIF date 2005-10-12; 1,024 × 768; 532 KB; Public Domain; categorized as textile-fibre microscopy, not hosiery.
 - Черные чулки.jpg Commons metadata adds ASCII Kolor stitching | 4 pictures, LDR, sRGB. This is a four-image stitched micrograph, not a calibrated seamless tile; no scale bar/magnification calibration.
 - Added peer-reviewed studies:
   - Miloš Lozo, Ivo Lovričević, Željka Pavlović, Zlatko Vrljičak (2021), “Designing compression of preventive compression stockings,” Journal of Engineered Fibers and Fabrics, 16, DOI 10.1177/15589250211060406. SAGE confirms double-anonymized peer review and CC BY 4.0. PA 40/60 dtex f40/f60 plus elastane 22/17 dtex f7, E32 hosiery machine; Figures 3/4 give knit structures and force–elongation.
