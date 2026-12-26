@@ -2672,3 +2672,12 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - No original candidate image bytes were fully downloaded/checked for ICC profile, pixel statistics, scale calibration or tileability; the existing unknown PNG `ref/FZKcu4DaMAg3ag6_M.png` remains unknown.
 - No build, checker, host regression, Release build, APK audit, install, device test or image-render comparison was run.
 - The appearance-model equations and stages are a research proposal, not an accepted or calibrated material specification. Any future source change must separately pass the implementation plan's ownership, ABI, shader/build graph and controlled visual/material-measurement gates.
+
+
+## 77. 2026-12-26 Texture catalogue metadata reconciliation
+
+- Re-read `ref/TEXTURES_SEARCH.md` after creation and caught duplicate Du Pont packaging-photo row and a duplicated §6.1 Commons category block. Both duplicates were removed; only one file row and one category index remain.
+- The publisher's article page and Vol. 77 No. 3 contents both list the second author of “Water vapour permeability of nylon pantyhose” as **Lubod Hes**. The journal's official About page states that all contributions are peer reviewed. Current catalogue uses the publisher's bibliographic spelling and links the peer-review policy.
+- A separate PDF copy could not be opened by the web PDF endpoint in this turn, so the earlier note that its title page may read “Lubos Hes” could not be independently rechecked. Do not silently replace the publisher's official metadata with the unverified alternative.
+- Latest `ref/TEXTURES_SEARCH.md` catalogue correction commit: `6f5fdacc3ee5860e561a66f1c20c5245d4f3fcf4`. This is documentation-only; no texture bytes were downloaded or added.
+- No source, shader, runtime asset, build/checker, test source/log, or device behavior changed. No build, host test, APK audit, install, or device test was run.
