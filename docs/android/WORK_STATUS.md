@@ -18,8 +18,8 @@
 > **最新 texture smoke evidence：**目前保存的 device log 有兩次 Debug-only 2×2 Vulkan texture upload smoke 成功事件。這驗證的是 image creation/upload/layout/view/create-destroy lifecycle，不是 texture sampling、material draw 或可見畫面。
 
 目前保存的 build/runtime 證據：
-- tests/compile.log：74 行，blob abb0935efa65c8d0899ce77f3a8f67b1b1cc8f0b。記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30 30.0.16248370、API 31、arm64-v8a。NDK incremental output 明確列出 android_vulkan_smoke.c compile、shared-library link、APK alignment、v3 signing 與 APK／ELF audit 成功；只有該 translation unit 被列為本次 compile，不可描述成 clean/full rebuild。
-- tests/debug.log：181 行，blob 1bf668d5a55c7733b54dbd33c96a0b97d3bbb280。裝置為 Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2／Vulkan 1.1.177；有兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover、Activity lifecycle events。
+- tests/compile.log：73 行，blob abb0935efa65c8d0899ce77f3a8f67b1b1cc8f0b。記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30 30.0.16248370、API 31、arm64-v8a。NDK incremental output 明確列出 android_vulkan_smoke.c compile、shared-library link、APK alignment、v3 signing 與 APK／ELF audit 成功；只有該 translation unit 被列為本次 compile，不可描述成 clean/full rebuild。
+- tests/debug.log：180 行，blob 1bf668d5a55c7733b54dbd33c96a0b97d3bbb280。裝置為 Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2／Vulkan 1.1.177；有兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover、Activity lifecycle events。
 - **來源版本標記不一致：**compile log 的 source revision 是 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa，device log header 卻是 a6a23595d0d4d3ef7804e8ea397db3a05bead1e3。因此 smoke 執行事件可由 device log 確認，但不可採用該 header 作為 APK 的完整 source provenance。此狀況與 CFLAGS 改變沒有觸發舊 Debug logger object 重編相符；本次已改為 generated-header dependency，尚待下一次 NDK build/device run 驗證修正。
 - debug log 未出現 SESSION_END 或 core-destroy marker；不由最後 cleanup event 推斷 crash 或完整正常退出。兩份 log 保持原樣。
 
@@ -1988,7 +1988,7 @@ CPU scene、solver、derived data、input/picking、camera、C/GLSL/SPIR-V ABI�
 ### Verification boundary
 
 - Parent revision 840de426d1c7dc9296e113849070803f11d277b7（其後 304723c7962304f45b395ba301764e5f04a8ac38 只更新兩份 test logs）的 tests/compile.log 為 69 行，記錄 schema-5 SPIR-V 1.3 reflection、NDK arm64-v8a Debug build/link、APK alignment、v3 signing 與 ELF/payload audit 成功。
-- Parent tests/debug.log 為 181 行，裝置 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177，記錄 depth-tested scene renderer 初始化、resize recreation、stocking/skirt drag、two-finger camera takeover，並正常 SESSION_END status=normal。
+- Parent tests/debug.log 為 180 行，裝置 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177，記錄 depth-tested scene renderer 初始化、resize recreation、stocking/skirt drag、two-finger camera takeover，並正常 SESSION_END status=normal。
 - 兩份 log 沒有記錄實際 swapchain format/colorSpace；亦早於本節 source selector 修改。它們可驗證先前 location-4 shader checkpoint 與既有交互，不可當成此 sRGB selector 的 build/device evidence。
 - 本輪只有 GitHub source/document update；未執行 environment checker、host runners、NDK Debug/Release build、APK package/install、Vulkan validation layer、實機 runtime 或畫面擷取。下一個驗收仍須先 rebuild，從新增 log 確認選擇值，再做 matched near/mid/far image comparison。
 

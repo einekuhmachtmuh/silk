@@ -28,8 +28,8 @@ Source correction commit：fcb16afadb09498c9e49a787756101b01dcafe4b
 
 ### Current build/device evidence (before this correction)
 
-- tests/compile.log（74 行，blob abb0935efa65c8d0899ce77f3a8f67b1b1cc8f0b）記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30／API 31／arm64-v8a。NDK incremental output 列出 android_vulkan_smoke.c compile、libsilk_android.so link、APK ZIP alignment、v3 signing 與 APK／ELF audit 成功。這不是 clean/full rebuild。
-- tests/debug.log（181 行，blob 1bf668d5a55c7733b54dbd33c96a0b97d3bbb280）記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177，含兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle events。
+- tests/compile.log（73 行，blob abb0935efa65c8d0899ce77f3a8f67b1b1cc8f0b）記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30／API 31／arm64-v8a。NDK incremental output 列出 android_vulkan_smoke.c compile、libsilk_android.so link、APK ZIP alignment、v3 signing 與 APK／ELF audit 成功。這不是 clean/full rebuild。
+- tests/debug.log（180 行，blob 1bf668d5a55c7733b54dbd33c96a0b97d3bbb280）記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177，含兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle events。
 - device log header 的 Build revision 是 a6a23595d0d4d3ef7804e8ea397db3a05bead1e3，與 compile log 的 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa 不同。故 smoke 的 device success events 有保存，但不可用該 logger header 證明 APK 的完整 source revision。最後只有 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy，沒有 SESSION_END 或 core-destroy marker；不推斷 crash 或完整正常退出。
 - 使用者另回報本次安裝後既有實機畫面功能正常；本次沒有新增實機圖片。此使用者回報與 log 中可觀察事件分開記錄。
 

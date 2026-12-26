@@ -28,8 +28,8 @@
 
 ### 已保存的 build/device evidence
 
-- tests/compile.log（74 行）記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30 30.0.16248370、API 31、arm64-v8a。NDK incremental output 明確列出 android_vulkan_smoke.c compile 與 libsilk_android.so link，之後 APK alignment、v3 signing 及 APK／ELF audit 均成功；它不是 clean build，不能把未列出的 translation units 說成此次重新編譯。
-- tests/debug.log（181 行）記錄 Xiaomi 22041219NY、Android 12／API 31、Mali-G57 MC2、Vulkan 1.1.177，含兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle 事件。
+- tests/compile.log（73 行）記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30 30.0.16248370、API 31、arm64-v8a。NDK incremental output 明確列出 android_vulkan_smoke.c compile 與 libsilk_android.so link，之後 APK alignment、v3 signing 及 APK／ELF audit 均成功；它不是 clean build，不能把未列出的 translation units 說成此次重新編譯。
+- tests/debug.log（180 行）記錄 Xiaomi 22041219NY、Android 12／API 31、Mali-G57 MC2、Vulkan 1.1.177，含兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle 事件。
 - **Provenance 不一致：**debug log 內的 Build revision 是 a6a23595d0d4d3ef7804e8ea397db3a05bead1e3，但同次 compile log 記錄的 build source revision 是 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa。因此不能用 debug log header 證明實機 APK 的完整 source revision。這與 Debug logger translation unit 在 incremental build 中未因 CFLAGS 變化而重編相符；已修正 build graph，仍須下一次 NDK build/device run 驗證。
 - device log 沒有 SESSION_END 或 core-destroy marker；不由最後一筆 cleanup event 推論 crash 或完整正常關閉。
 
