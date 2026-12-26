@@ -1,6 +1,6 @@
 # SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
 
-查核日期：2026-12-25  
+查核日期：2026-12-26  
 Canonical HTML branch：native-d3d11-stable-0.0  
 Native migration source commit：${sourceHead}  
 Canonical silk.html blob：${htmlBlob}
