@@ -1,45 +1,74 @@
-# 工作報告：HOSIERY debug6 實機紋理審查
+# 工作報告：Android AImageDecoder bounded CPU image decode
 
 日期：2026-12-26  
 分支：native-armv8-dev  
-基礎 HEAD：53518528574aa2507db67a0d9c1eb57d5bdf76ee
+起始 HEAD：2276b121fe821d46b9ff6202440d108fd5f9b7d0  
+本報告寫入前 HEAD：a9ac55684cc95ab003ab48edd44745b2dc3dfdae
 
 ## 結論
 
-已檢視最新 debug6 close／middle／far 三張實機圖，並對照專案內的 ref/ashy_black_tights.jpg。近景 knit-scale 紋理細密，足以形成柔軟、細緻的褲襪表面感；中景沒有呈現粗大的孤立格紋；遠景細節隨 footprint／距離衰減合理。紋理仍是規律的 knit relief，不是逐根 filament。
+依 Plan Phase 4／Detail §10.2，完成一個可獨立使用的 Android NDK 靜態圖片解碼 source slice：由 caller 提供已開啟的 AAsset，經 AImageDecoder 解碼為 caller-owned RGBA_8888 CPU buffer。這不是完整 asset manager，也沒有接入任何材質 draw call；實際 texture payload、Vulkan image upload、sampler／descriptor 與 material integration 均仍未完成。
 
-因實物照片與實機圖沒有匹配尺度、pose、stretch、camera、light size/direction、exposure 與 color response，且使用者特別說明本輪為正對光源拍攝，故將局部高光視為照明／反射條件的一部分，不直接判為粗糙度或紋理缺陷。現有證據不支持改 UV frequency、roughness／F0、micro-normal amplitude，也不支持增加未校準的第二層 procedural fiber texture；保留 shader，不為製造 source diff 而調參。
+本輪沒有建置或執行測試，遵守使用者明確要求。所有驗證僅限 GitHub source read-back、結構／字串契約核對及依賴關係審查，沒有 compiler／Bash checker／host runner／APK／device PASS。
 
-## 影像與 source evidence
+## 實作內容
 
-- tests/test_hosiery_debug6_close.jpg：blob 72b138cb409bca5b685ebbaa402a0e243c09dc31。近景可辨識密集、細小、連續的週期性針織 relief；受光處的反射亮帶會強化其可見性。
-- tests/test_hosiery_debug6_middle.jpg：blob 2b869fc3eb87d0de6055898751d771a742c9c93e。表面大部分仍平順，局部受光區域可見細紋，未見需要補高頻的粗大網格。
-- tests/test_hosiery_debug6_far.jpg：blob 8e80787a94c190b65240891ff53bb97b97bf7dfa。微細週期在遠景衰減，保留大尺度表面明暗。
-- ref/ashy_black_tights.jpg：blob a67af612f561345dd45d1bf97254f09739378e63。實物照片呈現細且低對比的 surface grain；僅作定性外觀參考，不反推材料數值。
-- shaders/vulkan/scene.frag：blob e30bce5c67e2f6b5a804926544c868fffae0393e。現行 SILK_HOSIERY_MICRO_HEIGHT_SCALE=0.00035、SILK_HOSIERY_MICRO_SLOPE_LIMIT=0.20，phase/filter 與 anisotropic BRDF 均保持不變。
+新增：
 
-## Branch／紀錄核對
+- `src/platform/android/android_image_decode.h`
+- `src/platform/android/android_image_decode.c`
 
-- Branch HEAD 為 53518528574aa2507db67a0d9c1eb57d5bdf76ee。
-- 比較 df1284a62839a8867c8ca17cfeec31e7585d1d44..53518528574aa2507db67a0d9c1eb57d5bdf76ee：僅一個提交，修改 tests/compile.log、tests/debug.log，刪除 debug5 三張圖並新增 debug6 三張圖；沒有 C／GLSL／ABI／renderer source 變更。
-- 已讀取 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、完整 tests/compile.log 與 tests/debug.log，以及 hosiery physics roadmap、denier/rendering 文件、Android Plan／Detail、legacy SILK_REF、現有 Vulkan fragment／vertex shader。
-- 本輪新增／更新：docs/android/HOSIERY_DENIER_AND_RENDERING.md（debug6 視覺 checkpoint）、docs/android/WORK_STATUS.md（狀態摘要與 §67）、本報告（完整覆寫）。
+Public contract：
 
-### 本輪文件提交
+- `SilkAndroidImageDecodeLimits` 由 caller 明確提供 encoded asset byte limit、最大寬高及 decoded allocation byte limit；所有限制必須非零。
+- `silk_android_image_decode_asset` 接收已開啟的 `AAsset*`。先檢查 `AAsset_getLength64`，建立 decoder 後拒絕 animated input，再驗證 positive dimensions／dimension limits，指定 `ANDROID_BITMAP_FORMAT_RGBA_8888`，取得 decoder minimum stride，檢查 row／total-size overflow 及 decoded allocation ceiling，最後才配置及解碼。
+- Caller 保留 AAsset ownership；decoder 在 helper 返回前刪除。Caller 必須先將 `SilkAndroidDecodedImage` 零初始化（例如 `SilkAndroidDecodedImage image = {0};`），並在重用前呼叫 `silk_android_image_release`。Helper 拒絕覆寫仍持有 pixels 的 output。
+- Output records width、height、row stride、pixel byte size、source alpha presence、ADataSpace、straight-alpha state 及 CPU pixels owner。source alpha-bearing data 透過 `AImageDecoder_setUnpremultipliedRequired(true)` 請求 unpremultiplied output。
+- Failure path 不發布部分 output，會刪除 decoder 並釋放暫存 pixels；optional `decoder_status` 保留 NDK API failure code。
 
-- Rendering checkpoint：1c34cc7b3b072938dfb193fb5cd3c0996af118ec
-- Work status：871e1109808c16ac36e777fde5f48fafeb1c16c5
-- LAST_WORK_REPORT 首次覆寫：0b0ae073a22d560215ff9fbd811fdd874aaeade2；本次補入提交紀錄後再提交一次，以最新 branch HEAD 為準。
+## 色彩及 alpha 限制
 
-## Build／device evidence
+`AImageDecoderHeaderInfo_getDataSpace` 的值原樣保存；官方 API 說明預設 decode 不做 color conversion，而且可對沒有對應 ADataSpace 的 named color space 回傳 `ADATASPACE_UNKNOWN`。因此本實作不猜測 unknown 為 sRGB 或 linear，也沒有聲稱可完整保存任意 embedded ICC profile。若未來選用的貼圖要求任意 ICC profile 的精確還原，須另行研究 metadata/decoder path；完整 color management 仍未完成。
 
-- tests/compile.log：72 行，blob 0c29a8cdd5d3e5d2acaf149c4681e819591436f4。記錄 Windows host、NDK r30 30.0.16248370、Android API 31、arm64-v8a、Vulkan 1.1／SPIR-V 1.3、NDK native link、APK ZIP alignment、v3 signing、runtime assets presence 與 APK／ELF audit 成功。log 內 source revision 為 df1284a...、working tree dirty。
-- tests/debug.log：169 行，blob f727f1501f8545b79f2690c09089b385c9004ba7。記錄 Xiaomi 22041219NY、Android 12／SDK 31、Mali-G57 MC2、Vulkan 1.1.177、surface／swapchain／renderer 初始化、HOSIERY／SKIRT drag、two-finger camera takeover、pause／window teardown／Activity destroy，以及 vulkan_destroy 呼叫返回。log 的 Build revision 為 fad39d3...；依使用者明確說明，兩份 log 是同一版 APK，不以 revision 欄位差異否定。
-- debug.log 沒有 SESSION_END，但記錄至 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy；依使用者描述的 Enter／工作列強制滑除方式，不把缺少結束標記判定為 crash。
-- 使用者回報 Debug build 成功且既有畫面功能正常；本輪 log 能佐證 renderer 與互動／lifecycle 記錄。
+AImageDecoder header alpha flags 只用來記錄 source 是否可能含 alpha；實際 output 明確要求 straight alpha。這項選擇不代表已建立 Vulkan blend/material contract；後續 upload／shader integration 仍須維持同一 alpha semantics。
 
-## 影響與驗證界線
+## Build graph 與遞迴影響檢查
 
-本輪沒有修改 GLSL、C source、shader ABI、SPIR-V manifest、renderer pipeline、runtime assets、simulation、input、lifecycle、build scripts 或 Windows/D3D11 source。因此不需要更動 shader-to-APK build graph，也沒有 source dependency closure 變動。只更新 rendering 文件、work status 與工作報告；兩份 log 及三張 debug6 圖均保持原樣。
+- `android/jni/Android.mk` 加入 `android_image_decode.c`，並於 `LOCAL_LDLIBS` 加入 public NDK `-ljnigraphics`。
+- 官方 NDK ImageDecoder guide 將 `libjnigraphics.so` 列為 API implementation library。專案 `minSdkVersion=31`、`APP_PLATFORM=android-31`，而 API 自 Android 11／API 30 起提供；現有 `check_android_env.sh` 已要求 minSdk 至少 31，平台基線不需降低或變更。
+- `scripts/check_android_env.sh` schema 由 3 升至 4，新增檢查 source/header、Android.mk source/link entries、AAsset length、animated rejection、RGBA_8888、unpremultiplied alpha、dataspace、stride、decode/delete 及 output ownership guard。
+- `scripts/build.sh` 已透過既有 preflight 後執行 ndk-build；新 source/link 由 Android.mk 傳遞，無需改 build orchestration。未修改 `Application.mk`、package properties、manifest 或 asset staging。
+- `android/assets/textures/` 仍沒有 texture payload。此 helper 目前沒有 call site；caller/asset manifest loader 尚待接入。沒有建立 `VkImage`、staging buffer、image view、sampler、descriptor、material bind 或 draw path。
+- Windows `src/resources.c`／WIC／D3D11 不在 Android.mk，保持不變；portable core、scene ABI-v3、vertex/frame/push-constant layouts、Vulkan renderer/resource ownership、GLSL/SPIR-V manifest、simulation、input 及 lifecycle 均未修改。
 
-本環境沒有 repository worktree、pinned MSYS2／NDK／SDK toolchain、Bash／GLSL／SPIR-V 工具或連線 Android 裝置。沒有執行 checker、host regression、GLSL compile、spirv-val、SPIR-V reflection、APK rebuild/install 或新的 device test。compile/debug log 是使用者提供的既有同一版 APK 證據，不是本輪文件更新後的新測試結果。沒有實物樣本校準、matched capture A/B、individual fiber geometry 或 yarn/fiber multiple-scattering 實作；本輪結論僅是定性視覺 checkpoint。
+## Read-back 與驗證界線
+
+已從 branch 讀回新增 header／C source、Android.mk、checker、Application.mk、package.properties、build.sh、Detail／Plan／Work Status／ASSETS docs，並核對 source/link/checker 對應。此為靜態 source inspection，不是執行結果。
+
+未執行：
+- `bash -n` 或 `scripts/check_android_env.sh` schema-4 checker；
+- NDK compile/link、host regression、APK package／ELF DT_NEEDED audit；
+- AImageDecoder 實際 PNG/JPEG decode、尺寸／stride／alpha／dataspace／failure cleanup 測試；
+- APK install、Vulkan texture upload、手機測試。
+
+現存 `tests/compile.log`（72 行；blob `0c29a8cdd5d3e5d2acaf149c4681e819591436f4`）及 `tests/debug.log`（169 行；blob `f727f1501f8545b79f2690c09089b385c9004ba7`）是使用者確認的同一版既有 APK 記錄；compile log 只記錄 checker schema 3，且早於這次新 source／`libjnigraphics.so` link。兩份 log 均未修改，不能用來聲稱本輪 source build 或 runtime 已驗證。
+
+## 官方 API 依據
+
+- Android Developers，**Android Image Decoder**（NDK reference）：https://developer.android.com/ndk/reference/group/image-decoder 。核對 AAsset decoder lifecycle、API availability、header metadata、minimum stride、straight-alpha 與非 thread-safe decoder contract。
+- Android Developers，**Image decoder**（NDK guide）：https://developer.android.com/ndk/guides/image-decoder 。核對 API 30+ availability、`libjnigraphics.so`、AAsset input 與 client-provided CPU buffer model。
+- 官方 reference 說明 `AImageDecoderHeaderInfo_getDataSpace` 可回傳 `ADATASPACE_UNKNOWN`，且預設 decode 不做 color conversion；這也是本實作保留 uncertainty、不猜測色域的依據。
+
+上述均為 Android 官方公開 API 文件；此工作是 API integration，不涉及以學術論文推導材料或光學結論。
+
+## 提交
+
+- Header final update：`d1a08295d57d1789b417976753850c1c2d14cc54`
+- C decode implementation final update：`72bc126959adc8aaed156d595fb8fe2711fc3269`
+- Android.mk source/link：`cc9d8b2af57d2cf0c5779eab7b0bf9d90fec2a88`
+- Environment checker schema 4／ownership assertion：`350b6d61c58df912c04a68d424e69ddb421a19ad`
+- IMPLEMENT_DETAIL：`8bb35be3d7d71b47c1e91fce69e3ff82a80c8d18`
+- IMPLEMENT_PLAN：`2abcf365bf386dbae74dd9ea930a2890b54a8999`
+- Android ASSETS guide：`8fec2c9fa817a90c05de43539094b8dd273ce8d0`
+- WORK_STATUS：`a9ac55684cc95ab003ab48edd44745b2dc3dfdae`
+- 本報告為完整覆寫；其提交 SHA 以本次更新結果為準。
