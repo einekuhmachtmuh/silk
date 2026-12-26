@@ -1115,7 +1115,7 @@ CI 沒有啟動 executable、沒有 GPU／scene test，亦沒有產生 `tests/de
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 
-已完成 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`（L39372-L39394）的 scalar slice。下一個 dependency-driven slice 應處理 `legAzimuth`／`archOffsets`（L39396-L39439），並獨立移植 `inguinalRecess()`（L39226-L39232）與 seat/fold fields，之後才完成 `legPoint()`／`legSectionPoint()`；保留 anterior／posterior fairing、seat、fold、garment gap 的原始套用順序，不可直接建立 tights mesh 或 scene placeholder。
+已完成 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`（L39371-L39396）的 scalar slice。下一個 dependency-driven slice 應處理 `legAzimuth`／`archOffsets`（L39396-L39439），並獨立移植 `inguinalRecess()`（L39226-L39232）與 seat/fold fields，之後才完成 `legPoint()`／`legSectionPoint()`；保留 anterior／posterior fairing、seat、fold、garment gap 的原始套用順序，不可直接建立 tights mesh 或 scene placeholder。
 
 
 ### 20.15 Phase 1 function oracle：週期 legOpening／cutHeight
@@ -1176,7 +1176,7 @@ Release GUI 與 instrumented Debug Console 均完成 build／verify／upload；G
 
 ### 20.16 Phase 1 function oracle：saddle floor／course mapping
 
-Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；來源函式位於 `silk.html` L39372-L39394。
+Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；來源函式位於 `silk.html` L39371-L39396。
 
 | Semantic unit | HTML definition | Target D3D12 C API |
 |---|---|---|
@@ -1193,7 +1193,7 @@ Implementation details:
 - C API inputs／outputs are float to match the target geometry module; interpolation, smoothstep and fixed-point intermediate calculations use double. All APIs validate finite values and output pointers; APIs with scalar output clear it before rejecting invalid input.
 - The target implementation reuses `silk_geometry_calculate_cut_height()`; that function and its 232 existing regression checks were not modified.
 
-Target locations: `src/geometry.c` L367-L522; `src/geometry.h` L35-L38; `tests/geometry_curve_test.c` L768-L920／L1162-L1163.
+Target locations: `src/geometry.c` L367-L522; `src/geometry.h` L40-L43; `tests/geometry_curve_test.c` L768-L920／L1162-L1163.
 
 The new test slice adds 24 fixed expected-value checks (5 saddle-floor, 7 course-offset, 5 course-height, 7 course-at-height) and 14 invalid-input／null-output checks; cumulative total is 270. Windows UCRT64 workflow [#842](https://github.com/einekuhmachtmuh/silk/actions/runs/51909420243), head commit `31fd4b795ea974b67bb5d638e4a19a779a31805d`, passed all job steps. Its raw job log reports `Geometry curve tests passed: 270 checks.`; Release GUI and Debug CUI package builds／verification／uploads passed, and both PE checks found no MinGW／MSYS2 runtime DLL imports. Artifacts: Release ID `17896937633` (44,960 bytes; SHA-256 `f9e6240fa59d1e01c8192dc5102702e69b47b2f754e6359113a6faf9221764c9`), Debug ID `17896674177` (179,390 bytes; SHA-256 `e256f2ce899cc21585112cb4efa6ef19998b46b05fa6f6eb68c25c99a7d2a5f4`). CI did not launch the executable or exercise D3D12 rendering.
 
