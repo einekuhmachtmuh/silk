@@ -41,6 +41,7 @@
 | `Conductive Silver material.jpg` | DrHughManning；2018-12-06 | 4,942 × 3,249；9.2 MB；CC BY-SA 4.0 | Zeiss Supra SEM 下的銀鍍 nylon conductive knit；Medtex 180 Ag Nylon，單方向伸展。是 nylon knit 形貌旁證，不是 hosiery，也不是黑色聚醯胺光學樣本。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Conductive_Silver_material.jpg) |
 | `40 denier black tights.jpg` | Opaquetights99 | 3,648 × 5,472；CC BY-SA 4.0 | 黑色 40D 褲襪穿著狀態照片，可比較腿部覆蓋、光影和整體外觀；不是 microtexture。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:40_denier_black_tights.jpg) |
 | `Nylonstockings.jpg` | Antique Rose；2006-06-25 | 1,232 × 1,632；1.05 MB；CC BY 2.5 或 GFDL 1.2+ | 一雙尼龍絲襪的產品／外觀參考，非顯微照片。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Nylonstockings.jpg) |
+| `Stockings knit of Du Pont Nylon original packaging DSCF2245.jpg` | 攝影：Mary Mark Ockerbloom；2017-05-13；Science History Institute | 3,240 × 4,192；5.97 MB；CC BY-SA 3.0 | 杜邦尼龍絲襪原包裝／展覽照片，適合作歷史產品及包裝參照，不是布面 microtexture。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Stockings_knit_of_Du_Pont_Nylon_original_packaging_DSCF2245.jpg) |
 | `NMA.0028271, Fashion Photo by Erik Liljeroth 1954.jpg` | 攝影師 Erik Liljeroth；1954；Nordiska museet | 2,932 × 3,650；744 KB；CC BY 4.0 | Malmö Strumpfabrik 品質檢查照片；人物將絲襪舉向光源檢視。可作 transmission／against-light 的歷史情境參考，不能量化透射率。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:NMA.0028271,_Fashion_Photo_by_Erik_Liljeroth_1954.jpg) |
 | `Stockings knit of Du Pont Nylon original packaging DSCF2245.jpg` | 攝影：Mary Mark Ockerbloom；2017-05-13；Science History Institute | 3,240 × 4,192；5.97 MB；CC BY-SA 3.0 | 杜邦尼龍絲襪原包裝的館藏／展覽照片；適合作歷史產品包裝、成品形態與品牌材料語境參考，不是顯微 texture。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Stockings_knit_of_Du_Pont_Nylon_original_packaging_DSCF2245.jpg) |
 
@@ -90,6 +91,16 @@
 - 本輪嘗試用下載工具取得 `Черные чулки.jpg` 原始 JPEG 時失敗。頁面預覽可讀，原始檔的 bytes、ICC profile、色彩編碼、壓縮 artifact、tile seam 及 pixel-level statistics 尚未完成檢查。
 - Klepnev 的 112–190 MB TIFF 原檔並未逐一下載、解析或檢查。頁面上所列尺寸／檔案大小不是對 TIFF 像素、色彩或 seam 的獨立 QC。
 - 沒有找到可核實授權、且確實為 hosiery knit 的成套 seamless PBR pack（albedo/base color、normal、roughness、height、coverage/transmission maps）。
+
+## 6.1 可繼續挖掘的 hosiery 圖片分類
+
+以下是分類索引，不代表分類內每個檔案都已完成授權、作者或內容檢查。找到具體檔案後，仍須進入該檔頁面逐一核實。
+
+- [Nylon stockings](https://commons.wikimedia.org/wiki/Category:Nylon_stockings)：尼龍絲襪、歷史照片、Klepnev 顯微系列及 MUSE SEM 的入口。
+- [Microscopic images of textile fibres](https://commons.wikimedia.org/wiki/Category:Microscopic_images_of_textile_fibres)：紡織纖維顯微圖入口；需要再篩出 nylon/polyamide 與 hosiery samples。
+- [SEM images from MUSE - Science Museum](https://commons.wikimedia.org/wiki/Category:SEM_images_from_MUSE_-_Science_Museum)：包含 MUSE 的 nylon stockings SEM；其他纖維／聚合物 SEM 只可作形貌方法參考。
+- [Tights construction and detail](https://commons.wikimedia.org/wiki/Category:Tights_construction_and_detail)：gusset、panty-to-leg transition、seam、reinforced sections 等細節；其中不少照片是商品／穿著攝影，不應當作布面 microtexture。
+- [Pantyhose](https://commons.wikimedia.org/wiki/Category:Pantyhose)：較廣的連褲襪照片集合，需逐檔辨識款式、樣本、授權與拍攝條件。
 
 ## 6.1 可繼續挖掘的 hosiery 圖片分類
 
