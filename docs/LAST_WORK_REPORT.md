@@ -153,7 +153,7 @@ end{aligned}
 
 - **Morooka, Hideo; Wakashima, Kiyohito; Matsumoto, Yoichi; Morooka, Harumi (1999)**, “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” *Textile Research Journal*, 69(1), DOI 10.1177/004051759906900111. 直接對 pantyhose leg knit 做不同 incidence/receptor angle 與 yarn construction 的反射點影像分析。它是最直接的 hosiery optics evidence，但三種樣本的 stitch density/elongation/construction 不同，不提供本專案 120D 的通用 BRDF 參數。SAGE 的 TRJ peer-review policy 明示 double-anonymized、兩份 independent reviews（Letters to Editor 例外）。
 - **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo (2017)**, “An Appearance Model for Textile Fibers,” *Computer Graphics Forum*, 36(4), 35–45, DOI 10.1111/cgf.13222. 從 fiber optical/geometric/manufacturing inputs 建立 physically based scattering，並比對 yarn scattering measurements。這支持 fiber-first 模型，但其 cotton/silk/polyester examples 不能當成 nylon hosiery 的直接校準。
-- **J. Zhu, Z. Montazeri, J.-M. Aubry, L. Yan, A. Weidlich (2023)**, “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” *Computer Graphics Forum*, 42(4), e14894, DOI 10.1111/cgf.14894. 利用 dual-scattering 聚合 fiber→ply→yarn light transport；對即時 rendering 的分層計算有參考價值，但不是 hosiery-specific.
+- **Junqiu Zhu, Zahra Montazeri, Julien Aubry, Ling-Qi Yan, Andrea Weidlich (2023)**, “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” *Computer Graphics Forum*, 42(4), e14894, DOI 10.1111/cgf.14894. 利用 dual-scattering 聚合 fiber→ply→yarn light transport；對即時 rendering 的分層計算有參考價值，但不是 hosiery-specific.
 - **Apoorv Khattar, Jean-Marie Aubry, Ling-Qi Yan, Zahra Montazeri (2026)**, “A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics,” *Computer Graphics Forum*, 45(2), e70356, DOI 10.1111/cgf.70356. 用 parametric stitches、curvature-aware parallax 與 pixel-footprint aggregation 減少大型預烘焙 knit maps；支持本專案探索此類架構，不表示已驗證薄型 hosiery 或本專案樣本。
 - **Yoshi Ohno (2000)**, “CIE Fundamentals for Color Measurements,” NIST publication/conference paper，概述 CIE XYZ、standard illuminants 與物體顏色量測方法；CIE official dataset 為後續光譜轉色依據。
 
@@ -204,7 +204,7 @@ end{aligned}
 
 ### 已更新
 
-- `ref/TEXTURES_SEARCH.md`：新增 texture source catalogue。初次建立 commit `f6e6b98058bdcb09bcb93c7d96e31651581b3833`；新增館藏照片／搜尋分類索引 commit `e29f1f56e411366f55e5b2351db6186b8488a596`；補入 Du Pont Nylon original packaging photo commit `a73dcd4879fc38d3140deb8eaa82186a05de73e5`；移除重複列項／分類段落並核對作者 metadata 的最後更新 commit `6f5fdacc3ee5860e561a66f1c20c5245d4f3fcf4`。
+- `ref/TEXTURES_SEARCH.md`：新增 texture source catalogue。初次建立 commit `f6e6b98058bdcb09bcb93c7d96e31651581b3833`；新增館藏照片／搜尋分類索引 commit `e29f1f56e411366f55e5b2351db6186b8488a596`；補入 Du Pont Nylon original packaging photo commit `a73dcd4879fc38d3140deb8eaa82186a05de73e5`；移除重複列項／分類段落並核對作者 metadata 的更新 commit `6f5fdacc3ee5860e561a66f1c20c5245d4f3fcf4`；依 NVIDIA 作者頁將 Zhu et al. 第三作者校正為 Julien Aubry 的更新 commit `8ffa2066525aeb5fcaec4ea5bb35d0ee098eacef`。
 - `docs/android/WORK_STATUS.md`：新增 §76，記錄資料搜尋、物理模型研究、現有 shader 狀態與驗證限制（commit `ec41e1050dce8af13fc60a1a1c9e6d68d4128708`）；新增 §77 校正重複項目及作者 metadata（commit `6b92915d0cd1d400a2837aa7783af54c3e80138f`）。
 - `docs/LAST_WORK_REPORT.md`：本文件完整覆寫。
 
