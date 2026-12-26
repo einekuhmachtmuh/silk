@@ -19,6 +19,7 @@
 [android-build] NDK build jobs=1
 [android-build] NDK build log=/e/android/silk/build/android/debug/ndk/ndk-build.log
 make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_entry.c
 [arm64-v8a] Compile        : silk_android <= android_vulkan_smoke.c
 [arm64-v8a] SharedLibrary  : libsilk_android.so
 [arm64-v8a] Install        : libsilk_android.so => E:/android/silk/build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so
@@ -29,10 +30,10 @@ Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.ap
       49 AndroidManifest.xml (OK - compressed)
     1032 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  360825 assets/ (OK - directory)
-  360898 assets/shaders/ (OK - directory)
-  360985 assets/shaders/scene.frag.spv (OK - compressed)
-  366000 assets/shaders/scene.vert.spv (OK - compressed)
+  361497 assets/ (OK - directory)
+  361570 assets/shaders/ (OK - directory)
+  361657 assets/shaders/scene.frag.spv (OK - compressed)
+  366672 assets/shaders/scene.vert.spv (OK - compressed)
 Verification successful
 [android-build] phase=APK signing
 [android-build] phase=APK signature, alignment, payload and ELF verification
@@ -40,11 +41,11 @@ Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  360847 assets/shaders/scene.frag.spv (OK - compressed)
-  365862 assets/shaders/scene.vert.spv (OK - compressed)
-  366943 META-INF/ANDROIDD.SF (OK - compressed)
-  367412 META-INF/ANDROIDD.RSA (OK - compressed)
-  368532 META-INF/MANIFEST.MF (OK - compressed)
+  361519 assets/shaders/scene.frag.spv (OK - compressed)
+  366534 assets/shaders/scene.vert.spv (OK - compressed)
+  367615 META-INF/ANDROIDD.SF (OK - compressed)
+  368086 META-INF/ANDROIDD.RSA (OK - compressed)
+  369207 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
