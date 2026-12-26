@@ -13,9 +13,9 @@
 
 ## 1. 狀態摘要
 
-> **最新 source checkpoint（2026-12-26）：**commit `9c590dd577388330cd2afe3b2465ef15424cf560` 修正 HOSIERY screen-space phase footprint；目前仍未對該 source 執行 shader compile、SPIR-V validation、NDK build 或裝置測試。**最新文件規則更新（2026-12-26）：**commit `27d7bb950a9cbd24adb67a7300244a242482cd84` 將 `ref/` 定義為可在任何開發階段依需求參考的褲襪物理模擬論文（PDF）與真實褲襪圖片（PNG/JPG）資料庫，並在核心工作提示、Android implementation plan、HOSIERY physics roadmap 及 rendering guide 加入使用與證據界線。此次僅修改文件，沒有 source/build/runtime 驗證。最新紀錄見本文末尾 §61。
+> **最新 source checkpoint（2026-12-26）：**commit 4ef69eb649b5bf56558d34721c49d8b33e9c290f 加入 deformation-following HOSIERY anisotropy tangent；該 commit 尚未有對應的 shader compile／SPIR-V／NDK build 或 device evidence。**本輪修正：**preflight 曾因 checker 將跨行 GLSL assignment 當成單行字串比對而誤報，詳見本文末 §64。
 
-本輪 implementation commit 修改六個檔案：`shaders/vulkan/scene.frag`、`scripts/check_android_env.sh` 與四份 Android 實作／rendering 文件；未修改 C source、geometry、C／GLSL ABI、pipeline/resource ownership、simulation、input、lifecycle、assets、Android.mk 或 Windows/D3D11 source。當前 `tests/compile.log` 為 71 行、source revision=`301ca88a565b45601f5526a2bf7e1ddb8546219c`；`tests/debug.log` 為 249 行、device build revision=`fad39d3155ad9c80532730195438d096969b00de`。兩者 revision 不同，且均早於本次 implementation commit；不得視為本輪 source 的 matched build/device evidence。
+本次重新讀取完整 tests/compile.log（71 行；blob 99302a37d6f0f4104e36d980a3da96fba20663cd）與 tests/debug.log（157 行；blob 62154de234f1036c1a91f1cddbaba253289a51e9）。前者記錄 Windows host、NDK r30、API 31、arm64-v8a 的 Debug APK package；後者記錄 Android 12／Mali-G57 MC2 的 runtime events。依使用者先前明確說明，兩份 log 是同一版 APK；revision 欄位不同不單獨作為 APK 不同的證據。兩份既有 log 都沒有本輪 preflight 失敗輸出，也不能驗證本輪 checker 修正或更新後 source；log 保持原樣。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
@@ -2280,3 +2280,45 @@ Implementation commit: `ee37fc4f1f1f148696646b26390e746a432dd724`.
 - The existing compile log records a successful Debug build/package sequence and the existing device log records normal startup, tested UI interactions and lifecycle cleanup for the APK identified by the user. They predate this shader edit and do not validate this new tangent reconstruction.
 - This environment has no checked-out worktree, pinned MSYS2/NDK/SDK toolchain, PowerShell, Vulkan shader tools or connected Android device. No bash -n, environment checker, host tests, glslc, spirv-val, SPIR-V reflection, APK rebuild/install, target-device test or new capture was performed. Do not mark this change build-PASS or device-PASS.
 - Acceptance remains a fresh pinned Debug build with SPIR-V validation, full checker and host tests, then matched rest-pose/dragged and near/middle/far captures on the target Mali-G57 device, using the same pose, camera, light and exposure when comparing highlight orientation.
+
+## 64. 2026-12-26 修正 HOSIERY deformed-wale source preflight false negative
+
+### 問題與根因
+
+使用者回報 scripts/build.sh 在 Android preflight 階段因下列檢查失敗而停止：
+
+HOSIERY anisotropy must normalize the finite deformed wale tangent.
+
+已核對 branch HEAD 的 shaders/vulkan/scene.frag。實際 GLSL 是合法的跨行 assignment：
+
+    anisotropy_wale =
+        deformed_wale * inversesqrt(deformed_wale_length_squared);
+
+但 scripts/check_android_env.sh 原本以 grep -Fq 搜尋完整單行字串。一般 grep 逐行比對，該字串跨越兩行，因此 source 存在且語義符合預期仍回報不存在。這是 preflight assertion 的 false negative，不是 glslc／SPIR-V 編譯錯誤。
+
+scripts/build.sh 第 62 行先執行 check_android_env.sh --build，第 272 行才呼叫 build_vulkan_shaders.sh；故失敗發生在 GLSL compiler 執行前。已把 checker 斷言改為先以 POSIX awk 將 fragment source whitespace-normalize，再比對 expression token sequence；保留 shader 原本的可讀多行排版。
+
+### Build graph 遞迴檢查
+
+- scripts/build.sh：確認 preflight 在 shader compile 前執行，phase 順序正確；本次無需修改。
+- scripts/check_android_env.sh：修正跨行 expression assertion；其餘 scene.frag 的 shader assertions 逐條檢查，唯一其他未命中的字串是刻意要求舊錯誤 back-face form 不存在的 negative assertion，並非缺陷。
+- scripts/build_vulkan_shaders.sh：確認使用 pinned NDK glslc --target-env=vulkan1.1，接續執行兩個 stage 的 spirv-val 與 ABI checker；本次沒有改變 shader compiler target／outputs，無需修改。
+- scripts/check_vulkan_shader_abi.py：確認它驗證 SPIR-V binary reflection／manifest contract，不負責 GLSL source formatting 或材料語義；本次 ABI／stage interface 未變，無需修改。
+- APK shader asset staging：確認由 build/package flow 封裝生成的 SPIR-V；沒有改動 runtime asset layout。
+- Tests：本輪新增 checker whitespace-normalized expression assertion，並將需檢查的 build-graph policy 寫入核心文件；未新增 binary ABI 或 runtime behavior。
+
+### 核心規則更新
+
+- docs/WORK_PROMPT.txt：新增 shader source 變更時必須同段檢查完整 shader-to-APK build graph 的規則。
+- docs/android/IMPLEMENT_DETAIL.md §9.6：定義各 build/check script 的責任、正確順序及 multi-line assertion 要求。
+- docs/android/IMPLEMENT_PLAN.md：將 shader/source/build-script consistency 加入硬性 gate。
+- docs/android/VULKAN_GL_OPT_GUIDE：加入精簡索引規則。
+- 本文記錄根因、影響與驗收限制；docs/LAST_WORK_REPORT.md 更新本次工作報告。
+
+### 驗證範圍與限制
+
+- 已以 GitHub source read-back 核對 shader、checker 與 build graph；逐條比對 45 條 scene.frag grep checks：43 條正向檢查命中，1 條正向檢查因跨行而失敗，另 1 條是刻意的 negative assertion。
+- 已確認新 checker 的 whitespace normalization 規則會將 shader 實際兩行 assignment 正規化為可比對的單一空白序列；這是 source-level/static review，不等同於執行 Bash checker。
+- 此環境沒有 repository worktree、Bash execution、NDK、pinned shader tools 或 adb。沒有執行 bash -n、scripts/check_android_env.sh --build、glslc、spirv-val、SPIR-V reflection、APK rebuild/install 或 device test；不得標記為 PASS。
+- tests/compile.log 與 tests/debug.log 均未修改；它們是既有同一版 APK 的證據紀錄，但不包含本次修正的執行結果。
+- 完成驗收需在 pinned MSYS2 CLANG64／NDK r30 環境，依序執行 shell syntax check、完整 Android preflight、GLSL/SPIR-V build、ABI reflection、Debug APK package；之後才可安裝並進行 target-device 驗證。

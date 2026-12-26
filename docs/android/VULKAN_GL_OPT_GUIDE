@@ -11,6 +11,7 @@ SILK Vulkan + GLSL 快速優化指引
 - 固定 compiler/toolchain 版本與 target environment，例如 glslc --target-env=vulkan1.1；記錄 compiler version、flags、include path、macro、entry point、stage、source hash 與 SPIR-V version。
 - 不要只寫 #version 450 就假定 Vulkan 1.1 相容。GLSL version、Vulkan GLSL mapping、SPIR-V version、capabilities 與 extensions 必須一致。
 - 每個 shader 建置後執行對應 target 的 SPIR-V validation；反射 descriptor、push constants、specialization constants、vertex inputs、storage layout，與 C manifest／sizeof／offsetof／_Static_assert 比對。
+- 每次 shader source 變更都要同步 audit source preflight、shader compiler／SPIR-V validator／ABI reflection、runtime asset staging 與 regression checks；合法的跨行 GLSL expression 不可被單行 literal grep 誤判。
 - std140／std430、explicit offsets、array/matrix stride、row/column major、alignment 與 C ABI 必須逐欄位驗證；vec3 不可直接假設為 12-byte aligned struct member。
 - Descriptor set layout／pipeline layout 是 ABI。Descriptor set 更新與釋放前，必須確認 GPU 不再使用該 set；按 frame slot 管理或使用安全更新策略。
 - Pipeline cache 可減少 pipeline creation cost，不代表 draw execution 更快；cache UUID、driver、device、pipeline compatibility 必須管理，cache miss/corrupt fallback 仍須正常建立。

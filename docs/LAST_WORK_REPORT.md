@@ -1,37 +1,32 @@
-# 工作報告：HOSIERY 變形後各向異性方向修正
+# 工作報告：修正 HOSIERY shader preflight assertion
 
 日期：2026-12-26  
-分支：native-armv8-dev
+分支：native-armv8-dev  
+基礎 source commit：4ef69eb649b5bf56558d34721c49d8b33e9c290f
 
 ## 結論
 
-已在 Android Vulkan fragment shader 中修正 HOSIERY anisotropic BRDF 的 wale tangent 來源。原實作直接使用 rest-pose 的 in_world_wale；襪面互動變形後，該方向不會隨 current surface 更新。新實作使用既有 world-position／UV screen derivatives 重建 increasing-UV.y 的當前切向方向，並在局部 UV Jacobian 退化或數值無效時回退至原有 rest-wale varying。
+已定位並修正建置前檢查 false negative。shader 的 normalization assignment 合法地跨兩行書寫，但 scripts/check_android_env.sh 以單行 grep -Fq 搜尋完整 assignment，造成誤報。修正後由 POSIX awk 將 GLSL source 的空白／換行正規化，再比對完整 expression；不需改動 shader 本身。
 
-## 實作與文件
+## Build graph 檢查
 
-- shaders/vulkan/scene.frag：以 sign(det) * (dU/dx * dP/dy - dU/dy * dP/dx) 重建 UV.y tangent；投影至幾何切平面、檢查有限性與長度後正規化，傳入既有 anisotropic GGX/Smith BRDF。
-- scripts/check_android_env.sh：新增靜態檢查，要求 determinant、方向符號、正規化與 rest-wale fallback。
-- docs/android/IMPLEMENT_DETAIL.md §22.25、IMPLEMENT_PLAN.md §34、VULKAN_GL_OPT_GUIDE、WORK_STATUS.md §63：記錄 chart mapping、推導、退化處理、遞迴影響與驗收要求。
+- scripts/build.sh：確認 line 62 preflight 先於 line 272 shader compilation；流程正確，未修改。
+- scripts/check_android_env.sh：修正跨行 expression assertion；其餘 scene.frag checks 已逐條核對。唯一其他未命中是刻意禁止舊錯誤 back-face form 的 negative assertion。
+- scripts/build_vulkan_shaders.sh：已檢查 NDK-pinned glslc --target-env=vulkan1.1、兩個 stage 的 spirv-val 與 ABI reflection 呼叫；此次 toolchain／stage／binary ABI 沒有變更，未修改。
+- scripts/check_vulkan_shader_abi.py：確認只負責 SPIR-V ABI reflection／manifest，與此次 source whitespace false negative 無關，未修改。
+- APK shader asset staging：確認封裝 build-generated SPIR-V，路徑與輸出不變。
 
-推導依據是目前網格的 UV.y 等於 row progression，而 rest_wale 由相鄰 rest-position rows 建立。令 P_x=P_u u_x+P_v v_x、P_y=P_u u_y+P_v v_y，則 u_xP_y-u_yP_x=(u_xv_y-u_yv_x)P_v。因此乘上 determinant sign 並正規化後，得到 increasing-UV.y 的方向。這與 legacy silk.html／shaders/hosiery.hlsl 的 screen-derivative tangent reconstruction 相符。
+## 文件
 
-## 實機圖與材料判讀
+已將「修改 shader 時必須同步檢查建置 scripts」加入：
+- docs/WORK_PROMPT.txt（核心工作規則）
+- docs/android/IMPLEMENT_DETAIL.md §9.6（build graph 與檢查契約）
+- docs/android/IMPLEMENT_PLAN.md（硬性 gate）
+- docs/android/VULKAN_GL_OPT_GUIDE（shader workflow 索引）
+- docs/android/WORK_STATUS.md §64（根因與驗證紀錄）
 
-已檢視使用者提供的 debug4 close/middle/far 三張圖。近景可見細緻週期 relief 與局部亮點；中景仍有低對比細紋及較大尺度方向性高光；遠景的最細紋理收斂。因拍攝方向正對光源，亮點視為可能的反射現象，不據此判定材質不擬真。三張圖未控制 pose、光源、相機與曝光，不能用作定量 A/B。
+## 驗證限制
 
-另檢視 ref/ashy_black_tights.jpg：可作低對比細針織外觀參考，但缺乏校準尺度、照明、相機響應及伸長狀態；未由此推定 roughness、F0、紗線直徑或 transmission。
+已由 GitHub read-back 對照 shader source、checker 與 build scripts。45 條 scene.frag grep checks 中，43 條正向 assertion 命中；跨行 normalization assertion 是唯一正向 mismatch；另一條未命中是預期的 negative regression check。新 whitespace-normalization 的 source logic 與 shader 實際多行 assignment 相符。
 
-## 遞迴影響
-
-修改僅位於既有 HOSIERY fragment-material branch，重用已計算的 position／UV derivatives。沒有新增 stage varying、vertex attribute、descriptor、pipeline、render pass、C ABI、UBO、push constant 或 shader manifest 欄位；ABI v3 與 manifest schema 7 維持不變。geometry、mesh data、simulation、contact、picking、input、skirt interaction、透明排序、alpha/blend/depth、兩面 normal face-forward 順序及 NativeActivity lifecycle 均未改動。rest-wale 原資料仍保留作退化 fallback。
-
-這是變形後材質座標方向的 source-derived shading correction，不是 physical yarn/optical calibration。F0、roughness、light intensity、coverage、transmission 及 micro-normal 參數均未調整。
-
-## 驗證狀態與限制
-
-- 已讀取指定 WORK_PROMPT.txt、目前工作報告／狀態文件、完整 compile.log／debug.log、Vulkan optimization guide、相關 shader、geometry／renderer／stocking 路徑與 legacy silk.html。
-- 使用者已明確說明 compile.log 與 debug.log 是同一版 APK；本次不以兩份檔案中不同的 revision 文字推定 APK 不同。差異成因未由現有檔案確定，兩份 log 均未修改。debug log 缺少 [END_SESSION] 亦依使用者所述強制滑掉方式，不視為 crash 證據。
-- 現有 compile log 顯示 Debug build/package 階段成功，debug log 顯示該 APK 在 Android 12／Mali-G57 MC2 上啟動、既有互動與生命週期清理記錄；但這些紀錄早於本次 shader 變更，不能驗證新 tangent code。
-- GitHub connector 環境沒有 checked-out worktree、MSYS2/NDK/SDK、PowerShell、glslc、spirv-val 或 adb 裝置。因此未執行 bash -n、完整 environment checker、host tests、SPIR-V compile/reflection、APK rebuild/install 或新實機測試。這次只能標記為 source-reviewed，不能標記 build-PASS/device-PASS。
-- 下一步驗收須以本次確切 commit 做 pinned Debug build、SPIR-V validation、完整 checker／host tests，然後在目標裝置以相同 pose、camera、light、exposure 比較未拖曳與拖曳狀態，以及 near/middle/far 的 highlight orientation。
-
+目前環境無 repository worktree、Bash execution、NDK、glslc、spirv-val 或 adb。未執行 bash -n、preflight、GLSL compilation、SPIR-V validation/reflection、APK rebuild/install 或手機測試。因此本次僅能標記為 source-reviewed，不能標記 preflight/build/device PASS。原有 tests/compile.log、tests/debug.log 保持未修改；依使用者澄清，兩者是同一 APK 的既有紀錄，不以 revision 欄位差異推定 APK 不同，但也不構成本次修正的測試證據。

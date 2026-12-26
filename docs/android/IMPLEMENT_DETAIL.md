@@ -583,6 +583,20 @@ No material is declared calibrated solely because GLSL reproduces the HLSL const
 - Alpha blending、depth compare/write、front-face winding、cull mode、viewport Y convention、sRGB attachment 與 color-space conversion 全部屬 pipeline/render target contract。shader port 編譯成功不等於畫面等價。
 
 
+### 9.6 Shader source／build-script consistency gate
+
+The shader-to-APK build graph is a single contract and must be audited whenever a Vulkan GLSL source is added, changed or removed:
+
+1. scripts/build.sh captures source provenance and runs scripts/check_android_env.sh --build before the shader build phase.
+2. scripts/check_android_env.sh checks source/build-graph consistency and shader-specific source invariants; it is a preflight checker, not a GLSL compiler.
+3. scripts/build_vulkan_shaders.sh invokes the pinned NDK glslc for the declared Vulkan target, validates both SPIR-V modules with spirv-val, then invokes scripts/check_vulkan_shader_abi.py.
+4. The ABI checker verifies reflected binary interface/manifest contracts; it does not replace source-semantic checks or device rendering tests.
+5. The resulting SPIR-V outputs are staged into APK runtime shader assets by the package flow; source GLSL and compiler tools are not runtime assets.
+
+For every shader edit, inspect all five layers plus affected tests and update only the scripts/contracts whose inputs or expectations changed. A source assertion must tolerate legal whitespace and line wrapping unless single-line formatting is an intentional, separately documented contract. For multi-line GLSL expressions, normalize whitespace before literal comparison or use a structure-aware check; never make grep -Fq search a multi-line expression as if it were one physical line. Preserve negative assertions that guard against known-bad source forms.
+
+The required verification order is source/preflight checks, pinned GLSL compilation, SPIR-V validation, ABI reflection/manifest checks, then APK packaging. A successful preflight does not prove shader compilation; a successful SPIR-V ABI check does not prove optical correctness or target-device rendering. Record the exact commands and distinguish unexecuted checks from PASS.
+
 ## 10. Textures／asset decode
 
 ### 10.1 silk_android_asset_open
