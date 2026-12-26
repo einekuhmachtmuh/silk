@@ -28,6 +28,16 @@ Branch：native-armv8-dev
 - `android/ASSETS.md`：修正診斷 asset 與 upload evidence 說明。
 - `README.md`：同步目前 build/device 狀態與尚未完成的 material path。
 
+## Documentation commits
+
+- WORK_STATUS: `6da16c11136895c6d8c4ef23dd09439e5d434016`
+- IMPLEMENT_PLAN: `b4e0220cfa455044047710cc7327f5cb21dec06c`
+- IMPLEMENT_DETAIL §22.34: `3c1e6ea4e9e8b1766850646a899ac3970b4d268a`
+- IMPLEMENT_DETAIL texture contract reconciliation: `490c4b302a78fc6fe8f30d7977b6a9b62cde2456`
+- Android ASSETS: `cc642190750715e5a9f8619379f945d12390b767`
+- README: `b47c94225ff3f6f142f7c478a96491b384bd8abb`
+- LAST_WORK_REPORT: `f3527d1f020dcd2c132246608e5cd489fcc00158` (the report was subsequently refreshed by the documentation-detail reconciliation commit above; current report content is read back below).
+
 ## 遞迴影響與驗證界線
 
 - 本輪不修改 source、C/GLSL ABI、shader/SPIR-V、descriptor/pipeline、renderer draw/frame loop、simulation、input、lifecycle、Android.mk、build scripts、asset payload 或 Windows/WIC/D3D11 code。
