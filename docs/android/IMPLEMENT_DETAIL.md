@@ -1703,25 +1703,29 @@ No push-constant field, offset, size, descriptor, vertex varying or C scene ABI 
 The saved schema-5 build/device logs predate this source change. Static checker edits are not evidence of GLSL compilation, SPIR-V reflection, APK packaging or runtime correctness. A new Debug build and target-device run are still required before accepting this checkpoint.
 
 
-## 22.24 Footprint-filtered HOSIERY micro-normal response
+## 22.24 Curvature-aware HOSIERY phase filtering and micro-normal response
 
-The HOSIERY fragment path reuses the existing course/wale periodic signal as a small height-like shading cue. The vertex shader forwards `body_model * position` at location 5; the fragment shader combines the filtered periodic gradient with `dFdx/dFdy(world_position)` to perturb only the shading normal. Geometry, vertex positions and geometric normals remain unchanged.
+The HOSIERY fragment path reuses the course/wale periodic signal as a small height-like shading cue. The vertex shader forwards `body_model * position` at location 5; the fragment shader combines the filtered periodic gradient with `dFdx/dFdy(world_position)` to perturb only the shading normal. Geometry, vertex positions and geometric normals remain unchanged.
 
-### Conservative phase footprint
+### Phase footprint
 
-The two phases contain high-frequency cross-axis modulation:
+Let (u=UV_x), (v=UV_y), (k_c=2\pi\cdot242), (k_w=2\pi\cdot82), (a_c=0.24), and (a_w=0.13):
 
-- `course_phase = 660 v + 0.24 cos(2π · 242 u)`
-- `wale_phase = 189 u + 0.13 cos(2π · 82 v)`
+- `course_phase = 660 v + a_c cos(k_c u)`
+- `wale_phase = 189 u + a_w cos(k_w v)`
 
-Using only `fwidth(course_phase)` or `fwidth(wale_phase)` can underestimate the footprint at points where the local derivative of the modulated phase partially cancels. The shader therefore derives `uv_dx=dFdx(in_uv)` and `uv_dy=dFdy(in_uv)`, then applies the triangle inequality to bound the screen-x and screen-y phase derivatives separately before summing their absolute upper bounds. The bound is conservative: it can filter a little earlier than the exact local phase derivative, but does not rely on a derivative cancellation to preserve a high-frequency pattern.
+The screen-space phase gradients are evaluated analytically through the UV chain rule. For example, the course gradient is (g_c=660\nabla_s v-a_c k_c\sin(k_cu)\nabla_s u), where (
+abla_s) denotes derivatives with respect to screen-pixel x/y. The wale gradient is defined analogously.
 
-The periodic fundamental and second harmonic use a Gaussian prefilter with `sigma=0.5` screen pixels. Its transfer factor is `exp(-2π² sigma² footprint²)`, hence the source constant `4.9348022`; the second harmonic uses four times that exponent. The same fundamental attenuation is held constant while differentiating the filtered signal. No derivative is taken of a footprint or `fwidth()` result.
+A purely local gradient can become small where the cosine term cancels the base derivative. The filter therefore adds a half-pixel curvature allowance to each gradient component. Under a locally affine UV chart, the course allowance for screen component (i\in\{x,y\}) is (b_{c,i}=\tfrac12 a_c k_c^2 |u_i|(|u_x|+|u_y|)); the wale allowance substitutes (a_w,k_w,v_i). Each component is then bounded by the smaller of (|g_i|+b_i) and the global amplitude bound (|g_{base,i}|+a k|UV_i|). The final footprint is the Euclidean norm of the two bounded screen components. This preserves a valid component bound under the local-affine assumption while avoiding the previous unconditional L1 sum, which can over-filter diagonal footprints.
+
+This is not exact pixel integration and does not bound perspective-induced variation of the UV derivatives across a primitive; those effects still require target-device visual validation. The attenuation is held fixed while differentiating the filtered signal; no derivative is taken of the footprint itself.
+
+The periodic fundamental and second harmonic use a Gaussian prefilter with `sigma=0.5` screen pixels. Its transfer factor is `exp(-2π² sigma² footprint²)`, hence the source constant `4.9348022`; the second harmonic uses four times that exponent.
 
 ### Bounded micro-normal
 
-The cotangent construction still guards near-zero projected area and non-finite slope length. The previous `0.0014` / `0.0035` gain pair was copied from the legacy `silk.html` patterned-yarn branch, where the input is a sampled `openCoverage` yarn texture. The project's fixed plain-black HOSIERY uses the unpatterned periodic signal instead; those inputs are not equivalent, so the coefficients are not treated as a justified transfer. The new explicit controls are `SILK_HOSIERY_MICRO_HEIGHT_SCALE=0.00035` model-space units and `SILK_HOSIERY_MICRO_SLOPE_LIMIT=0.20`. Both are conservative, uncalibrated visual starting points, not yarn relief, fiber diameter, a material constant or a value derived from 120D.
+The cotangent construction still guards near-zero projected area and non-finite slope length. The previous `0.0014` / `0.0035` gain pair was copied from the legacy `silk.html` patterned-yarn branch, where the input is a sampled `openCoverage` yarn texture. The project's fixed plain-black HOSIERY uses the unpatterned periodic signal instead; those inputs are not equivalent, so the coefficients are not treated as a justified transfer. The explicit controls remain `SILK_HOSIERY_MICRO_HEIGHT_SCALE=0.00035` model-space units and `SILK_HOSIERY_MICRO_SLOPE_LIMIT=0.20`. Both are uncalibrated visual controls, not yarn relief, fiber diameter, a material constant or a value derived from 120D.
 
-Only the HOSIERY shading normal changes. Periodic phase frequencies, base color, anisotropic GGX/Smith/Schlick inputs, F0, roughness defaults, preview coverage/transmission alpha, straight-alpha blend, per-leg far/near order, back/front passes and depth policy remain unchanged. The location-5 varying remains a shared shader interface and may be interpolated for opaque draws; Mali-G57 cost is still to be measured. C/GLSL ABI is unchanged: scene ABI v3, 48-byte vertex, 176-byte frame UBO and 32-byte push constants. The shader-interface manifest stays at schema 7 because no stage interface or layout changed.
+Only the HOSIERY shading normal changes. Periodic phase frequencies, base color, anisotropic GGX/Smith/Schlick inputs, F0, roughness defaults, preview coverage/transmission alpha, straight-alpha blend, per-leg far/near order, back/front passes and depth policy remain unchanged. The location-5 varying remains a shared shader interface and may be interpolated for opaque draws; Mali-G57 cost is still to be measured. C/GLSL ABI remains scene ABI v3, 48-byte vertex, 176-byte frame UBO and 32-byte push constants; the shader-interface manifest remains schema 7.
 
-The three submitted near/middle/far images show visible periodic detail at close range and broader undulating patterning at middle/far range. They are qualitative evidence only: pose, light, exposure and build-to-device provenance are not controlled/matched. This source update has not been compiled or run on the phone in this environment. A new pinned NDK `glslc` / SPIR-V 1.3 validation/reflection run, environment checker, host regressions, Debug and Release builds, APK installation, GPU measurement and matched near/middle/far captures are required before accepting the result. No physical optical calibration is claimed.

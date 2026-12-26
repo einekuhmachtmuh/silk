@@ -154,9 +154,11 @@ void main()
 			0.13 * cos(SILK_KNIT_TAU * in_uv.y * 82.0);
 
 		/*
-		 * Bound the phase footprint through the UV chart. fwidth(phase) alone
-		 * can under-estimate a modulated phase where its local derivative cancels.
-		 * The L1 bounds retain the full screen-x plus screen-y footprint.
+		 * Estimate the local phase gradient through the UV chart. Add a
+		 * half-pixel curvature allowance for each cross-axis cosine, then
+		 * cap each component by its global base-plus-modulation amplitude bound.
+		 * This avoids both derivative-cancellation under-filtering and the
+		 * excessive L1 sum of screen-x and screen-y components.
 		 */
 		vec2 uv_dx = dFdx(in_uv);
 		vec2 uv_dy = dFdy(in_uv);
@@ -164,16 +166,36 @@ void main()
 			0.24 * SILK_KNIT_TAU * 242.0;
 		float wale_modulation_frequency =
 			0.13 * SILK_KNIT_TAU * 82.0;
-		float course_footprint =
-			660.0 * abs(uv_dx.y) +
-			course_modulation_frequency * abs(uv_dx.x) +
-			660.0 * abs(uv_dy.y) +
-			course_modulation_frequency * abs(uv_dy.x);
-		float wale_footprint =
-			189.0 * abs(uv_dx.x) +
-			wale_modulation_frequency * abs(uv_dx.y) +
-			189.0 * abs(uv_dy.x) +
-			wale_modulation_frequency * abs(uv_dy.y);
+		float course_phase_slope = -course_modulation_frequency *
+			sin(SILK_KNIT_TAU * in_uv.x * 242.0);
+		float wale_phase_slope = -wale_modulation_frequency *
+			sin(SILK_KNIT_TAU * in_uv.y * 82.0);
+		vec2 course_base_gradient = 660.0 * vec2(uv_dx.y, uv_dy.y);
+		vec2 wale_base_gradient = 189.0 * vec2(uv_dx.x, uv_dy.x);
+		vec2 course_phase_gradient = course_base_gradient +
+			course_phase_slope * vec2(uv_dx.x, uv_dy.x);
+		vec2 wale_phase_gradient = wale_base_gradient +
+			wale_phase_slope * vec2(uv_dx.y, uv_dy.y);
+		vec2 course_uv_gradient = abs(vec2(uv_dx.x, uv_dy.x));
+		vec2 wale_uv_gradient = abs(vec2(uv_dx.y, uv_dy.y));
+		float course_modulation_curvature =
+			course_modulation_frequency * (SILK_KNIT_TAU * 242.0);
+		float wale_modulation_curvature =
+			wale_modulation_frequency * (SILK_KNIT_TAU * 82.0);
+		vec2 course_curvature_allowance = 0.5 *
+			course_modulation_curvature * course_uv_gradient *
+			vec2(course_uv_gradient.x + course_uv_gradient.y);
+		vec2 wale_curvature_allowance = 0.5 *
+			wale_modulation_curvature * wale_uv_gradient *
+			vec2(wale_uv_gradient.x + wale_uv_gradient.y);
+		vec2 course_component_bound = min(
+			abs(course_phase_gradient) + course_curvature_allowance,
+			abs(course_base_gradient) + course_modulation_frequency * course_uv_gradient);
+		vec2 wale_component_bound = min(
+			abs(wale_phase_gradient) + wale_curvature_allowance,
+			abs(wale_base_gradient) + wale_modulation_frequency * wale_uv_gradient);
+		float course_footprint = length(course_component_bound);
+		float wale_footprint = length(wale_component_bound);
 		vec2 course_moments = silk_filtered_periodic_moments(
 			course_phase, course_footprint);
 		vec2 wale_moments = silk_filtered_periodic_moments(
@@ -197,16 +219,6 @@ void main()
 			-SILK_HOSIERY_FILTER_EXPONENT * course_footprint * course_footprint);
 		float wale_filter = exp(
 			-SILK_HOSIERY_FILTER_EXPONENT * wale_footprint * wale_footprint);
-		float course_phase_slope = -course_modulation_frequency *
-			sin(SILK_KNIT_TAU * in_uv.x * 242.0);
-		float wale_phase_slope = -wale_modulation_frequency *
-			sin(SILK_KNIT_TAU * in_uv.y * 82.0);
-		vec2 course_phase_gradient = vec2(
-			660.0 * uv_dx.y + course_phase_slope * uv_dx.x,
-			660.0 * uv_dy.y + course_phase_slope * uv_dy.x);
-		vec2 wale_phase_gradient = vec2(
-			189.0 * uv_dx.x + wale_phase_slope * uv_dx.y,
-			189.0 * uv_dy.x + wale_phase_slope * uv_dy.y);
 		vec2 course_mean_gradient =
 			-SILK_KNIT_TAU * sin(SILK_KNIT_TAU * course_phase) *
 			course_filter * course_phase_gradient;
