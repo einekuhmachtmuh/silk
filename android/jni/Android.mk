@@ -7,6 +7,7 @@ include $(CLEAR_VARS)
 LOCAL_MODULE := silk_android
 LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/platform/android/android_input.c \
+	../../src/platform/android/android_image_decode.c \
 	../../src/math.c \
 	../../src/camera.c \
 	../../src/touch_gesture.c \
@@ -36,7 +37,7 @@ LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
 # Vulkan dispatchable handles are pointer typedefs; reject pointer-depth mismatches.
 LOCAL_CFLAGS += -Werror=incompatible-pointer-types
-LOCAL_LDLIBS := -landroid -llog -lvulkan -lm
+LOCAL_LDLIBS := -landroid -ljnigraphics -llog -lvulkan -lm
 
 ifeq ($(SILK_DEBUG),1)
 	LOCAL_SRC_FILES += ../../src/platform/android/android_debug_log.c \
