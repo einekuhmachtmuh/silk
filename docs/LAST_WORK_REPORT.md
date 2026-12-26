@@ -236,7 +236,7 @@ Z &= k\int L_o(\lambda)\,\bar{z}(\lambda)\,d\lambda.
   - https://commons.wikimedia.org/wiki/File:Donna_con_collant_di_nylon_trasparenti_sulle_gambe.jpg
 - **Bevaringstenestene / Museumssenteret i Hordaland**, Jana nylon stockings in packaging.jpg：2015-10-02，1,200 × 947，611 KB，CC BY-SA 4.0；博物館記錄的 Janusfabrikken seamless Jana nylon stockings，屬產品史，不是微紋理。
   - https://commons.wikimedia.org/wiki/File:Jana_nylon_stockings_in_packaging.jpg
-- **Edward Dowlman**, Nylon 40x.JPG：2005-10-12，1,024 × 768，約 532 KB，Public Domain；40× nylon fibre microscopy，非 hosiery knit，只能作單纖維形貌旁證。
+- **Nylon 40x.JPG**：Commons 頁面依版權聲明推定 Edward Dowlman 為作者（非 machine-readable author metadata）；EXIF 日期 2005-10-12，1,024 × 768，532 KB，Public Domain；40× nylon micrograph，Commons 分類為 textile-fibre microscopy。它不是 hosiery knit，只能作纖維形貌旁證。
   - https://commons.wikimedia.org/wiki/File:Nylon_40x.JPG
 
 ### 6.2 40D 黑色顯微主圖的額外 metadata
