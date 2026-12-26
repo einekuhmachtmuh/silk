@@ -2463,3 +2463,29 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 - 保存的 `tests/compile.log` 是 checker schema 4 且早於新 uploader；保存的 `tests/debug.log` 沒有 decode/upload event。兩份 log 均不驗證此 uploader。
 - 沒有新增或替換實機截圖；本輪不報告任何新視覺結果。
 
+
+
+## 70. 2026-12-26 Android README 使用者說明更新
+
+### 修改範圍
+
+- 依本 branch docs/WORK_PROMPT.txt，重讀 README、最近工作報告、WORK_STATUS、Plan／Detail、android/ASSETS.md、package.properties、Manifest、Application.mk、Android.mk、build/checker/shader/test scripts，以及完整 tests/compile.log、tests/debug.log。
+- 重整 README.md 的 Android 平台狀態、目前功能範圍、host/toolchain prerequisite、NDK／SDK pinning、Linux／MSYS2 CLANG64 環境變數、preflight、Debug／Release／clean、shader/SPIR-V build、APK staging/signing/audit、host tests、實機 log 收集與驗證界線。
+- 修正原 README 的過期資訊：Windows host 從 UCRT64 改為 CLANG64；補回正式 GLSL→SPIR-V compile／spirv-val／ABI reflection pipeline；SILK_BUILD_JOBS 預設值改為 1；更新目前 scene graphics pipeline／indexed draw／touch owner source 狀態；區分 AImageDecoder 已在舊 Debug build 編譯與 runtime decode 尚未驗證；區分新 scene_texture_upload source 已加入 Android.mk、但不在保存的 compile log 且沒有 runtime call site。
+- 明確記錄現有 textures payload、decode-to-upload path、sampler/material descriptor binding、完整色彩管理、物理／視覺校準仍未完成。
+
+### 影響檢查
+
+- 使用者可見文件變更只在 README.md。另依工作規範新增本節並完整覆寫 docs/LAST_WORK_REPORT.md。
+- 沒有修改 C／header、Android.mk／Application.mk、Bash/Python scripts、GLSL/SPIR-V、Android manifest/package properties、asset payload、test source 或 tests/compile.log／tests/debug.log。
+- README 所述 build 命令、工具名稱、host 約束、環境變數、APK 路徑與 staging 行為均回查目前 branch scripts／設定檔；沒有將 README 文句當作 source/runtime 驗證證據。
+
+### Evidence 與限制
+
+- README 對保存證據採實際範圍：compile.log 101 行、debug.log 183 行，兩者 source revision 均為 545bc5f60db515b66e37078ff1ccf782d321bf51。compile log 為 checker schema 4，含 NDK r30／API 31／arm64-v8a、SPIR-V 1.3 validation/reflection、NDK compile/link、APK alignment/signing/audit；其 compile list 不含後來新增的 scene_texture_upload.c。
+- debug log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177 的 renderer/swapchain init／resize、STOCKING／SKIRT owner events、camera takeover 與 cleanup 至 call_returned=vulkan_destroy；沒有 AImageDecoder decode／texture upload event，也沒有 SESSION_END。README 沒有把它解讀為完整正常結束或 crash 證據。
+- 本輪為 documentation-only，未執行 checker、Bash syntax、host regression、NDK build、APK package、install 或 device test；沒有新增實機圖片。未以舊 logs 宣稱最新 HEAD 已 build。
+
+### Commit
+
+- README 使用者說明：6b423a1ecd6908ba6509fbae1f34d68a9b4f5353。
