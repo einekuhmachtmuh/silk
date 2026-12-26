@@ -51,6 +51,14 @@ static const float silk_geometry_thigh_arch[][4] = {
 #define SILK_GEOMETRY_PI_DOUBLE 3.14159265358979323846264338327950288
 #define SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT 2.48f
 #define SILK_GEOMETRY_TORSO_HEIGHT 3.92f
+#define SILK_GEOMETRY_TORSO_HEIGHT_DOUBLE 3.92
+#define SILK_GEOMETRY_LEG_GRID_ROWS 140.0
+#define SILK_GEOMETRY_LEG_SADDLE_START_ROW 114.0
+#define SILK_GEOMETRY_SADDLE_COURSE \
+	(SILK_GEOMETRY_LEG_SADDLE_START_ROW * SILK_GEOMETRY_TORSO_HEIGHT_DOUBLE / SILK_GEOMETRY_LEG_GRID_ROWS)
+#define SILK_GEOMETRY_SADDLE_ANGLE_RADIANS (0.75 * SILK_GEOMETRY_PI_DOUBLE)
+#define SILK_GEOMETRY_COURSE_OFFSET_ANGLE_WIDTH 0.30
+#define SILK_GEOMETRY_COURSE_HEIGHT_FADE_WIDTH 0.19
 #define SILK_GEOMETRY_MERGED_PELVIS_HEIGHT 3.68f
 #define SILK_GEOMETRY_WELDED_HEIGHT 3.444f
 
@@ -352,6 +360,170 @@ int silk_geometry_calculate_cut_height(float theta, float *height)
 	}
 
 	*height = result;
+	return 1;
+}
+
+
+static double silk_geometry_smoothstep_double(double low, double high, double value)
+{
+	const double t = fmax(0.0, fmin(1.0, (value - low) / (high - low)));
+	return t * t * (3.0 - 2.0 * t);
+}
+
+static double silk_geometry_course_height_value(double height, double offset)
+{
+	return height + offset *
+		(1.0 - silk_geometry_smoothstep_double(
+			0.0, SILK_GEOMETRY_COURSE_HEIGHT_FADE_WIDTH,
+			fabs(height - SILK_GEOMETRY_SADDLE_COURSE)));
+}
+
+int silk_geometry_calculate_saddle_floor(float fraction, float *height)
+{
+	double theta;
+	float result;
+
+	if (height == NULL)
+	{
+		return 0;
+	}
+	*height = 0.0f;
+
+	if (!isfinite(fraction) || fraction < 0.0f || fraction > 1.0f)
+	{
+		return 0;
+	}
+
+	theta = SILK_GEOMETRY_SADDLE_ANGLE_RADIANS +
+		(2.0 * SILK_GEOMETRY_PI_DOUBLE -
+			2.0 * SILK_GEOMETRY_SADDLE_ANGLE_RADIANS) * (double)fraction;
+	if (!isfinite(theta) || !silk_geometry_calculate_cut_height((float)theta, &result))
+	{
+		return 0;
+	}
+
+	*height = result;
+	return 1;
+}
+
+int silk_geometry_calculate_course_offset(float theta, float *offset)
+{
+	double angle;
+	double endpoint;
+	double sample_angle;
+	double result;
+	float cut_height;
+	float sample_angle_float;
+
+	if (offset == NULL)
+	{
+		return 0;
+	}
+	*offset = 0.0f;
+
+	if (!isfinite(theta))
+	{
+		return 0;
+	}
+
+	angle = fabs((double)theta);
+	endpoint = theta < 0.0f ?
+		-SILK_GEOMETRY_SADDLE_ANGLE_RADIANS :
+		(theta > 0.0f ? SILK_GEOMETRY_SADDLE_ANGLE_RADIANS : 0.0);
+	sample_angle = angle < SILK_GEOMETRY_SADDLE_ANGLE_RADIANS ?
+		endpoint : (double)theta;
+	sample_angle_float = (float)sample_angle;
+	if (!isfinite(sample_angle_float) ||
+		!silk_geometry_calculate_cut_height(sample_angle_float, &cut_height))
+	{
+		return 0;
+	}
+
+	result = silk_geometry_smoothstep_double(
+		SILK_GEOMETRY_SADDLE_ANGLE_RADIANS - SILK_GEOMETRY_COURSE_OFFSET_ANGLE_WIDTH,
+		SILK_GEOMETRY_SADDLE_ANGLE_RADIANS,
+		angle) * ((double)cut_height - SILK_GEOMETRY_SADDLE_COURSE);
+	{
+		const float converted_result = (float)result;
+		if (!isfinite(result) || !isfinite(converted_result))
+		{
+			return 0;
+		}
+		*offset = converted_result;
+	}
+	return 1;
+}
+
+int silk_geometry_calculate_course_height(float height, float offset, float *course_height)
+{
+	double result;
+	float converted_result;
+
+	if (course_height == NULL)
+	{
+		return 0;
+	}
+	*course_height = 0.0f;
+
+	if (!isfinite(height) || !isfinite(offset))
+	{
+		return 0;
+	}
+
+	result = silk_geometry_course_height_value((double)height, (double)offset);
+	if (!isfinite(result))
+	{
+		return 0;
+	}
+
+	converted_result = (float)result;
+	if (!isfinite(converted_result))
+	{
+		return 0;
+	}
+
+	*course_height = converted_result;
+	return 1;
+}
+
+int silk_geometry_calculate_course_at_height(float y, float offset, float *course)
+{
+	double height;
+	double result;
+	unsigned iteration;
+
+	if (course == NULL)
+	{
+		return 0;
+	}
+	*course = 0.0f;
+
+	if (!isfinite(y) || !isfinite(offset))
+	{
+		return 0;
+	}
+
+	height = (double)y;
+	if (offset != 0.0f &&
+		fabs((double)y - SILK_GEOMETRY_SADDLE_COURSE) <
+			SILK_GEOMETRY_COURSE_HEIGHT_FADE_WIDTH)
+	{
+		for (iteration = 0u; iteration < 5u; iteration++)
+		{
+			height += (double)y -
+				silk_geometry_course_height_value(height, (double)offset);
+		}
+	}
+
+	result = height / SILK_GEOMETRY_TORSO_HEIGHT_DOUBLE;
+	{
+		const float converted_result = (float)result;
+		if (!isfinite(result) || !isfinite(converted_result))
+		{
+			return 0;
+		}
+		*course = converted_result;
+	}
 	return 1;
 }
 
