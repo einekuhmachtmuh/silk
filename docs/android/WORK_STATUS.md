@@ -2597,7 +2597,7 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 ### 學術交叉驗證
 
-- Elena Tomovska、Lubos Hes、Koleta Zafirova（2023），“Water vapour permeability of nylon pantyhose,” `Hemijska Industrija`, 77(3), 203–210, DOI: `10.2298/HEMIND230103019T`。期刊政策明示所有投稿均經 peer review。正式 PDF 標題頁拼寫為 `Lubos Hes`；HTML 作者欄拼作 `Lubod Hes`，本報告依 PDF 題名頁記載並保留此 metadata mismatch。
+- Elena Tomovska、Lubod Hes、Koleta Zafirova（2023），“Water vapour permeability of nylon pantyhose,” `Hemijska Industrija`, 77(3), 203–210, DOI: `10.2298/HEMIND230103019T`。出版社文章頁與 Vol. 77 No. 3 目錄均列作者為 `Lubod Hes`，並依官方作者 metadata 引用；先前讀取紀錄曾指出 PDF 標題頁可能拼作 `Lubos Hes`，本輪 PDF endpoint 無法開啟／截圖，故仍將其記為未獨立復核的 metadata mismatch。期刊政策明示所有投稿均經 peer review。來源：https://www.ache-pub.org.rs/index.php/HemInd/en/article/view/1089；https://www.ache-pub.org.rs/index.php/HemInd/en/issue/view/54；https://www.ache-pub.org.rs/index.php/HemInd/en/about。
 - 論文 Figures 2–3：Olympus BX51、5×，22 dtex 與 78 dtex single-jersey sample 在 0%、100%、121%、144% biaxial extension 的顯微比較，每張圖有 0.2 mm scale bar；作者觀察伸長增加時 loop gaps 增大。這提供伸長依賴的結構對照，但樣本細度低於本專案 120D 標稱值，不能將圖內數值直接外插成 120D 材料參數。
 - 文章網址：`https://www.ache-pub.org.rs/index.php/HemInd/en/article/view/1089`；DOI：`https://doi.org/10.2298/HEMIND230103019T`；PDF：`https://doiserbia.nb.rs/img/doi/0367-598X/2023/0367-598X2300019T.pdf`。
 
