@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=9
+CHECKER_SCHEMA=10
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -217,6 +217,7 @@ CHECK_PHASE="repository source, assets and build-graph consistency checks"
 [[ -f android/assets/textures/rgba8_upload_probe.png ]] || fail "Debug AAsset texture-upload probe PNG is missing."
 if ! python3 - android/assets/textures/rgba8_upload_probe.png <<'PY'
 import pathlib
+import re
 import struct
 import sys
 import zlib
@@ -253,11 +254,39 @@ while offset + 12 <= len(data):
         break
     offset = end + 4
 expected = bytes([0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 255, 255, 255])
-if (not ended or offset != len(data) or header != (2, 2, 8, 2, 0, 0, 0) or zlib.decompress(b"".join(compressed)) != expected):
+if (not ended or offset != len(data) or header != (2, 2, 8, 2, 0, 0, 0)):
+    raise SystemExit(1)
+scanlines = zlib.decompress(b"".join(compressed))
+if scanlines != expected:
+    raise SystemExit(1)
+
+# Keep the C-side RGBA/BGRA fixtures byte-for-byte consistent with the PNG.
+source = pathlib.Path("src/renderer/vulkan/android_vulkan_smoke.c").read_text(encoding="utf-8")
+rgb_bytes = scanlines[1:7] + scanlines[8:14]
+rgb_pixels = [rgb_bytes[index:index + 3] for index in range(0, len(rgb_bytes), 3)]
+expected_rgba = bytes(channel for pixel in rgb_pixels for channel in (*pixel, 255))
+expected_bgra = bytes(channel for pixel in rgb_pixels for channel in (pixel[2], pixel[1], pixel[0], 255))
+
+def source_fixture(name):
+    match = re.search(
+        r"static const uint8_t\\s+" + re.escape(name) + r"\\[16\\]\\s*=\\s*\\{([^}]*)\\}",
+        source,
+        re.S,
+    )
+    if match is None:
+        raise SystemExit(1)
+    values = re.findall(r"0x([0-9a-fA-F]{2})u", match.group(1))
+    if len(values) != 16:
+        raise SystemExit(1)
+    return bytes(int(value, 16) for value in values)
+
+if source_fixture("expected_rgba") != expected_rgba:
+    raise SystemExit(1)
+if source_fixture("expected_bgra") != expected_bgra:
     raise SystemExit(1)
 PY
 then
-	fail "Debug AAsset texture-upload probe PNG must be a valid 2x2 RGB fixture with the expected scanline bytes."
+	fail "Debug AAsset PNG and C-side RGBA/BGRA byte fixtures must match exactly."
 fi
 grep -Fq 'if [[ "$mode" == release && "$asset_relative" == "textures/rgba8_upload_probe.png" ]]; then' scripts/build.sh || fail "The AAsset upload probe must be excluded from Release APK staging."
 
