@@ -2681,3 +2681,10 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - A separate PDF copy could not be opened by the web PDF endpoint in this turn, so the earlier note that its title page may read “Lubos Hes” could not be independently rechecked. Do not silently replace the publisher's official metadata with the unverified alternative.
 - Latest `ref/TEXTURES_SEARCH.md` catalogue correction commit: `6f5fdacc3ee5860e561a66f1c20c5245d4f3fcf4`. This is documentation-only; no texture bytes were downloaded or added.
 - No source, shader, runtime asset, build/checker, test source/log, or device behavior changed. No build, host test, APK audit, install, or device test was run.
+
+
+## 78. 2026-12-26 Hierarchical yarn shading paper author verification
+
+- Checked the publisher's abbreviated author listing against NVIDIA Real-Time Graphics Research's project page for “A Practical and Hierarchical Yarn-based Shading Model for Cloth.” The latter spells the third author **Julien Aubry**; the catalogue and this report now use that name. Do not conflate it with Jean-Marie Aubry, who is an author of the separate Khattar et al. 2026 knitted-fabric paper.
+- Source: https://research.nvidia.com/labs/rtr/publication/weidlich2023hierarchical/ ; publisher DOI: https://doi.org/10.1111/cgf.14894 .
+- `ref/TEXTURES_SEARCH.md` bibliographic correction commit: `8ffa2066525aeb5fcaec4ea5bb35d0ee098eacef`. Documentation-only; no source, shader, asset or test changes.
