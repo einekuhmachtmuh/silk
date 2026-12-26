@@ -1,4 +1,4 @@
-[android-build] source revision=064b875520345b4b4c8945bc371f3b7fdc0d375f; working tree=dirty
+[android-build] source revision=df1284a62839a8867c8ca17cfeec31e7585d1d44; working tree=dirty
 [android-build] phase=Android environment and project preflight
 [android-env] checker schema=3; mode=--build
 [android-env] Host=windows
@@ -11,7 +11,7 @@
 [android-env] NDK shader tools=/e/android/ndk/shader-tools/windows-x86_64
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
-[android-build] source revision=064b875520345b4b4c8945bc371f3b7fdc0d375f; working tree=dirty
+[android-build] source revision=df1284a62839a8867c8ca17cfeec31e7585d1d44; working tree=dirty
 [android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)
 [android-build] NDK parallel jobs: 1 (serial default)
 [android-build] Full NDK stdout/stderr: /e/android/silk/build/android/debug/ndk/ndk-build.log
