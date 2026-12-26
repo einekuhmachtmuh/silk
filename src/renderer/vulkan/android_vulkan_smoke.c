@@ -51,6 +51,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkQueue present_queue;
 	VkSwapchainKHR swapchain;
 	VkFormat format;
+	VkColorSpaceKHR color_space;
 	VkExtent2D extent;
 	uint32_t image_count;
 	VkImage *images;
@@ -476,37 +477,75 @@ static int silk_android_vulkan_create_device(void)
 }
 
 static int silk_android_vulkan_choose_surface_format(
+	VkPhysicalDevice physical_device,
 	const VkSurfaceFormatKHR *formats,
 	uint32_t format_count,
 	VkSurfaceFormatKHR *selected)
 {
-	uint32_t index;
+	static const VkFormat candidates[] = {
+		VK_FORMAT_B8G8R8A8_SRGB,
+		VK_FORMAT_R8G8B8A8_SRGB
+	};
+	static const VkFormatFeatureFlags required_features =
+		VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+		VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
+	uint32_t candidate_index;
 
-	if (format_count == 0)
+	if (physical_device == VK_NULL_HANDLE ||
+		formats == NULL || format_count == 0 || selected == NULL)
 	{
 		return 0;
 	}
 
-	if (format_count == 1 && formats[0].format == VK_FORMAT_UNDEFINED)
+	for (candidate_index = 0;
+		candidate_index < (uint32_t)(sizeof(candidates) / sizeof(candidates[0]));
+		++candidate_index)
 	{
-		selected->format = VK_FORMAT_B8G8R8A8_UNORM;
-		selected->colorSpace = formats[0].colorSpace;
+		uint32_t index;
+		int surface_pair_supported = 0;
+		VkFormatProperties properties;
+
+		for (index = 0; index < format_count; ++index)
+		{
+			if (formats[index].colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+			{
+				continue;
+			}
+
+			if (formats[index].format == candidates[candidate_index] ||
+				(format_count == 1 && formats[index].format == VK_FORMAT_UNDEFINED))
+			{
+				/*
+				 * VK_FORMAT_UNDEFINED was removed from the permitted surface-format
+				 * results by the Vulkan 1.1.111 specification update. Accept the
+				 * historical one-entry "application chooses" sentinel defensively,
+				 * but still choose and validate an actual sRGB blendable format.
+				 */
+				surface_pair_supported = 1;
+				break;
+			}
+		}
+
+		if (!surface_pair_supported)
+		{
+			continue;
+		}
+
+		vkGetPhysicalDeviceFormatProperties(
+			physical_device,
+			candidates[candidate_index],
+			&properties);
+		if ((properties.optimalTilingFeatures & required_features) != required_features)
+		{
+			continue;
+		}
+
+		selected->format = candidates[candidate_index];
+		selected->colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 		return 1;
 	}
 
-	for (index = 0; index < format_count; ++index)
-	{
-		if ((formats[index].format == VK_FORMAT_B8G8R8A8_SRGB ||
-			formats[index].format == VK_FORMAT_R8G8B8A8_SRGB) &&
-			formats[index].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
-		{
-			*selected = formats[index];
-			return 1;
-		}
-	}
-
-	*selected = formats[0];
-	return 1;
+	return 0;
 }
 
 static VkCompositeAlphaFlagBitsKHR silk_android_vulkan_choose_composite_alpha(
@@ -815,10 +854,24 @@ static int silk_android_vulkan_create_swapchain(void)
 		silk_android_vulkan_smoke.surface,
 		&format_count,
 		formats);
-	if (result != VK_SUCCESS || !silk_android_vulkan_choose_surface_format(formats, format_count, &selected_format))
+	if (result != VK_SUCCESS)
 	{
 		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkGetPhysicalDeviceSurfaceFormatsKHR(data)", result);
+		free(formats);
+		return 0;
+	}
+	if (!silk_android_vulkan_choose_surface_format(
+			silk_android_vulkan_smoke.physical_device,
+			formats,
+			format_count,
+			&selected_format))
+	{
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"No compatible sRGB nonlinear surface format with optimal color-attachment and blending support (reported pairs=%u).",
+			format_count);
 		free(formats);
 		return 0;
 	}
@@ -964,6 +1017,13 @@ static int silk_android_vulkan_create_swapchain(void)
 	}
 
 	silk_android_vulkan_smoke.format = selected_format.format;
+	silk_android_vulkan_smoke.color_space = selected_format.colorSpace;
+	__android_log_print(
+		ANDROID_LOG_INFO,
+		SILK_ANDROID_VULKAN_LOG_TAG,
+		"Swapchain output contract: format=%d color_space=%d (sRGB nonlinear; color attachment blending supported).",
+		(int)silk_android_vulkan_smoke.format,
+		(int)silk_android_vulkan_smoke.color_space);
 	result = vkGetSwapchainImagesKHR(
 		silk_android_vulkan_smoke.device,
 		silk_android_vulkan_smoke.swapchain,
