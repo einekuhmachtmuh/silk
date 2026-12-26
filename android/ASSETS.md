@@ -19,7 +19,7 @@ This directory is the source tree for files that must be available through Andro
 - The C layout contract is in `src/renderer/vulkan/scene_abi.h`; SPIR-V reflection checks actual binary decorations against those layouts.
 - Legacy HLSL and D3D11 DXBC are not Android runtime assets.
 - Runtime asset paths are relative to the APK asset root. For example, `shaders/scene.vert.spv` maps to APK entry `assets/shaders/scene.vert.spv`.
-- `src/platform/android/android_image_decode.c/.h` provides bounded AAsset-to-RGBA_8888 CPU decoding through the API 30+ AImageDecoder interface; the caller owns the AAsset and decoded pixel buffer. It preserves the decoder's default ADataSpace and requests straight-alpha pixels. The Android target links public `libjnigraphics.so` for this API.
+- `src/platform/android/android_image_decode.c/.h` provides bounded AAsset-to-RGBA_8888 CPU decoding through the API 30+ AImageDecoder interface; the caller owns the AAsset and decoded pixel buffer, zero-initializes the output object, and releases it before reuse. It preserves the decoder's default ADataSpace and requests straight-alpha pixels. `ADATASPACE_UNKNOWN` remains unknown; the API does not expose arbitrary embedded ICC-profile bytes, so full color management is not yet complete. The Android target links public `libjnigraphics.so` for this API.
 - Texture source selection/manifest validation, actual texture payloads, Vulkan VkImage/staging upload, image views, samplers and material descriptors remain separate, unimplemented stages. Decoded CPU memory is not a Vulkan resource.
 - Only regular files are staged from `android/assets/`. Symlinks and placeholder `.gitkeep` files are not copied.
 
