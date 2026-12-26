@@ -3,6 +3,11 @@
 const float SILK_PI = 3.14159265358979323846;
 const float SILK_KNIT_TAU = 6.28318530717958647692;
 const vec3 SILK_DIELECTRIC_F0 = vec3(0.04);
+/* Gaussian prefilter with sigma = 0.5 screen pixels. */
+const float SILK_HOSIERY_FILTER_EXPONENT = 4.9348022;
+/* Uncalibrated appearance controls; neither value is derived from 120D. */
+const float SILK_HOSIERY_MICRO_HEIGHT_SCALE = 0.00035;
+const float SILK_HOSIERY_MICRO_SLOPE_LIMIT = 0.20;
 
 layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 {
@@ -30,8 +35,10 @@ layout(location = 0) out vec4 out_color;
 
 vec2 silk_filtered_periodic_moments(float phase, float footprint)
 {
-	float fundamental_attenuation = exp(-3.2 * footprint * footprint);
-	float second_harmonic_attenuation = exp(-12.8 * footprint * footprint);
+	float fundamental_attenuation = exp(
+		-SILK_HOSIERY_FILTER_EXPONENT * footprint * footprint);
+	float second_harmonic_attenuation = exp(
+		-4.0 * SILK_HOSIERY_FILTER_EXPONENT * footprint * footprint);
 	float mean = cos(SILK_KNIT_TAU * phase) * fundamental_attenuation;
 	float second_moment = 0.5 + 0.5 *
 		cos(2.0 * SILK_KNIT_TAU * phase) * second_harmonic_attenuation;
@@ -146,9 +153,27 @@ void main()
 		float wale_phase = in_uv.x * 189.0 +
 			0.13 * cos(SILK_KNIT_TAU * in_uv.y * 82.0);
 
-		/* parameters.y is a per-draw push constant, so this branch is uniform. */
-		float course_footprint = fwidth(course_phase);
-		float wale_footprint = fwidth(wale_phase);
+		/*
+		 * Bound the phase footprint through the UV chart. fwidth(phase) alone
+		 * can under-estimate a modulated phase where its local derivative cancels.
+		 * The L1 bounds retain the full screen-x plus screen-y footprint.
+		 */
+		vec2 uv_dx = dFdx(in_uv);
+		vec2 uv_dy = dFdy(in_uv);
+		float course_modulation_frequency =
+			0.24 * SILK_KNIT_TAU * 242.0;
+		float wale_modulation_frequency =
+			0.13 * SILK_KNIT_TAU * 82.0;
+		float course_footprint =
+			660.0 * abs(uv_dx.y) +
+			course_modulation_frequency * abs(uv_dx.x) +
+			660.0 * abs(uv_dy.y) +
+			course_modulation_frequency * abs(uv_dy.x);
+		float wale_footprint =
+			189.0 * abs(uv_dx.x) +
+			wale_modulation_frequency * abs(uv_dx.y) +
+			189.0 * abs(uv_dy.x) +
+			wale_modulation_frequency * abs(uv_dy.y);
 		vec2 course_moments = silk_filtered_periodic_moments(
 			course_phase, course_footprint);
 		vec2 wale_moments = silk_filtered_periodic_moments(
@@ -168,10 +193,20 @@ void main()
 		 * attenuation is held constant over this derivative quad; avoid second
 		 * derivatives of fwidth() output.
 		 */
-		float course_filter = exp(-3.2 * course_footprint * course_footprint);
-		float wale_filter = exp(-3.2 * wale_footprint * wale_footprint);
-		vec2 course_phase_gradient = vec2(dFdx(course_phase), dFdy(course_phase));
-		vec2 wale_phase_gradient = vec2(dFdx(wale_phase), dFdy(wale_phase));
+		float course_filter = exp(
+			-SILK_HOSIERY_FILTER_EXPONENT * course_footprint * course_footprint);
+		float wale_filter = exp(
+			-SILK_HOSIERY_FILTER_EXPONENT * wale_footprint * wale_footprint);
+		float course_phase_slope = -course_modulation_frequency *
+			sin(SILK_KNIT_TAU * in_uv.x * 242.0);
+		float wale_phase_slope = -wale_modulation_frequency *
+			sin(SILK_KNIT_TAU * in_uv.y * 82.0);
+		vec2 course_phase_gradient = vec2(
+			660.0 * uv_dx.y + course_phase_slope * uv_dx.x,
+			660.0 * uv_dy.y + course_phase_slope * uv_dy.x);
+		vec2 wale_phase_gradient = vec2(
+			189.0 * uv_dx.x + wale_phase_slope * uv_dx.y,
+			189.0 * uv_dy.x + wale_phase_slope * uv_dy.y);
 		vec2 course_mean_gradient =
 			-SILK_KNIT_TAU * sin(SILK_KNIT_TAU * course_phase) *
 			course_filter * course_phase_gradient;
@@ -200,7 +235,13 @@ void main()
 			float micro_slope_length = length(micro_slope);
 			if (!isnan(micro_slope_length) && !isinf(micro_slope_length))
 			{
-				micro_slope *= 0.0014 / max(1.0, micro_slope_length * 0.0035);
+				micro_slope *= SILK_HOSIERY_MICRO_HEIGHT_SCALE;
+				micro_slope_length *= SILK_HOSIERY_MICRO_HEIGHT_SCALE;
+				if (micro_slope_length > SILK_HOSIERY_MICRO_SLOPE_LIMIT)
+				{
+					micro_slope *=
+						SILK_HOSIERY_MICRO_SLOPE_LIMIT / micro_slope_length;
+				}
 				shading_normal = normalize(normal - micro_slope);
 			}
 		}
