@@ -408,7 +408,7 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 
 本次已從零新增第一版 Win32／D3D12 啟動程式：`src/main.c`、`src/renderer.h`、`src/renderer.c`；新增 `scripts/build.sh`、`Makefile`、`.clang-format`。啟動流程為 Win32 window → NVIDIA 非 software adapter enumeration → Feature Level 12_2 device creation／feature query → Shader Model 6.5 query → Direct queue／fence → two-buffer flip-discard swapchain／RTV → clear／Present。Resize 會先等待 GPU idle 再釋放 backbuffers 與呼叫 ResizeBuffers；frame allocator 依 swapchain backbuffer index 與 fence 重用。
 
-這仍是 D3D12 啟動骨架，不是完整 3D renderer。Phase 1 已完成 profile／leg cross-section、pelvicSurface、halfPelvis、完整 `thighSurface()`、週期式 `cutHeight()` 與四個 saddle/course mapping scalar APIs；suite 目前有 270 個預期 oracle／invalid-input checks，新增切片的 Windows UCRT64 workflow #842 尚待結果。這些 scalar point APIs 尚未組成 body／leg mesh topology。仍無 root signature／graphics PSO／HLSL／DXIL／texture upload／scene draw call／camera／Picking／simulation／worker pool／DRED／PIX。既有 Release／Debug build/package workflow 不啟動 application；使用者提供的 RTX 4060 log 僅覆蓋 clear／Present bootstrap，並非 scene／GPU pass／效能驗收。
+這仍是 D3D12 啟動骨架，不是完整 3D renderer。Phase 1 已完成 profile／leg cross-section、pelvicSurface、halfPelvis、完整 `thighSurface()`、週期式 `cutHeight()` 與四個 saddle/course mapping scalar APIs；270 個 oracle／invalid-input checks 已在 Windows UCRT64 workflow #842 通過。workflow #842 的 Release／Debug build、PE subsystem／import verification 及兩個 package upload 也成功。這些 scalar point APIs 尚未組成 body／leg mesh topology。仍無 root signature／graphics PSO／HLSL／DXIL／texture upload／scene draw call／camera／Picking／simulation／worker pool／DRED／PIX。CI 不啟動 application；使用者提供的 RTX 4060 log 僅覆蓋 clear／Present bootstrap，並非 scene／GPU pass／效能驗收。
 
 
 ## 13. Historical HTML app function → foundation Native comparison index
@@ -1193,9 +1193,9 @@ Implementation details:
 - C API inputs／outputs are float to match the target geometry module; interpolation, smoothstep and fixed-point intermediate calculations use double. All APIs validate finite values and output pointers; APIs with scalar output clear it before rejecting invalid input.
 - The target implementation reuses `silk_geometry_calculate_cut_height()`; that function and its 232 existing regression checks were not modified.
 
-Target locations: `src/geometry.c` L367-L522; `src/geometry.h` L34-L39; `tests/geometry_curve_test.c` L768-L920／L1162-L1163.
+Target locations: `src/geometry.c` L367-L522; `src/geometry.h` L35-L38; `tests/geometry_curve_test.c` L768-L920／L1162-L1163.
 
-The new test slice adds 24 fixed expected-value checks (5 saddle-floor, 7 course-offset, 5 course-height, 7 course-at-height) and 14 invalid-input／null-output checks; the expected cumulative total is 270. Windows UCRT64 workflow #842 (run ID `51909420243`, commit `31fd4b795ea974b67bb5d638e4a19a779a31805d`) is pending at the time of this edit. Do not mark it passed until its raw job log confirms the 270-check output and Release／Debug package steps.
+The new test slice adds 24 fixed expected-value checks (5 saddle-floor, 7 course-offset, 5 course-height, 7 course-at-height) and 14 invalid-input／null-output checks; cumulative total is 270. Windows UCRT64 workflow [#842](https://github.com/einekuhmachtmuh/silk/actions/runs/51909420243), head commit `31fd4b795ea974b67bb5d638e4a19a779a31805d`, passed all job steps. Its raw job log reports `Geometry curve tests passed: 270 checks.`; Release GUI and Debug CUI package builds／verification／uploads passed, and both PE checks found no MinGW／MSYS2 runtime DLL imports. Artifacts: Release ID `17896937633` (44,960 bytes; SHA-256 `f9e6240fa59d1e01c8192dc5102702e69b47b2f754e6359113a6faf9221764c9`), Debug ID `17896674177` (179,390 bytes; SHA-256 `e256f2ce899cc21585112cb4efa6ef19998b46b05fa6f6eb68c25c99a7d2a5f4`). CI did not launch the executable or exercise D3D12 rendering.
 
 This remains a set of scalar evaluators. No `legAzimuth`／`archOffsets`, `inguinalRecess`, `legPoint`／`legSectionPoint`, mesh topology, scene resources or D3D12 draw path were added by this slice.
 
