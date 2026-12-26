@@ -2424,6 +2424,7 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 - 保存 source ADataSpace（包含可能的 ADATASPACE_UNKNOWN），不要求顏色轉換；AImageDecoder 不提供任意 embedded ICC profile bytes，Unknown 必須保持 unknown，不可猜成 sRGB 或 linear。記錄 source alpha presence，並要求 unpremultiplied／straight-alpha output。輸出的 CPU buffer 不等於 Vulkan image。
 - android/jni/Android.mk 將新 module 加入 LOCAL_SRC_FILES，並加入 public NDK -ljnigraphics dependency。Minimum SDK 31 高於 AImageDecoder API 30 availability floor。
 - scripts/check_android_env.sh schema 3→4：新增 source/header、Android.mk source/link、AAsset length、AImageDecoder static/format/alpha/dataspace/stride/decode/delete 與避免覆寫既有 output pixels 的 static assertions。
+- Source commits：header `d1a08295d57d1789b417976753850c1c2d14cc54`；C implementation `72bc126959adc8aaed156d595fb8fe2711fc3269`；Android.mk `cc9d8b2af57d2cf0c5779eab7b0bf9d90fec2a88`；checker schema／contract `350b6d61c58df912c04a68d424e69ddb421a19ad`。
 
 ### Recursive impact review
 
