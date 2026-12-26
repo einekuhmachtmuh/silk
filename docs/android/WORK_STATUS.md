@@ -1,6 +1,6 @@
 # Android 12 / AArch64 移植工作狀態
 
-文件職責：記錄 native-armv8-dev 的 Android 移植規畫、部分 native scaffold、已完成工作、未完成項目與驗證證據。現有程式仍不是完整 renderer，也不記錄 Windows branch 的日常進度。
+文件職責：記錄 native-armv8-dev 的 Android 移植規畫、部分 native scaffold、已完成工作、未完成項目與驗證證據。現有程式已具備可運作的 Vulkan scene renderer 與基本交互，但 texture/material/shadow/color-management 與完整驗收仍未完成；本文不記錄 Windows branch 的日常進度。
 
 - 目標 branch：native-armv8-dev
 - 規畫起點：native-d3d11-stable-0.0
@@ -13,26 +13,26 @@
 
 ## 1. 狀態摘要
 
-本 branch 由指定的 Windows stable branch 建立。下方狀態表依 2026-12-25 已讀取的 source、使用者回報、tests/compile.log、tests/debug.log 與 tests/test_draw_debug3.jpg 更新。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 移植工作而改寫；本輪未改寫兩份 test logs 或實機圖片。
+本 branch 由指定的 Windows stable branch 建立。下方狀態表依 2026-12-26 的 source、使用者回報與目前保存的 tests/compile.log、tests/debug.log 更新。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 移植工作而改寫；本輪未改寫兩份 test logs 或實機圖片。最新 sRGB swapchain selector source 尚未包含於這兩份 parent-snapshot logs。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（162 行）與 tests/debug.log（189 行）；未修改兩份 log |
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（69 行；blob SHA `d909230b4d86da0198f01e296da28dda0ddb3518`）與 tests/debug.log（181 行；blob SHA `332e3d12818b1827baf78a081ed9156cf6b92c46`）；未修改兩份 log |
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成 | 新切片只動 GLSL、SPIR-V reflection checker、環境 source checker；未改 C/platform API |
-| Android ndk-build target | 最新已保存 Debug build/package 成功；本次 stretch varying 修改仍待重建 | tests/compile.log（162 行；blob SHA `7205d2b897f260264e381403c06f6b9e0744260c`）記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3 reflection、APK alignment 與 v3 signature verification；紀錄包含 ABI-v3、anisotropic reflection 與 UV periodic filtering，但早於本節新增的 location 4 stretch varying |
-| NativeActivity glue warnings | 最新已保存 build log 未見 compiler warning/error | NDK glue warning flags 已與 app module 分離；162 行 log 未見 warning、error 或 make failure。本次變更未改 NDK build flags |
+| source 平台相依盤點 | 完成 | 本輪只修改 Vulkan WSI surface-format selection 與 source environment checker；未改 NativeActivity、input、CPU simulation、C scene ABI、GPU vertex layout、shader 或 frame synchronization |
+| Android ndk-build target | parent source snapshot Debug build/package 成功；本輪 WSI selector 變更待重建 | tests/compile.log 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、Vulkan 1.1 GLSL→SPIR-V 1.3 與 schema-5 ABI reflection、NDK native compile/link、APK ZIP alignment、v3 signature、ELF／asset audit 成功；此 log 不包含本輪新 WSI selector |
+| NativeActivity glue warnings | 未由本次新 source 變更驗證 | 69 行保存摘要 log 沒有列出 warning/error，但 NDK 完整 stdout/stderr 另存於 build/android/debug/ndk/ndk-build.log；本輪沒有重新執行編譯，不宣稱最新 source warning-free |
 | Android C source port | CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 已 source-integrated | 48-byte vertex auxiliary 的 HOSIERY `stretch.w` 原已由 CPU derived-data、geometry packer、frame-slot GPU snapshot 傳入 vertex input；本次只增加 GLSL varying，不改 C、stride 或 UBO |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
-| Vulkan renderer | ABI-v3 anisotropic reflection 與 UV periodic footprint filtering 已 source-integrated；stretch-driven wale weighting 新增但未驗證 | 新增 vertex location 4 scalar varying，fragment HOSIERY branch 依 legacy-derived stretch cue 調整 periodic course/wale mean；SPIR-V reflection manifest 升至 schema 5。roughness、F0、alpha、blend、depth、leg order 與 back/front pass 均未變 |
-| Android APK | 最新保存的 parent snapshot Debug APK 對齊、簽章及 payload audit 成功；新 shader source 尚未封裝 | compile.log 證明該 parent snapshot 的 arm64-v8a library/assets、APK alignment 與 v3 signing；不能用來宣稱本節新 shader 已 build |
-| Android 實機測試 | 使用者回報既有畫面與功能正常；本次 shader 增量尚未上機 | tests/debug.log（189 行；blob SHA `89fd9bf870839b28d4cff42ac8e04ae38f0ff6db`）記錄 Xiaomi 22041219NY、Android 12/API 31、Mali-G57 MC2、Vulkan 1.1.177、renderer/swapchain 初始化與 resize、camera、stocking/skirt drag、gesture takeover、pause/stop/resume；log 結尾沒有 `SESSION_END status=normal`，不能由此推斷 crash 或正常結束 |
-| Camera／garment touch input | 使用者回報既有操作正常；保存 log 可見相應事件路徑 | log 包含 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 與 STOCKING_DRAG-to-camera takeover；本次 shader-only 修改不觸碰 input state machine |
+| Vulkan renderer | 前一 shader checkpoint 已有 Debug build 與實機 runtime evidence；本輪 WSI output-format contract 尚待驗證 | shader location 4／schema 5 已由保存 build log 的 SPIR-V 1.3 reflection 覆蓋；debug.log 記錄 depth-tested scene renderer 初始化、swapchain resize recreation、stocking/skirt drag 與 camera takeover。最新 source 要求 sRGB nonlinear + optimal color-attachment/blend support，尚未重建／實機驗證 |
+| Android APK | parent source snapshot Debug APK package audit 成功；本輪 WSI selector source 尚未封裝 | 保存 log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF/payload checks 成功；沒有 Release build evidence，也不能把 parent APK 當成包含本輪 WSI 修改 |
+| Android 實機測試 | parent APK 的 renderer 與既有互動路徑有實機紀錄；本輪 WSI selector 尚未上機 | tests/debug.log 記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、depth-tested renderer 初始化、resize recreation、stocking/skirt drag、camera gesture takeover，以及 `SESSION_END status=normal`；未記錄所選 swapchain format/colorSpace，亦非本輪 source 的測試 |
+| Camera／garment touch input | 保存的 parent APK session 與使用者回報均正常 | log 包含 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 與 STOCKING_DRAG／SKIRT_DRAG to camera takeover；本輪不修改 input state machine |
 | Zoom／gesture handoff and picking | 既有 source 與使用者驗收維持 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
 | CPU frame loop | CPU simulation／derived-data precedes per-frame Vulkan rendering | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次消費既有 stretch stream，不更改 schedule |
-| 視覺／物理驗收 | stretch 只作 legacy-derived visual cue；實物光學與力學校準仍未完成 | F0、roughness、UV frequencies、moment weights 均仍是 uncalibrated appearance controls。新 weight 僅影響小幅 base-colour periodic mean，不代表物理 strain、opacity、porosity 或 transmission |
+| 視覺／物理驗收 | 尚未完成 | 使用者回報既有畫面功能正常；目前沒有本輪修改後的 matched near/mid/far screenshots。F0、roughness、UV frequencies、moment weights、stretch response 仍是未校準外觀參數；sRGB swapchain attachment 只是 linear-light output/blend 基線，不等於完整材質色彩管理、transmission 或物理校準 |
 
 
 ## 2. 起始 source baseline
@@ -1961,3 +1961,29 @@ Source commit sequence：`70629a0`（vertex shader）、`009a168`（fragment sha
   regressions, Android Debug/Release package, validation layers, device
   runtime or matched near/mid/far visual capture. See `docs/LAST_WORK_REPORT.md`
   for the source commit and exact next verification commands.
+
+
+## 54. 2026-12-26 Vulkan swapchain sRGB output／blend capability contract
+
+### Source changes
+
+- src/renderer/vulkan/android_vulkan_smoke.c 的 surface-format selector 現在只接受 VK_COLOR_SPACE_SRGB_NONLINEAR_KHR，並按優先順序選擇 VK_FORMAT_B8G8R8A8_SRGB、VK_FORMAT_R8G8B8A8_SRGB。
+- 對候選格式呼叫 vkGetPhysicalDeviceFormatProperties，且要求 optimalTilingFeatures 同時包含 VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT 與 VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT；後者對目前 straight-alpha HOSIERY pipeline 是必要能力。
+- 移除任意 formats[0] fallback。若 surface 沒有符合條件的組合，swapchain creation 會明確失敗，不把未知 transfer/color-space 行為當成正常輸出。
+- 對歷史單筆 VK_FORMAT_UNDEFINED 回傳僅保留防禦性相容：只有唯一 pair 且 colorspace 為 sRGB nonlinear 才視為未指定格式；仍需查詢並選出真正可用的 sRGB blendable attachment。Khronos Vulkan-Docs issue #207 記錄此規格問題於 Vulkan 1.1.111 update 修正；當前規格 refpage 明確禁止 surface-format 回傳 VK_FORMAT_UNDEFINED。
+- 保存 VkColorSpaceKHR 至 renderer owner 並於 Debug log 輸出實際 format/colorSpace。scripts/check_android_env.sh 新增 source-level assertions，阻止任意 fallback 或漏掉 blending capability query。
+
+### Recursive impact review
+
+Surface-format selection 在建立 swapchain、image views、render pass 與 framebuffers 前完成。selected VkFormat 仍是 image view/render pass attachment 的共同格式；selected VkColorSpaceKHR 傳入 VkSwapchainCreateInfoKHR::imageColorSpace，並保存在 renderer state。若選擇失敗，沿既有 swapchain-create failure／bounded initialization retry path 回報，不會建立半套 render-pass/pipeline state。此改動沒有新增 Vulkan extension/feature、resource、allocation、queue、semaphore、fence、barrier、frame-slot 或 lifetime。
+
+透明 pipeline 已啟用 blending；現在在格式選擇階段確認 optimal-tiling color-attachment/blend features。sRGB attachment 的 RGB destination 在 blending 前轉為 linear，blend result 寫回 attachment 時編碼成 sRGB；alpha channel 維持 linear。這個 output contract 不代表 texture decode/profile、tone mapping、HDR、transmission 或完整色彩管理已完成。
+
+CPU scene、solver、derived data、input/picking、camera、C/GLSL/SPIR-V ABI、48-byte vertex stride、176-byte frame UBO、location-4 stretch varying、shader logic、render-pass ordering 與 Windows/D3D11 source 均未修改。
+
+### Verification boundary
+
+- Parent revision 840de426d1c7dc9296e113849070803f11d277b7（其後 304723c7962304f45b395ba301764e5f04a8ac38 只更新兩份 test logs）的 tests/compile.log 為 69 行，記錄 schema-5 SPIR-V 1.3 reflection、NDK arm64-v8a Debug build/link、APK alignment、v3 signing 與 ELF/payload audit 成功。
+- Parent tests/debug.log 為 181 行，裝置 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177，記錄 depth-tested scene renderer 初始化、resize recreation、stocking/skirt drag、two-finger camera takeover，並正常 SESSION_END status=normal。
+- 兩份 log 沒有記錄實際 swapchain format/colorSpace；亦早於本節 source selector 修改。它們可驗證先前 location-4 shader checkpoint 與既有交互，不可當成此 sRGB selector 的 build/device evidence。
+- 本輪只有 GitHub source/document update；未執行 environment checker、host runners、NDK Debug/Release build、APK package/install、Vulkan validation layer、實機 runtime 或畫面擷取。下一個驗收仍須先 rebuild，從新增 log 確認選擇值，再做 matched near/mid/far image comparison。
