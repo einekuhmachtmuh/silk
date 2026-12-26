@@ -1,6 +1,6 @@
-[android-build] source revision=fb7dc7894443451045466d9b8f5661713bb538d6; working tree=dirty
+[android-build] source revision=19e7d6dd30ed77e426971f1d0fad6e47f5b35b14; working tree=dirty
 [android-build] phase=Android environment and project preflight
-[android-env] checker schema=7; mode=--build
+[android-env] checker schema=8; mode=--build
 [android-env] Host=windows
 [android-env] NDK revision=30.0.16248370
 [android-env] NDK clang: /e/android/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang
@@ -11,7 +11,7 @@
 [android-env] NDK shader tools=/e/android/ndk/shader-tools/windows-x86_64
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
-[android-build] source revision=fb7dc7894443451045466d9b8f5661713bb538d6; working tree=dirty
+[android-build] source revision=19e7d6dd30ed77e426971f1d0fad6e47f5b35b14; working tree=dirty
 [android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)
 [android-build] NDK parallel jobs: 1 (serial default)
 [android-build] Full NDK stdout/stderr: /e/android/silk/build/android/debug/ndk/ndk-build.log
@@ -22,35 +22,8 @@
 [android-build] NDK build jobs=1
 [android-build] NDK build log=/e/android/silk/build/android/debug/ndk/ndk-build.log
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_entry.c
-[arm64-v8a] Compile        : silk_android <= android_input.c
-[arm64-v8a] Compile        : silk_android <= android_image_decode.c
-[arm64-v8a] Compile        : silk_android <= math.c
-[arm64-v8a] Compile        : silk_android <= camera.c
-[arm64-v8a] Compile        : silk_android <= touch_gesture.c
-[arm64-v8a] Compile        : silk_android <= body_pose.c
-[arm64-v8a] Compile        : silk_android <= core_app.c
-[arm64-v8a] Compile        : silk_android <= profile.c
-[arm64-v8a] Compile        : silk_android <= geometry.c
-[arm64-v8a] Compile        : silk_android <= scene.c
-[arm64-v8a] Compile        : silk_android <= stocking.c
-[arm64-v8a] Compile        : silk_android <= skirt.c
-[arm64-v8a] Compile        : silk_android <= renderer_pick.c
-[arm64-v8a] Compile        : silk_android <= renderer_scene.c
-[arm64-v8a] Compile        : silk_android <= android_jobs.c
 [arm64-v8a] Compile        : silk_android <= android_vulkan_smoke.c
-[arm64-v8a] Compile        : silk_android <= scene_shader_modules.c
-[arm64-v8a] Compile        : silk_android <= scene_pipeline_layout.c
-[arm64-v8a] Compile        : silk_android <= scene_graphics_pipeline.c
-[arm64-v8a] Compile        : silk_android <= scene_abi.c
-[arm64-v8a] Compile        : silk_android <= scene_frame_uniform.c
-[arm64-v8a] Compile        : silk_android <= scene_geometry_pack.c
-[arm64-v8a] Compile        : silk_android <= scene_gpu_geometry.c
-[arm64-v8a] Compile        : silk_android <= scene_frame_slots.c
-[arm64-v8a] Compile        : silk_android <= scene_frame_resources.c
-[arm64-v8a] Compile        : silk_android <= scene_texture_upload.c
 [arm64-v8a] Compile        : silk_android <= android_debug_log.c
-[arm64-v8a] Compile        : silk_android <= android_debug_scope.c
 [arm64-v8a] SharedLibrary  : libsilk_android.so
 [arm64-v8a] Install        : libsilk_android.so => E:/android/silk/build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so
 make: Leaving directory 'E:/android/silk/android'
@@ -60,10 +33,12 @@ Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.ap
       49 AndroidManifest.xml (OK - compressed)
     1032 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  370705 assets/ (OK - directory)
-  370778 assets/shaders/ (OK - directory)
-  370865 assets/shaders/scene.frag.spv (OK - compressed)
-  378764 assets/shaders/scene.vert.spv (OK - compressed)
+  372321 assets/ (OK - directory)
+  372394 assets/shaders/ (OK - directory)
+  372481 assets/shaders/scene.frag.spv (OK - compressed)
+  380380 assets/shaders/scene.vert.spv (OK - compressed)
+  381519 assets/textures/ (OK - directory)
+  381615 assets/textures/rgba8_upload_probe.png (OK - compressed)
 Verification successful
 [android-build] phase=APK signing
 [android-build] phase=APK signature, alignment, payload and ELF verification
@@ -71,11 +46,12 @@ Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  370727 assets/shaders/scene.frag.spv (OK - compressed)
-  378626 assets/shaders/scene.vert.spv (OK - compressed)
-  379741 META-INF/ANDROIDD.SF (OK - compressed)
-  380212 META-INF/ANDROIDD.RSA (OK - compressed)
-  381329 META-INF/MANIFEST.MF (OK - compressed)
+  372343 assets/shaders/scene.frag.spv (OK - compressed)
+  380242 assets/shaders/scene.vert.spv (OK - compressed)
+  381403 assets/textures/rgba8_upload_probe.png (OK - compressed)
+  381522 META-INF/ANDROIDD.SF (OK - compressed)
+  382051 META-INF/ANDROIDD.RSA (OK - compressed)
+  383171 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
@@ -97,5 +73,5 @@ V3.0 Signer: public key SHA-1 digest: 465e354020466ac2956532a75f8835997a116453
 V3.0 Signer: public key MD5 digest: 356d278b52fbb192a01b9dd8e835c8eb
 [android-build] debug APK: /e/android/silk/dist/silk-debug.apk
 [android-build] applicationId=com.github.einekuhmachtmuh.silk; ABI=arm64-v8a; minSdk/targetSdk=31/31
-[android-build] Packaged runtime assets: 2
+[android-build] Packaged runtime assets: 3
 [android-build] APK signature, ZIP alignment, native library/assets presence and ELF dynamic section checks passed.
