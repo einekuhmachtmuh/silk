@@ -7,7 +7,7 @@ This directory is the source tree for files that must be available through Andro
 | Path | Contents | Status |
 |---|---|---|
 | `android/assets/shaders/` | Vulkan runtime SPIR-V modules | Initial `scene.vert.spv` and `scene.frag.spv` are staged from `build/android/{debug,release}/shaders/` and loaded at Vulkan device startup |
-| `android/assets/textures/` | Android runtime texture payloads selected for the Vulkan renderer | Directory reserved; no Android texture payload is present yet |
+| `android/assets/textures/` | Android runtime texture payloads selected for the Vulkan renderer | Directory reserved; no Android texture payload is present yet. The bounded AImageDecoder CPU helper is implemented, but no texture is staged or uploaded to Vulkan. |
 | `android/assets/data/` | Versioned static scene/material/configuration payloads read at runtime | Directory reserved; no runtime data payload is present yet |
 
 ## Source and runtime separation
@@ -19,7 +19,8 @@ This directory is the source tree for files that must be available through Andro
 - The C layout contract is in `src/renderer/vulkan/scene_abi.h`; SPIR-V reflection checks actual binary decorations against those layouts.
 - Legacy HLSL and D3D11 DXBC are not Android runtime assets.
 - Runtime asset paths are relative to the APK asset root. For example, `shaders/scene.vert.spv` maps to APK entry `assets/shaders/scene.vert.spv`.
-- Texture conversion, image decoding and Vulkan image upload remain separate implementation stages. Descriptor layouts/sets, pipeline layouts, graphics-pipeline creation, vertex/index buffers and draw submission are not implemented.
+- `src/platform/android/android_image_decode.c/.h` provides bounded AAsset-to-RGBA_8888 CPU decoding through the API 30+ AImageDecoder interface; the caller owns the AAsset and decoded pixel buffer. It preserves the decoder's default ADataSpace and requests straight-alpha pixels. The Android target links public `libjnigraphics.so` for this API.
+- Texture source selection/manifest validation, actual texture payloads, Vulkan VkImage/staging upload, image views, samplers and material descriptors remain separate, unimplemented stages. Decoded CPU memory is not a Vulkan resource.
 - Only regular files are staged from `android/assets/`. Symlinks and placeholder `.gitkeep` files are not copied.
 
-The shader pair and packaged modules do not imply that a complete Vulkan renderer, general-purpose asset loader, material system or visible scene draw pass has been implemented. The current code creates two `VkShaderModule` objects but still uses the one-shot clear/present smoke.
+The bounded image decoder does not imply a complete asset manager or material system. The shader pair and packaged modules do not imply that a complete Vulkan renderer or visible scene draw pass has been implemented. The current code creates two `VkShaderModule` objects but still uses the one-shot clear/present smoke.
