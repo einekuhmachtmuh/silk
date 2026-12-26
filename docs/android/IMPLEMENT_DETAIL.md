@@ -610,14 +610,17 @@ The required verification order is source/preflight checks, pinned GLSL compilat
 
 ### 10.2 silk_android_image_decode
 
-- AImageDecoder is available for apps targeting Android 11/API30+; target baseline API31 satisfies API-level condition, but decoder behavior/formats/errors still require validation.
-- Decode to requested RGBA CPU format with explicit width/height/stride/overflow checks.
-- Preserve declared source color profile/gamma/alpha semantics; do not blindly reinterpret color textures as linear or normal maps as sRGB.
-- Handle premultiplied/unpremultiplied alpha explicitly.
-- Keep original texture bytes/metadata or reproducible hash for test artifacts.
-- AImageDecoder decode result remains CPU-side; Vulkan upload creates separate VkImage resources and staging buffer.
+Implemented source slice: `src/platform/android/android_image_decode.c/.h`.
 
-If AImageDecoder lacks a required source format/metadata path, choose a narrowly scoped decoder library and include its size/security/update implications. Do not reintroduce WIC or a broad image framework.
+- The caller opens only a manifest-approved asset through `AAssetManager` and passes its live `AAsset*` to `silk_android_image_decode_asset`. The helper does not open arbitrary paths or take ownership of the asset; the caller may close it after the helper returns. The AImageDecoder is always deleted before return.
+- The helper accepts explicit maximum encoded bytes, width, height and decoded bytes. It checks `AAsset_getLength64`, positive dimensions, configured dimension limits, RGBA row stride and all size multiplications before allocation. It rejects animated input rather than silently treating only its first frame as a static material texture.
+- Output is explicitly `ANDROID_BITMAP_FORMAT_RGBA_8888`. `AImageDecoder_getMinimumStride` supplies the row stride; the returned `SilkAndroidDecodedImage` records width, height, row stride, total pixel bytes and owns the allocated CPU pixel buffer until `silk_android_image_release`.
+- The source `ADataSpace` is captured from `AImageDecoderHeaderInfo_getDataSpace` and retained verbatim; it may be `ADATASPACE_UNKNOWN`. No dataspace override or color conversion is requested. Downstream upload/shading must not assume that the pixel values are linear or sRGB without resolving this metadata.
+- The source alpha-presence flag is retained separately. The helper requests unpremultiplied output with `AImageDecoder_setUnpremultipliedRequired(true)`, so the returned RGBA pixels have straight alpha; downstream blend/upload code must preserve that contract.
+- A failure leaves the caller's output object unchanged, frees temporary pixels and deletes the decoder. The optional decoder-status output preserves the raw NDK result for API failures.
+- `AImageDecoder` is not thread-safe; one decoder instance is local to one call and must not be shared concurrently.
+
+This slice is CPU decode only. It does not create a `VkImage`, staging buffer, image view, sampler, descriptor or material binding, and no runtime texture payload currently exists under `android/assets/textures/`. Vulkan upload remains a separate stage with its own format/tiling/usage, memory, queue synchronization, ownership and color-space decisions. No WIC or legacy D3D11 resource code is included in the Android target. The implementation uses the API 30+ NDK interface; the project API 31 baseline satisfies that level. See [Android Image Decoder NDK reference](https://developer.android.com/ndk/reference/group/image-decoder) and [Image decoder guide](https://developer.android.com/ndk/guides/image-decoder).
 
 ### 10.3 Procedural wool
 
@@ -1773,3 +1776,17 @@ The current close/middle/far device captures show sufficiently fine knit-scale d
 No shader change is justified by these images: keep `SILK_HOSIERY_MICRO_HEIGHT_SCALE=0.00035`, `SILK_HOSIERY_MICRO_SLOPE_LIMIT=0.20`, the existing UV phase frequencies, Gaussian footprint filter, anisotropic GGX/Smith/Schlick response and roughness inputs. The current periodic signal represents knit-scale relief, not explicit individual-filament geometry or fiber multiple-scattering. Do not add another arbitrary high-frequency layer merely to make the close crop busier.
 
 Evidence is qualitative only. `ref/ashy_black_tights.jpg` has a fine, low-contrast surface grain, but its scale and illumination are not calibrated against the device captures. No micro-height, yarn diameter, fiber diameter, roughness, F0, coverage or transmission value is inferred. Retain the current rendering until a matched pose/stretch/camera/light/exposure comparison demonstrates a specific defect or material measurements justify a new model.
+
+
+## 22.27 Bounded Android AImageDecoder CPU image decode (2026-12-26)
+
+The Android target now contains a narrow static-image decode owner:
+
+- `src/platform/android/android_image_decode.h` declares the result, explicit decode limits and CPU image metadata. `src/platform/android/android_image_decode.c` implements `silk_android_image_decode_asset` and `silk_android_image_release`.
+- The caller owns and opens the `AAsset`; the decoder helper does not resolve a path or bypass the manifest/runtime-asset inventory. It checks encoded asset length before creating the decoder, rejects animated assets, validates dimensions against caller limits, explicitly chooses RGBA_8888, queries the decoder's minimum stride and overflow-checks the total CPU allocation against the caller's byte limit.
+- The output preserves the decoder's default `ADataSpace` (including `ADATASPACE_UNKNOWN`), does not request color conversion, records source alpha presence and requests unpremultiplied/straight-alpha pixels. The caller owns the decoded pixels after success and releases them through `silk_android_image_release`. On failure, temporary memory and the decoder are released and the output object is not published.
+- `android/jni/Android.mk` now compiles the module and links public NDK `libjnigraphics.so` via `-ljnigraphics`; the project minimum API 31 is above the AImageDecoder API 30 availability floor. `scripts/check_android_env.sh` schema 4 checks the source/header, Android.mk source/link entries and the core decode/ownership contracts.
+
+Recursive impact review: this is an additive Android platform module. It does not modify portable core state, Windows `src/resources.c`/WIC, C scene ABI, vertex/frame/push-constant layouts, Vulkan descriptors/pipelines, shader sources/manifest, simulation, input, lifecycle or the shader-to-APK build graph. The new public shared-library dependency must appear in the next APK ELF/DT_NEEDED audit; `scripts/build.sh` already delegates the native source/link list to `Android.mk`, so it needs no source change. `Application.mk`, the asset-staging algorithm and tests are unchanged. No texture file was added; AImageDecoder output is not uploaded to Vulkan yet.
+
+Verification boundary: source and dependency wiring were reviewed through GitHub read-back only. Per the user request, no environment checker, compiler, host test, APK build/package, install or device test was run. The saved compile/debug logs predate this source change and cannot validate the new API calls or `libjnigraphics.so` dependency.
