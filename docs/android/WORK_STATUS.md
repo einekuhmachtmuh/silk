@@ -13,25 +13,25 @@
 
 ## 1. 狀態摘要
 
-本 branch 由指定的 Windows stable branch 建立。下方狀態表依 2026-12-26 的 source、使用者回報與目前保存的 tests/compile.log、tests/debug.log 更新。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 移植工作而改寫；本輪未改寫兩份 test logs 或實機圖片。最新 sRGB swapchain selector source 尚未包含於這兩份 parent-snapshot logs。
+本 branch 由指定的 Windows stable branch 建立。下方狀態表依 2026-12-26 的 source、使用者回報與目前保存的 tests/compile.log、tests/debug.log 更新。現存 compile.log（71 行；blob SHA `109c1473af8beb8c29058d979a69205e936252d2`）與 debug.log（271 行；blob SHA `17128512827c419dfae7f7e329b0dfb5431d0e4a`）是在 WSI sRGB selector source commit 之後保存的：前者記錄 Vulkan native source compile/link、Debug APK alignment、v3 signing 與 ELF/payload audit 成功；後者記錄 renderer 在 window init 與 resize 後初始化，以及 HOSIERY/skirt drag、camera gesture takeover 與 pause/stop/destroy。使用者另回報 Debug build 成功且手機上既有畫面功能正常。兩份 log 均未保存 numeric swapchain format/colorSpace，debug.log 亦未出現 SESSION_END；這不等同判定 app 異常。本輪只改 Debug-only 診斷程式與文件，不改寫這兩份既有測試 log 或實機圖片。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（69 行；blob SHA `d909230b4d86da0198f01e296da28dda0ddb3518`）與 tests/debug.log（181 行；blob SHA `332e3d12818b1827baf78a081ed9156cf6b92c46`）；未修改兩份 log |
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（71 行；blob SHA `109c1473af8beb8c29058d979a69205e936252d2`）與 tests/debug.log（271 行；blob SHA `17128512827c419dfae7f7e329b0dfb5431d0e4a`）；本輪保留原始 log 不改寫 |
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成 | 本輪只修改 Vulkan WSI surface-format selection 與 source environment checker；未改 NativeActivity、input、CPU simulation、C scene ABI、GPU vertex layout、shader 或 frame synchronization |
-| Android ndk-build target | parent source snapshot Debug build/package 成功；本輪 WSI selector 變更待重建 | tests/compile.log 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、Vulkan 1.1 GLSL→SPIR-V 1.3 與 schema-5 ABI reflection、NDK native compile/link、APK ZIP alignment、v3 signature、ELF／asset audit 成功；此 log 不包含本輪新 WSI selector |
-| NativeActivity glue warnings | 未由本次新 source 變更驗證 | 69 行保存摘要 log 沒有列出 warning/error，但 NDK 完整 stdout/stderr 另存於 build/android/debug/ndk/ndk-build.log；本輪沒有重新執行編譯，不宣稱最新 source warning-free |
+| source 平台相依盤點 | 完成 | 本輪新增 Debug-only swapchain output／NativeActivity teardown 診斷及 checker；不改 NativeActivity event semantics、input、CPU simulation、C scene ABI、GPU vertex layout、shader、render ordering 或 frame synchronization |
+| Android ndk-build target | WSI source snapshot Debug build/package 成功；本輪新診斷尚待重建 | 目前 71 行 tests/compile.log 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、schema-5 SPIR-V reflection、`android_vulkan_smoke.c` compile、native shared-library link、APK ZIP alignment、v3 signature 與 ELF／asset audit 成功；該 log 的提交晚於 WSI source series，但不含本輪新增的 app-owned log 與 teardown marker |
+| NativeActivity glue warnings | 最新診斷 patch 尚未驗證 | 71 行保存摘要 log 未包含完整 compiler stdout/stderr，不能據此宣稱 warning-free；本輪未執行新 NDK build |
 | Android C source port | CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 已 source-integrated | 48-byte vertex auxiliary 的 HOSIERY `stretch.w` 原已由 CPU derived-data、geometry packer、frame-slot GPU snapshot 傳入 vertex input；本次只增加 GLSL varying，不改 C、stride 或 UBO |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
-| Vulkan renderer | 前一 shader checkpoint 已有 Debug build 與實機 runtime evidence；本輪 WSI output-format contract 尚待驗證 | shader location 4／schema 5 已由保存 build log 的 SPIR-V 1.3 reflection 覆蓋；debug.log 記錄 depth-tested scene renderer 初始化、swapchain resize recreation、stocking/skirt drag 與 camera takeover。最新 source 要求 sRGB nonlinear + optimal color-attachment/blend support，尚未重建／實機驗證 |
-| Android APK | parent source snapshot Debug APK package audit 成功；本輪 WSI selector source 尚未封裝 | 保存 log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF/payload checks 成功；沒有 Release build evidence，也不能把 parent APK 當成包含本輪 WSI 修改 |
-| Android 實機測試 | parent APK 的 renderer 與既有互動路徑有實機紀錄；本輪 WSI selector 尚未上機 | tests/debug.log 記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、depth-tested renderer 初始化、resize recreation、stocking/skirt drag、camera gesture takeover，以及 `SESSION_END status=normal`；未記錄所選 swapchain format/colorSpace，亦非本輪 source 的測試 |
-| Camera／garment touch input | 保存的 parent APK session 與使用者回報均正常 | log 包含 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 與 STOCKING_DRAG／SKIRT_DRAG to camera takeover；本輪不修改 input state machine |
-| Zoom／gesture handoff and picking | 既有 source 與使用者驗收維持 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
-| CPU frame loop | CPU simulation／derived-data precedes per-frame Vulkan rendering | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次消費既有 stretch stream，不更改 schedule |
+| Vulkan renderer | WSI selector 已有 Debug build／裝置執行紀錄；數值診斷待補 | compile.log 記錄該 source series 後的 native compile/link；271 行 debug.log 記錄 renderer 初始化與 resize recreation，表示該裝置的 swapchain/renderer 建立流程成功。debug.log 未記錄 numeric format/colorSpace；本輪已新增 Debug-only app-owned log 輸出，尚待重建與實機確認 |
+| Android APK | WSI source snapshot Debug APK package audit 成功；本輪診斷 patch 尚未封裝 | 現存 compile.log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF/payload checks 成功；未見 Release build evidence，亦不能把該 APK 當成本輪新診斷 patch 的 build evidence |
+| Android 實機測試 | 使用者回報 WSI source 所在 Debug build 的既有畫面功能正常；新診斷 patch 尚未上機 | tests/debug.log 記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、renderer 初始化兩次、resize recreation、stocking/skirt drag、camera gesture takeover、pause/stop/destroy。此 log 沒有 numeric swapchain format/colorSpace，也沒有 `SESSION_END`；不推斷為 crash 或正常結束。新 marker 尚待重建／實機驗證 |
+| Camera／garment touch input | 使用者回報既有畫面功能正常，現存 log 亦有互動事件 | log 包含 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 與 STOCKING_DRAG／SKIRT_DRAG to camera takeover；本輪不修改 input state machine |
+| Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
+| CPU frame loop | 本輪不變更 | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次不更改 schedule |
 | 視覺／物理驗收 | 尚未完成 | 使用者回報既有畫面功能正常；目前沒有本輪修改後的 matched near/mid/far screenshots。F0、roughness、UV frequencies、moment weights、stretch response 仍是未校準外觀參數；sRGB swapchain attachment 只是 linear-light output/blend 基線，不等於完整材質色彩管理、transmission 或物理校準 |
 
 
@@ -1987,3 +1987,33 @@ CPU scene、solver、derived data、input/picking、camera、C/GLSL/SPIR-V ABI�
 - Parent tests/debug.log 為 181 行，裝置 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177，記錄 depth-tested scene renderer 初始化、resize recreation、stocking/skirt drag、two-finger camera takeover，並正常 SESSION_END status=normal。
 - 兩份 log 沒有記錄實際 swapchain format/colorSpace；亦早於本節 source selector 修改。它們可驗證先前 location-4 shader checkpoint 與既有交互，不可當成此 sRGB selector 的 build/device evidence。
 - 本輪只有 GitHub source/document update；未執行 environment checker、host runners、NDK Debug/Release build、APK package/install、Vulkan validation layer、實機 runtime 或畫面擷取。下一個驗收仍須先 rebuild，從新增 log 確認選擇值，再做 matched near/mid/far image comparison。
+
+## 55. 2026-12-26 Debug WSI output evidence 與 NativeActivity teardown 可觀測性
+
+### 現況與缺口
+
+- 現存 `tests/compile.log` 為 71 行，blob SHA `109c1473af8beb8c29058d979a69205e936252d2`；記錄 NDK r30／API 31／arm64-v8a、`android_vulkan_smoke.c` native compile、shared-library link、Debug APK alignment、v3 signature 與 ELF/payload audit 成功。該 log 提交晚於 WSI sRGB selector source series，但沒有記錄精確 source hash。
+- 現存 `tests/debug.log` 為 271 行，blob SHA `17128512827c419dfae7f7e329b0dfb5431d0e4a`；記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、renderer initialization、resize recreation、stocking/skirt drag、two-finger camera takeover 與 pause/stop/destroy。使用者回報 Debug build 與手機上既有畫面功能正常。
+- WSI source 原先把 numeric format/colorSpace 只輸出至 Android logcat；專案回傳的 `tests/debug.log` 因此無法確認該 pair。log 最後停在 `APP_CMD_DESTROY`，沒有 `SESSION_END`；單憑此截斷不能判定 process crash、cleanup hang 或正常退出。
+- 本次 source 增加 Debug-only `SWAPCHAIN_OUTPUT_CONTRACT` app-owned log，並在 NativeActivity exit cleanup 的 Vulkan、jobs、core 三個階段後寫入 marker。marker 表示相應呼叫區塊已返回，不代表其中每個 Vulkan／pthread destroy API 均成功；API failure 仍應以相應 error log 判讀。
+
+### Source／checker changes
+
+- `src/renderer/vulkan/android_vulkan_smoke.c` 在 swapchain 建立且 selected format/colorSpace 已保存後，使用 `silk_android_debug_log_event` 將兩個 numeric enum 值寫入 `/storage/emulated/0/debug.log`。輸出只在 `SILK_DEBUG` 編譯，不進入 Release。
+- `src/platform/android/android_entry.c` 在 event loop exit 時記錄 cleanup reason，並於 Vulkan destroy、jobs shutdown block、core destroy block 後分別記錄 return marker；原本 `SESSION_END` 仍在所有 cleanup block 之後。
+- `scripts/check_android_env.sh` 驗證 output logger、cleanup markers 存在且順序符合實際 teardown order。
+- 本次不更改 renderer format selection、Vulkan resource owner、queue/fence/semaphore、render pass、shader、GPU/CPU frame work、input ownership、simulation、C/GLSL/SPIR-V ABI、asset 或 Windows/D3D11 source。
+
+### Recursive impact review
+
+- Renderer log helper 在 successful `vkCreateSwapchainKHR`、selected format/colorSpace 寫入 state 之後呼叫；resize/config recreation 會沿現有流程重新建立 swapchain，因此每個成功的 swapchain generation 都會記錄一次。
+- Helper 僅在 Debug 編譯，透過既有 Android debug logger 寫檔；不是 per-frame 路徑，不新增 Vulkan call、allocation、synchronization 或 GPU work。Release 的 Android.mk 不編入 debug logger，且 include/call 受 `SILK_DEBUG` guard 保護。
+- Exit markers 位於 `android_main` 主執行緒的既有 cleanup call 前後，沒有改動 cleanup 順序或 lifecycle state transition；沒有把 marker 寫到 Vulkan teardown 之前，亦沒有提早關閉 logger。
+- `snprintf` buffer 寫入後以回傳長度檢查截斷；log function 原有 null/session-ready guard 仍負責 logger 未啟動時 no-op。
+- Checker 增加靜態 source/order assertions；它們只檢查 source contract，不取代 Bash 執行、NDK compile、runtime log 或 Vulkan validation。
+
+### Verification boundary
+
+- 此對話環境沒有 repository working tree、指定 MSYS2 CLANG64／pinned NDK+SDK，亦沒有連接 adb device；因此沒有執行 environment checker、host regressions、NDK Debug/Release build、APK install 或實機測試。
+- 目前保存的 71-line compile log 與 271-line device log 是本次 Debug-only logger patch 之前的 evidence；不將它們冒充為新 diagnostic code 的驗證。
+- 沒有改寫 `tests/compile.log`、`tests/debug.log` 或實機圖片。下一次手機驗證應檢查 `SWAPCHAIN_OUTPUT_CONTRACT format=... color_space=...`、三個 cleanup markers 與最後的 `SESSION_END`；若缺少其中一段，再依最後一個 marker 縮小調查範圍。
