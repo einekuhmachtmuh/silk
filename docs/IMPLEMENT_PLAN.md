@@ -58,9 +58,9 @@ Canonical HTML：native-d3d11-stable-0.0／silk.html（blob 3d303ec2fd11c47990f9
 
 - Makefile 目前只編譯 src/main.c、src/debug.c、src/renderer.c、src/geometry.c。
 - renderer 建立 NVIDIA hardware adapter、D3D12 device、Direct queue、swapchain、RTV、command objects、fence，執行 clear／Present；尚無 scene draw、PSO、DXIL、texture upload 或 GPU simulation。
-- geometry 有 profile／pelvis／thigh／leg cross-section／periodic cutHeight scalar evaluators；tests/geometry_curve_test.c 有 232 項 HTML function-oracle／invalid-input checks。尚未組成完整 mesh／scene。
+- geometry 有 profile／pelvis／thigh／leg cross-section／periodic cutHeight 與 saddle course mapping scalar evaluators；course mapping 新增四個 API，完整 suite 預期 270 項 HTML function-oracle／invalid-input checks，CI #842 尚待結果。尚未組成完整 mesh／scene。
 - scripts/build.sh 是唯一 build entry。CI 的 Release／Debug build/package pass 不等於 D3D12 scene runtime／visual／performance 驗收。
-- tests/debug.log 記錄 RTX 4060 Laptop、FL 12_2、SM 6.5；其 scope 是 clear／Present bootstrap host QPC，可能包含 fence wait／Present，不是 GPU timestamp 或完整場景效能。tests/compile.log 不存在。
+- tests/debug.log 記錄 RTX 4060 Laptop、FL 12_2、SM 6.5；`frame_loop_wall` scope 為 message pump 後的 resize-if-any＋renderer draw，`renderer_draw_wall` 包含 fence wait、command recording／submission、clear、Present 與 queue Signal。兩者是 clear-only bootstrap 的 host QPC，不是 GPU timestamp 或完整場景效能。tests/compile.log 不存在。
 
 ### 3.3 Active stable source 基線
 
@@ -241,7 +241,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 ### Phase 1 — Geometry scalar dependency chain
 
-已完成 profile、leg cross-section、pelvic／half-pelvis、thighSurface、periodic cutHeight，以及 232 function-oracle／invalid-input checks。下一步 saddleFloor、courseOffset、courseHeight、courseAtHeight → legAzimuth／archOffsets → legPoint／legSectionPoint → tights support／brief separation／rise surface。
+已完成 profile、leg cross-section、pelvic／half-pelvis、thighSurface、periodic cutHeight，以及 saddleFloor、courseOffset、courseHeight、courseAtHeight 四個 course-mapping scalar APIs；新增 38 checks，suite 預期累計 270。Windows UCRT64 workflow #842 正在執行，尚未把測試或 package gate 標為通過。上述仍是 scalar function，未組成完整 mesh／scene。下一步為 legAzimuth／archOffsets、獨立 inguinalRecess 與 seat/fold fields，再完成 legPoint／legSectionPoint，之後才進入 tights support／brief separation／rise surface。
 
 **Gate：** 每個 slice 都要有 HTML line/blob、stable source function、domain／invalid cases、fixed expected outputs、max／RMS error 和 target UCRT64 test result。
 
