@@ -205,7 +205,7 @@ end{aligned}
 ### 已更新
 
 - `ref/TEXTURES_SEARCH.md`：新增 texture source catalogue。初次建立 commit `f6e6b98058bdcb09bcb93c7d96e31651581b3833`；新增館藏照片／搜尋分類索引 commit `e29f1f56e411366f55e5b2351db6186b8488a596`；補入 Du Pont Nylon original packaging photo commit `a73dcd4879fc38d3140deb8eaa82186a05de73e5`；移除重複列項／分類段落並核對作者 metadata 的最後更新 commit `6f5fdacc3ee5860e561a66f1c20c5245d4f3fcf4`。
-- `docs/android/WORK_STATUS.md`：新增 §76，記錄資料搜尋、物理模型研究、現有 shader 狀態與驗證限制。
+- `docs/android/WORK_STATUS.md`：新增 §76，記錄資料搜尋、物理模型研究、現有 shader 狀態與驗證限制（commit `ec41e1050dce8af13fc60a1a1c9e6d68d4128708`）；新增 §77 校正重複項目及作者 metadata（commit `6b92915d0cd1d400a2837aa7783af54c3e80138f`）。
 - `docs/LAST_WORK_REPORT.md`：本文件完整覆寫。
 
 ### 沒有修改
