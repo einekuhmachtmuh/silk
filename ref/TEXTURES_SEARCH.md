@@ -144,7 +144,7 @@
 
 ### 10.2 新增的單纖維／非 hosiery 參考
 
-- **Nylon 40x.JPG** — Edward Dowlman；2005-10-12；1,024 × 768 px；約 532 KB；Wikimedia Commons 檔案頁標示 Public Domain。頁面說明為 40× microscope 下的 nylon fibre，取像地點為 University of Strathclyde Forensic Science Department。這是單纖維形貌參考，不是 hosiery knit；不能由它推斷實際 pantyhose 的 filament count、截面或紗線排列。  
+- **Nylon 40x.JPG** — 頁面依版權聲明推定作者 Edward Dowlman（非 machine-readable author metadata）；EXIF 日期 2005-10-12；1,024 × 768 px；532 KB；Public Domain。頁面說明為 40× magnification 的 nylon micrograph，取像地點為 University of Strathclyde Forensic Science Department；Commons 分類為 microscopic images of textile fibres。這是單纖維形貌參考，不是 hosiery knit；不能由它推斷實際 pantyhose 的 filament count、截面或紗線排列。  
   [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Nylon_40x.JPG)
 - **Conductive Silver material.jpg** 是 silver-plated nylon conductive knit 的 SEM，雖然是 knit，但不是 hosiery，也不是純 polyamide hosiery；只供比較纖維束／loop 層級的形貌。
 
