@@ -740,3 +740,10 @@ gain and thresholds remain uncalibrated visual controls. This source change
 has not yet been built or compared on the target device; matched near/mid/far
 captures under fixed pose, stretch, camera, lighting, exposure and background
 remain the next visual gate.
+
+
+## Verification reconciliation — 2026-12-26
+
+The current saved parent-snapshot tests/compile.log records NDK r30/API 31/arm64-v8a Debug build and link success, Vulkan 1.1 GLSL to SPIR-V 1.3 compilation/validation/reflection with the schema-5 location-4 stretch varying, APK ZIP alignment, v3 signing and payload/ELF audit. The associated 181-line tests/debug.log records the Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 device, depth-tested renderer initialization, swapchain resize recreation, stocking/skirt drag, two-finger camera takeover and normal SESSION_END status=normal. This supersedes the earlier statement that the stretch varying had not yet been built or exercised at runtime.
+
+That evidence covers the stretch-driven periodic lane-weighting source checkpoint. It does not constitute a controlled visual comparison, establish calibrated hosiery optics or identify the actual swapchain output format. The later source change that restricts the swapchain to sRGB nonlinear, blend-capable sRGB attachment formats is not included in those logs and must be rebuilt/tested separately. Fixed near/middle/far captures under identical pose, stretch, camera, lighting, exposure and background remain the next optical acceptance gate. No physical strain, transmission or material-calibration claim is made.
