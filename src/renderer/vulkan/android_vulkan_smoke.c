@@ -17,11 +17,16 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
 #ifndef SILK_DEBUG
 #define SILK_DEBUG 0
+#endif
+
+#if SILK_DEBUG
+#include "android_debug_log.h"
 #endif
 
 #define SILK_ANDROID_VULKAN_LOG_TAG "SilkVulkanSmoke"
@@ -80,6 +85,24 @@ typedef struct SilkAndroidVulkanSmoke
 } SilkAndroidVulkanSmoke;
 
 static SilkAndroidVulkanSmoke silk_android_vulkan_smoke;
+
+#if SILK_DEBUG
+static void silk_android_vulkan_log_output_contract(void)
+{
+	char message[128];
+	const int written = snprintf(
+		message,
+		sizeof(message),
+		"SWAPCHAIN_OUTPUT_CONTRACT format=%d color_space=%d",
+		(int)silk_android_vulkan_smoke.format,
+		(int)silk_android_vulkan_smoke.color_space);
+
+	if (written > 0 && (size_t)written < sizeof(message))
+	{
+		silk_android_debug_log_event(message);
+	}
+}
+#endif
 
 static const char *silk_android_vulkan_result_name(VkResult result)
 {
@@ -1024,6 +1047,9 @@ static int silk_android_vulkan_create_swapchain(void)
 		"Swapchain output contract: format=%d color_space=%d (sRGB nonlinear; color attachment blending supported).",
 		(int)silk_android_vulkan_smoke.format,
 		(int)silk_android_vulkan_smoke.color_space);
+#if SILK_DEBUG
+	silk_android_vulkan_log_output_contract();
+#endif
 	result = vkGetSwapchainImagesKHR(
 		silk_android_vulkan_smoke.device,
 		silk_android_vulkan_smoke.swapchain,
