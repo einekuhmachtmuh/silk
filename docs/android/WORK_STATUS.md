@@ -2420,10 +2420,10 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 ### Source changes
 
 - 新增 src/platform/android/android_image_decode.h／.c：silk_android_image_decode_asset 接收呼叫者已開啟且符合 runtime manifest policy 的 AAsset，以及明確的 encoded bytes／width／height／decoded bytes limits；silk_android_image_release 釋放 CPU pixels 並重設 metadata。
-- Decoder 僅接受靜態圖片；先檢查 AAsset 長度，再建立 decoder，拒絕動畫，驗證寬高與上限，指定 RGBA_8888，取得 minimum row stride，檢查乘法溢位及 decoded byte ceiling，最後才配置與解碼。失敗路徑會刪除 decoder、釋放暫存 memory，且不發布半成品 output。
-- 保存 source ADataSpace（包含可能的 ADATASPACE_UNKNOWN），不要求顏色轉換；記錄 source alpha presence，並要求 unpremultiplied／straight-alpha output。輸出的 CPU buffer 不等於 Vulkan image。
+- Decoder 僅接受靜態圖片；先檢查 AAsset 長度，再建立 decoder，拒絕動畫，驗證寬高與上限，指定 RGBA_8888，取得 minimum row stride，檢查乘法溢位及 decoded byte ceiling，最後才配置與解碼。輸出 struct 必須先零初始化，且不可覆寫仍持有 pixels 的 struct；失敗路徑會刪除 decoder、釋放暫存 memory，且不發布半成品 output。
+- 保存 source ADataSpace（包含可能的 ADATASPACE_UNKNOWN），不要求顏色轉換；AImageDecoder 不提供任意 embedded ICC profile bytes，Unknown 必須保持 unknown，不可猜成 sRGB 或 linear。記錄 source alpha presence，並要求 unpremultiplied／straight-alpha output。輸出的 CPU buffer 不等於 Vulkan image。
 - android/jni/Android.mk 將新 module 加入 LOCAL_SRC_FILES，並加入 public NDK -ljnigraphics dependency。Minimum SDK 31 高於 AImageDecoder API 30 availability floor。
-- scripts/check_android_env.sh schema 3→4：新增 source/header、Android.mk source/link、AAsset length、AImageDecoder static/format/alpha/dataspace/stride/decode/delete 等 static assertions。
+- scripts/check_android_env.sh schema 3→4：新增 source/header、Android.mk source/link、AAsset length、AImageDecoder static/format/alpha/dataspace/stride/decode/delete 與避免覆寫既有 output pixels 的 static assertions。
 
 ### Recursive impact review
 
