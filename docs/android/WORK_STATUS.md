@@ -2499,4 +2499,4 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 - pending owner 若無法清除會留在 Debug renderer state，teardown 在 `vkDestroyDevice` 前重試；仍失敗時保留 device state，下一次 create 不可覆寫。此為 GPU resource lifetime 保護，不代表 device cleanup 已在實機驗證。
 - checker schema 5→6，新增 Debug-only source/guard/order/padded-row/cleanup assertions。同步更新 README、ASSETS、Plan、Detail；`WORK_PROMPT.txt`、Android.mk、build.sh、Application.mk、GLSL/SPIR-V、scene ABI、descriptor/pipeline layout、frame loop、simulation、input/lifecycle、Windows source 與兩份 logs 均未修改。
 - 保存的 build log revision `a6a2359` 已編譯/link uploader helper；device log 同 revision 尚無 smoke event，且不含 core-destroy／SESSION_END。新 smoke caller 是其後的 source change，尚未 build/device verified。
-- 由 GitHub read-back 做 source/document consistency inspection；沒有本地 NDK/Bash/adb，未執行 schema-6 checker、Bash syntax、host tests、NDK/Release build、APK audit 或 device smoke。Phase 4 保持未結案。
+- 由 GitHub read-back 做 source/document consistency inspection；本機有通用 Bash／Clang／git，但沒有 checkout repo、MSYS2 CLANG64、pinned Android NDK／SDK 或 adb device，未執行 schema-6 checker、Bash syntax、host tests、NDK/Release build、APK audit 或 device smoke。Phase 4 保持未結案。
