@@ -156,6 +156,8 @@ end{aligned}
 - **J. Zhu, Z. Montazeri, J.-M. Aubry, L. Yan, A. Weidlich (2023)**, “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” *Computer Graphics Forum*, 42(4), e14894, DOI 10.1111/cgf.14894. 利用 dual-scattering 聚合 fiber→ply→yarn light transport；對即時 rendering 的分層計算有參考價值，但不是 hosiery-specific.
 - **Apoorv Khattar, Jean-Marie Aubry, Ling-Qi Yan, Zahra Montazeri (2026)**, “A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics,” *Computer Graphics Forum*, 45(2), e70356, DOI 10.1111/cgf.70356. 用 parametric stitches、curvature-aware parallax 與 pixel-footprint aggregation 減少大型預烘焙 knit maps；支持本專案探索此類架構，不表示已驗證薄型 hosiery 或本專案樣本。
 - **Yoshi Ohno (2000)**, “CIE Fundamentals for Color Measurements,” NIST publication/conference paper，概述 CIE XYZ、standard illuminants 與物體顏色量測方法；CIE official dataset 為後續光譜轉色依據。
+
+- **Elena Tomovska, Lubod Hes, Koleta Zafirova (2023)**, “Water vapour permeability of nylon pantyhose,” *Hemijska Industrija*, 77(3), 203–210, DOI 10.2298/HEMIND230103019T. The publisher article page and issue contents both spell the second author's name “Lubod Hes”; the journal's About page states that all contributions are peer reviewed. The PDF endpoint could not be opened for page-image verification in this turn, so the earlier secondary note suggesting the title page spells “Lubos Hes” remains unresolved and is not used as the citation authority. [Article metadata](https://www.ache-pub.org.rs/index.php/HemInd/en/article/view/1089) · [Issue contents](https://www.ache-pub.org.rs/index.php/HemInd/en/issue/view/54) · [Peer-review policy](https://www.ache-pub.org.rs/index.php/HemInd/en/about).
 - **Per Edström (2007)**, “Examination of the revised Kubelka-Munk theory: considerations of modeling strategies,” *Journal of the Optical Society of America A*, 24(2), 548–556, DOI 10.1364/JOSAA.24.000548. 本研究針對 dyed paper sheets 與 revised Kubelka–Munk；指出該修正版的不一致，並說原始 KM 可在精度足夠時使用、較高精度需要更高解析 radiative-transfer method。它不是 hosiery 研究，也不能據此宣稱原始 KM 對所有 textile 都無效；對本專案而言應先視為可能的低階 reduced model，再以多角度 hosiery measurements 驗證其適用性。
 
 ### 3.7 回到目前 branch 的 shader
@@ -202,7 +204,7 @@ end{aligned}
 
 ### 已更新
 
-- `ref/TEXTURES_SEARCH.md`：新增 texture source catalogue。初次建立 commit `f6e6b98058bdcb09bcb93c7d96e31651581b3833`；新增館藏照片／搜尋分類索引 commit `e29f1f56e411366f55e5b2351db6186b8488a596`；補入 Du Pont Nylon original packaging photo commit `a73dcd4879fc38d3140deb8eaa82186a05de73e5`。
+- `ref/TEXTURES_SEARCH.md`：新增 texture source catalogue。初次建立 commit `f6e6b98058bdcb09bcb93c7d96e31651581b3833`；新增館藏照片／搜尋分類索引 commit `e29f1f56e411366f55e5b2351db6186b8488a596`；補入 Du Pont Nylon original packaging photo commit `a73dcd4879fc38d3140deb8eaa82186a05de73e5`；移除重複列項／分類段落並核對作者 metadata 的最後更新 commit `6f5fdacc3ee5860e561a66f1c20c5245d4f3fcf4`。
 - `docs/android/WORK_STATUS.md`：新增 §76，記錄資料搜尋、物理模型研究、現有 shader 狀態與驗證限制。
 - `docs/LAST_WORK_REPORT.md`：本文件完整覆寫。
 
