@@ -1,44 +1,30 @@
-## 工作報告：修正 Android Debug build provenance 的 incremental dependency
+# Last Work Report
 
 日期：2026-12-26
-分支：native-armv8-dev
-Source correction commit：fcb16afadb09498c9e49a787756101b01dcafe4b
+Repository：einekuhmachtmuh/silk
+Branch：native-armv8-dev
 
-### 結論
+## 本輪工作
 
-核對最新 tests/compile.log 與 tests/debug.log 後，確認 texture upload smoke 已有 incremental compile／link／APK audit 與兩次實機成功事件；但兩份 log 的 revision 欄位不一致。根因與 revision/tree-state 只透過 LOCAL_CFLAGS 傳遞相符：NDK incremental build 重新編譯 smoke caller，卻未重新編譯保留舊巨集值的 Debug logger object。
+依 `docs/WORK_PROMPT.txt`、`docs/android/IMPLEMENT_PLAN.md`、`docs/android/IMPLEMENT_DETAIL.md` 與 `docs/android/WORK_STATUS.md` 繼續 Phase 4。讀取 Android legacy `SILK_REF.md` 與目前 `silk.html` 的相關 texture/shader 區段後，確認 legacy yarn tile 是描述性參考，不能冒充現有 Android material 或實測褲襪紋理。
 
-已將 provenance 改為 variant-specific generated header dependency，讓 Debug logger 在 header 內容變動時成為 NDK 增量重編的明確依賴；並同步更新 checker 與對應文件。這是 build reliability correction，不是 texture/material integration。
+完成以下 source/documentation 修改：
 
-### Source changes
+1. 在 `src/renderer/vulkan/android_vulkan_smoke.c` 加入 Debug-only `silk_android_vulkan_texture_asset_upload_smoke`。它透過 Activity `AAssetManager` 開啟固定路徑 `textures/rgba8_upload_probe.png`，以既有 bounded AImageDecoder helper 解碼，檢查 2×2 尺寸、opaque/straight-alpha contract、row stride、pixel buffer extent 與預期 RGBA bytes，再呼叫既有同步 `silk_vk_scene_texture_create`。
+2. 解碼 helper 返回後關閉 AAsset；Vulkan synchronous upload 返回後釋放 CPU pixels；暫存 VkImage/view 隨即 destroy。若 cleanup 未能證明完成，沿用既有 pending texture owner，讓 teardown 在 `vkDestroyDevice` 前重試。診斷流程沒有 sampler、descriptor、sampling、readback 或 draw。
+3. 新增 74-byte、2×2、8-bit RGB 診斷 PNG；選用 UNORM 是 byte-pattern upload test，不是 dataspace／材料色彩空間推斷。`scripts/build.sh` 將此單一資產從 Release staging 排除。
+4. `scripts/check_android_env.sh` 升至 schema 8，增加 PNG chunk/CRC/scanline validation，以及 Debug guard、decode limits、AAsset close、CPU buffer release、Vulkan owner、call order、no-draw 與 Release exclusion 檢查。
+5. 更新 `android/ASSETS.md`、README、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、WORK_STATUS 與本報告。`Android.mk` 無需修改，因 decoder/uploader translation units 已列入 source list。未修改 `tests/compile.log` 或 `tests/debug.log`。
 
-- scripts/build.sh：在執行 ndk-build 前，於該 variant 的 NDK_OUT/generated/silk_build_provenance.h 產生 source revision 與 working-tree state。先寫 temporary file，僅在內容不同時才以同目錄 rename 替換，避免每次 build 無條件觸發重編。
-- android/jni/Android.mk：將 $(NDK_OUT)/generated 加入 LOCAL_C_INCLUDES；移除原本透過 CFLAGS 傳遞 revision/tree-state 的方式。
-- src/platform/android/android_debug_log.c：Debug logger conditional include generated header；若直接執行未經 scripts/build.sh 的 ndk-build，保留 unknown fallback，避免來源標記被誤稱為有效 provenance。
-- scripts/check_android_env.sh：checker schema 6→7，檢查 generated-header path、內容比較／原子替換、Android.mk include path、logger include 與 fallback macros。
-- 未修改 tests logs、Android asset payload、AImageDecoder/uploader implementation、Vulkan renderer、shader/SPIR-V、C/GLSL ABI、descriptor/pipeline layout、simulation、input、lifecycle 或 Windows/D3D11 source。
+## 最新既有證據（早於本輪 source change）
 
-### Recursive impact review
+- `tests/compile.log`：102 行，blob `d8686dd16716319d167ddeccc3be6d3631fd1022`；記錄 source revision `fb7dc7894443451045466d9b8f5661713bb538d6`、working tree dirty、checker schema 7、NDK r30／API 31／arm64-v8a、SPIR-V ABI validation、NDK native compile/link、APK alignment/signing 與 APK/ELF audit 成功。
+- `tests/debug.log`：217 行，blob `5d58e686f7320b34ebb991fa6af105ed52d5bae7`；Build revision 同為 `fb7dc7894443451045466d9b8f5661713bb538d6`，共 4 筆舊版 `TEXTURE_UPLOAD_SMOKE status=success`。另有 renderer/swapchain、touch/camera takeover 與 lifecycle events。
+- 兩份 log 的 source revision 現在一致；device log 沒有 `SESSION_END` 或 core-destroy marker。最後清理事件不足以判斷 crash，也不足以宣稱完整正常退出。
+- 使用者回報最新既有畫面功能正常；本輪未新增實機截圖。
 
-- Build order：source revision/tree state 仍在 preflight 階段擷取；generated header 在 ndk-build 前完成，且位於 Debug/Release 各自的 NDK output tree，沒有污染 tracked source 或 APK asset staging。
-- Incremental dependency：Debug logger 的 include 讓 compiler dependency generation 能追蹤 header；只有 header 內容變動才更新其 timestamp，預期可觸發 android_debug_log.c 重編。這個 make/Clang 行為仍需由目標 NDK 實測確認。
-- Release：android_debug_log.c 仍只在 SILK_DEBUG=1 source list 中編譯；Release 不依賴 logger/header內容，也沒有新增 runtime work。
-- Portability：header 只有受 Git SHA regex 驗證的 40 位 hex commit 與由 porcelain status 導出的 clean|dirty token；沒有把任意 working-tree text 注入 C string。直接 ndk-build 缺少 header 時保留明確 unknown 值。
-- Runtime/rendering：本次不改 renderer、frame loop、GPU resource lifetime、scene ABI、asset path、shader 或互動狀態，因此不新增 per-frame 或可見畫面行為。
+## 驗證界線與未完成事項
 
-### Current build/device evidence (before this correction)
+本輪只進行 GitHub source/documentation edits 與 read-back。沒有在目前工作環境執行 schema-8 checker、host tests、Clang/NDK compile/link、APK staging/signature/ELF audit、install 或 device test。故不能宣稱新 AAsset decode/upload smoke 已編譯或成功執行；現有 logs 僅涵蓋上一版 in-memory upload smoke。
 
-- tests/compile.log（73 行，blob abb0935efa65c8d0899ce77f3a8f67b1b1cc8f0b）記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30／API 31／arm64-v8a。NDK incremental output 列出 android_vulkan_smoke.c compile、libsilk_android.so link、APK ZIP alignment、v3 signing 與 APK／ELF audit 成功。這不是 clean/full rebuild。
-- tests/debug.log（180 行，blob 1bf668d5a55c7733b54dbd33c96a0b97d3bbb280）記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177，含兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle events。
-- device log header 的 Build revision 是 a6a23595d0d4d3ef7804e8ea397db3a05bead1e3，與 compile log 的 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa 不同。故 smoke 的 device success events 有保存，但不可用該 logger header 證明 APK 的完整 source revision。最後只有 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy，沒有 SESSION_END 或 core-destroy marker；不推斷 crash 或完整正常退出。
-- 使用者另回報本次安裝後既有實機畫面功能正常；本次沒有新增實機圖片。此使用者回報與 log 中可觀察事件分開記錄。
-
-### Files / documents updated
-
-scripts/build.sh, scripts/check_android_env.sh, android/jni/Android.mk, src/platform/android/android_debug_log.c, README.md, android/ASSETS.md, docs/android/IMPLEMENT_PLAN.md, docs/android/IMPLEMENT_DETAIL.md, docs/android/WORK_STATUS.md, docs/LAST_WORK_REPORT.md。
-
-### Verification boundary / next gate
-
-本次只完成 GitHub source read-back、內容修改與文件一致性檢查；執行環境沒有此 repo 的 local checkout、MSYS2 CLANG64、pinned Android NDK/SDK 或 adb device。因此沒有執行 schema-7 checker、bash -n、host regression、clean Debug build、incremental provenance rebuild、Release build、APK audit 或實機測試。沒有改寫或偽造 tests/compile.log／tests/debug.log。
-
-下一個必要驗收是使用既定 MSYS2 CLANG64／NDK：在同一工作樹先執行 schema-7 preflight，再執行 Debug incremental build，確認輸出明確重編 android_debug_log.c；安裝後確認 device log 的 Build revision/tree state 與 build-config／compile log 相同。另須跑 Release build 確認 logger 仍被排除。Phase 4 仍未完成：AAsset decode-to-upload call path、texture payload、sampler/material descriptor/binding、texture sampling/draw、skin/yarn shadows 與 optical/visual acceptance 仍待實作。
+本輪仍未完成 Phase 4：沒有 hosiery/product texture、正式 asset manifest、sampler、material descriptor/binding、shader sampling/draw、skin/yarn shadows、完整色彩管理或光學/物理校準。新 diagnostic PNG 不代表材料資產或可見畫面改變。
