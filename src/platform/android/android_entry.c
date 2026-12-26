@@ -740,21 +740,42 @@ void android_main(struct android_app *app)
 		}
 	}
 
+#if SILK_DEBUG
+	{
+		char message[160];
+		const int written = snprintf(
+			message,
+			sizeof(message),
+			"EXIT_CLEANUP_BEGIN reason=%s",
+			exit_reason);
+		if (written > 0 && (size_t)written < sizeof(message))
+		{
+			silk_android_debug_log_event(message);
+		}
+	}
+#endif
 	silk_android_input_cancel(
 		&silk_android_input_state, &silk_android_core);
 	silk_android_stop_frame_loop();
 	silk_android_vulkan_smoke_destroy();
+#if SILK_DEBUG
+	silk_android_debug_log_event("EXIT_CLEANUP_STAGE call_returned=vulkan_destroy");
+#endif
 	if (silk_android_jobs_ready)
 	{
 		silk_jobs_shutdown();
 		silk_android_jobs_ready = 0;
 	}
+#if SILK_DEBUG
+	silk_android_debug_log_event("EXIT_CLEANUP_STAGE returned=jobs_shutdown_block");
+#endif
 	if (silk_android_core_ready)
 	{
 		silk_core_app_destroy(&silk_android_core);
 		silk_android_core_ready = 0;
 	}
 #if SILK_DEBUG
+	silk_android_debug_log_event("EXIT_CLEANUP_STAGE returned=core_destroy_block");
 	silk_android_debug_log_finish(exit_reason);
 #endif
 	__android_log_write(
