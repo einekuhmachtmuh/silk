@@ -2221,6 +2221,8 @@ The Android copies under `docs/android/` are the authoritative files per `docs/a
 
 ## 62. 2026-12-26 Two-sided HOSIERY micro-normal orientation
 
+Implementation commit: `ee37fc4f1f1f148696646b26390e746a432dd724`.
+
 ### Evidence reviewed
 
 - Read all three current `debug3` images: `tests/test_hosiery_debug3_close.jpg`, `tests/test_hosiery_debug3_middle.jpg`, and `tests/test_hosiery_debug3_far.jpg`. The actual middle filename uses `hosiery`; the user-message spelling `hosuery` is not present in the branch.
