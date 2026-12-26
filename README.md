@@ -20,7 +20,7 @@
 | Vulkan scene renderer | Vulkan 1.1 surface/swapchain、depth attachment、GLSL/SPIR-V shader modules、graphics pipeline、per-frame UBO/descriptors、frame slots、GPU geometry 與 indexed draw source |
 | HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；仍有未校準的 rendering controls |
 | AImageDecoder | bounded AAsset decoder；ANDROID_BITMAP_FORMAT_RGBA_8888 請求對應 framework-native N32 byte layout，可能是 RGBA 或 BGRA，helper 不會轉成 canonical RGBA |
-| Vulkan texture upload | 同步 upload owner 已支援 RGBA/BGRA UNORM/SRGB；caller 必須傳入與 source byte order 和 color-space semantics 相符的 VkFormat；本輪 source 尚未 build/device test |
+| Vulkan texture upload | 同步 upload owner 支援 RGBA/BGRA UNORM/SRGB；schema-9 build 有 compile/link evidence，device log 有 RGBA8 padded-row in-memory smoke success；AAsset smoke 尚未進入 uploader，BGRA asset-upload 路徑仍待驗證 |
 | Diagnostic asset | 2×2 red/green/black/white RGB fixture；Debug-only AAsset→decode→upload smoke，Release staging 排除；不是 hosiery/material texture |
 | Texture/material integration | 尚未完成：無產品褲襪 texture、正式 runtime asset manifest、sampler、material descriptor/binding、sampling/draw 或完整色彩管理 |
 | Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準 |
