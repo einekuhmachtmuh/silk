@@ -184,13 +184,13 @@ def main():
     frag.uniform()
     frag.push()
     vert.locations(SC_INPUT, {0: 3, 1: 3, 2: 2, 3: 4})
-    vert.locations(SC_OUTPUT, {1: 3, 2: 3, 3: 2, 4: 1})
-    frag.locations(SC_INPUT, {1: 3, 2: 3, 3: 2, 4: 1})
+    vert.locations(SC_OUTPUT, {1: 3, 2: 3, 3: 2, 4: 1, 5: 3})
+    frag.locations(SC_INPUT, {1: 3, 2: 3, 3: 2, 4: 1, 5: 3})
     frag.locations(SC_OUTPUT, {0: 4})
 
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = [
-        "schema_version=6",
+        "schema_version=7",
         "target_environment=vulkan1.1",
         "spirv_version=1.3",
         f"ndk_revision={clean(args.ndk_revision)}",
@@ -203,9 +203,10 @@ def main():
         "scene_abi_version=3",
         "vertex_stride=48",
         "shader_vertex_inputs=location0:vec3;location1:vec3;location2:vec2;location3:vec4",
-        "shader_vertex_outputs=location1:vec3;location2:vec3;location3:vec2;location4:float",
-        "shader_fragment_inputs=location1:vec3;location2:vec3;location3:vec2;location4:float",
+        "shader_vertex_outputs=location1:vec3;location2:vec3;location3:vec2;location4:float;location5:vec3",
+        "shader_fragment_inputs=location1:vec3;location2:vec3;location3:vec2;location4:float;location5:vec3",
         "varying_semantic_location4=hosiery-visual-stretch;source=vertex-auxiliary.w",
+        "varying_semantic_location5=world-position;source=vertex-body-model-times-position;consumer=hosiery-fragment-derivative-bump",
         "pipeline_vertex_attribute_0=R32G32B32_SFLOAT;offset=0;semantic=position",
         "pipeline_vertex_attribute_1=R32G32B32_SFLOAT;offset=12;semantic=normal",
         "pipeline_vertex_attribute_2=R32G32_SFLOAT;offset=24;semantic=uv",

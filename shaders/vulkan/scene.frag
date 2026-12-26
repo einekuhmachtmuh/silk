@@ -25,6 +25,7 @@ layout(location = 1) in vec3 in_world_normal;
 layout(location = 2) in vec3 in_world_wale;
 layout(location = 3) in vec2 in_uv;
 layout(location = 4) in float in_visual_stretch;
+layout(location = 5) in vec3 in_world_position;
 layout(location = 0) out vec4 out_color;
 
 vec2 silk_filtered_periodic_moments(float phase, float footprint)
@@ -156,14 +157,57 @@ void main()
 		float visual_stretch = clamp(in_visual_stretch, 0.0, 5.0);
 		float stretch_wale_weight =
 			0.55 * smoothstep(0.65, 1.8, visual_stretch);
+		float course_wale_mean = 0.53 * course_moments.x + 0.47 * wale_moments.x;
 		float knit_mean = mix(
-			0.53 * course_moments.x + 0.47 * wale_moments.x,
+			course_wale_mean,
 			wale_moments.x,
 			stretch_wale_weight);
 
+		/*
+		 * Differentiate the filtered periodic signal analytically. Footprint
+		 * attenuation is held constant over this derivative quad; avoid second
+		 * derivatives of fwidth() output.
+		 */
+		float course_filter = exp(-3.2 * course_footprint * course_footprint);
+		float wale_filter = exp(-3.2 * wale_footprint * wale_footprint);
+		vec2 course_phase_gradient = vec2(dFdx(course_phase), dFdy(course_phase));
+		vec2 wale_phase_gradient = vec2(dFdx(wale_phase), dFdy(wale_phase));
+		vec2 course_mean_gradient =
+			-SILK_KNIT_TAU * sin(SILK_KNIT_TAU * course_phase) *
+			course_filter * course_phase_gradient;
+		vec2 wale_mean_gradient =
+			-SILK_KNIT_TAU * sin(SILK_KNIT_TAU * wale_phase) *
+			wale_filter * wale_phase_gradient;
+		vec2 course_wale_gradient =
+			0.53 * course_mean_gradient + 0.47 * wale_mean_gradient;
+		vec2 stretch_gradient = vec2(
+			dFdx(stretch_wale_weight), dFdy(stretch_wale_weight));
+		vec2 knit_mean_gradient = mix(
+			course_wale_gradient, wale_mean_gradient, stretch_wale_weight) +
+			(wale_moments.x - course_wale_mean) * stretch_gradient;
+
+		vec3 shading_normal = normal;
+		vec3 position_dx = dFdx(in_world_position);
+		vec3 position_dy = dFdy(in_world_position);
+		vec3 across = cross(position_dy, normal);
+		vec3 along = cross(normal, position_dx);
+		float area = dot(position_dx, across);
+		if (abs(area) > 1.0e-10 && !isnan(area) && !isinf(area))
+		{
+			vec3 micro_slope =
+				(across * knit_mean_gradient.x + along * knit_mean_gradient.y) *
+				sign(area) / max(abs(area), 1.0e-10);
+			float micro_slope_length = length(micro_slope);
+			if (!isnan(micro_slope_length) && !isinf(micro_slope_length))
+			{
+				micro_slope *= 0.0014 / max(1.0, micro_slope_length * 0.0035);
+				shading_normal = normalize(normal - micro_slope);
+			}
+		}
+
 		vec3 view_direction = normalize(-frame_data.camera_forward.xyz);
 		lit_color = silk_hosiery_dielectric_lighting(
-			normal,
+			shading_normal,
 			in_world_wale,
 			view_direction,
 			light_direction,

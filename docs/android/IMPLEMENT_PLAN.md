@@ -784,3 +784,12 @@ Every Debug／Release build must identify the source snapshot separately from to
 The working-tree marker is deliberately coarse: `clean` means no tracked or untracked changes were reported by `git status --porcelain --untracked-files=all` at the capture point; `dirty` means one or more were present. It does not serialize the diff or claim that a dirty build can be reconstructed from the commit alone. This metadata is diagnostic provenance, not a build cache key or source-integrity guarantee.
 
 The source-provenance addition does not change the NDK target, ABI, Android API level, optimization flags, shader pipeline, APK package/signing flow or Release runtime. Static checker assertions are necessary but do not substitute for a fresh Debug／Release build and device-log inspection.
+
+
+## 33. 2026-12-26 Footprint-filtered HOSIERY micro-normal response
+
+- Reuse the existing course/wale periodic means and stretch blend as a filtered height-like appearance signal; analytically differentiate the phase and stretch blend without differentiating `fwidth` output.
+- Forward world position from vertex to fragment location 5. In the uniform HOSIERY material branch, combine the filtered height gradient with `dFdx/dFdy(world_position)` to form a screen-space tangent-plane slope and perturb only the shading normal.
+- Guard degenerate projected area and non-finite slope length. Bound the provisional slope with the legacy `silk.html` coefficients 0.0014 and 0.0035; treat them as uncalibrated visual priors, not physical yarn relief.
+- Keep the geometric mesh, C vertex/frame ABI, scene ABI v3, descriptors, render passes, alpha/blend/depth state, simulation, input and resource ownership unchanged. Shader-interface manifest advances to schema 7 and reflects location-5 `vec3` on both stages. The shared shader interface may interpolate location 5 for opaque draws too; measure this cost on the target GPU.
+- Acceptance requires a fresh pinned SPIR-V 1.3 build/reflection and matched near/mid/far captures under fixed pose, stretch, camera, light, exposure and background. The current close-up alone cannot establish a visual improvement; no physical calibration claim is made.

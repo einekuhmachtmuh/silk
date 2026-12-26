@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-> **最新狀態（2026-12-26）：**目前保存的 `tests/compile.log` 為 98 行（blob `a423f30a9f4a8233154dd4bcf471ef084078fa11`），記錄 NDK r30 `30.0.16248370`、API 31／arm64-v8a、Vulkan GLSL→SPIR-V 1.3 reflection、native compile/link、APK ZIP alignment、v3 signing 與 payload／ELF audit 成功。`tests/debug.log` 為 138 行（blob `0f7275344d5378c4a625bb076776c0ad7c68f306`），記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、renderer init／resize、兩代 swapchain 的 `format=43 color_space=0`、HOSIERY drag、camera takeover、cleanup markers 及 `SESSION_END status=normal`。兩份 log 的 build revision 為 `fad39d3155ad9c80532730195438d096969b00de`、working tree state 為 `dirty`；因此它們是 parent source 的 build/device evidence，不可當成本節新 schema-6 shader 的驗證。使用者另回報既有畫面功能正常。當前 HOSIERY alpha proxy 分離與文件更新尚待新 build／實機測試；最新狀態以本文末尾 §56 為準。
+> **最新狀態（2026-12-26）：**目前 `tests/compile.log` 為 80 行（blob `6d3ae5139cca5fe15ae27377919b7eb28e000835`），記錄 NDK r30 `30.0.16248370`、API 31／arm64-v8a、shader manifest schema 6 的 SPIR-V 1.3 reflection、native compile/link、APK ZIP alignment、v3 signing 與 ELF／payload audit 成功；build source revision=`78a1e69708cd203079452e7a0a26e37dbde32ccc`。最新 `tests/debug.log` 為 303 行（blob `a1ed7b959a494367805360fbe2501206f7ec54b2`），但其 header 仍是 build revision `fad39d3155ad9c80532730195438d096969b00de`，故不能證明該 APK 的裝置執行。它記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、swapchain `format=43 color_space=0`、HOSIERY drag、camera takeover，以及退出時最後只到 `call_returned=vulkan_destroy`；使用者說明以返回鍵加工作列強制滑除 APK，故沒有 `SESSION_END` 不作 crash 判定。`tests/test_shader_debug2.jpg` 已讀取，但只有單張近距離截圖，不能作 near/mid/far acceptance。當前 schema-7 micro-normal source 尚未建置／上機；最新狀態以本文末尾 §57 為準。
 
 本 branch 由指定的 Windows stable branch 建立。下方歷史狀態表與日期化 checkpoint 需依各自驗證時間解讀；目前保存的兩份 log 對應 build revision `fad39d3155ad9c80532730195438d096969b00de`（working tree=dirty），並不覆蓋本輪 schema-6 source。現行實作缺口與本輪變更以本文末尾 §56 為準。
 
@@ -21,16 +21,16 @@
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取目前 `tests/compile.log`（98 行；blob SHA `a423f30a9f4a8233154dd4bcf471ef084078fa11`）與 `tests/debug.log`（138 行；blob SHA `0f7275344d5378c4a625bb076776c0ad7c68f306`）；本輪保留原始 log 不改寫 |
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取目前 `tests/compile.log`（80 行；blob SHA `6d3ae5139cca5fe15ae27377919b7eb28e000835`）與 `tests/debug.log`（303 行；blob SHA `a1ed7b959a494367805360fbe2501206f7ec54b2`）；本輪保留原始 log 不改寫 |
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成 | 本輪完成 HOSIERY preview coverage／transmission 參數語意分離及 checker/document synchronization；不改 NativeActivity、input、CPU simulation、vertex/frame UBO、render order 或 frame synchronization。新 shader schema-6 尚未建置 |
-| Android ndk-build target | parent source Debug build/link/package 成功；本輪 schema-6 source 尚待重建 | 98 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3 reflection、native compilation/link、APK alignment、v3 signing 與 ELF／payload audit；build revision=`fad39d3155ad9c80532730195438d096969b00de`、working tree=`dirty`。log 不含本輪 shader schema-6 修改，亦不是 Release build 或 warning-free 的完整證據 |
+| source 平台相依盤點 | 完成 | 本輪新增 HOSIERY filtered periodic micro-normal；遞迴檢查 vertex/fragment varying、world-position transform、geometry UV、frame-slot geometry upload、shader reflection、Android build checker 與透明 draw path。C scene ABI、vertex stride、frame UBO、simulation、input、render order 與 frame synchronization 不變。新 shader schema-7 尚未建置 |
+| Android ndk-build target | schema-6 Debug build/link/package 成功；schema-7 source 尚待重建 | 80 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3 reflection、native compilation/link、APK alignment、v3 signing 與 ELF／payload audit；build revision=`78a1e69708cd203079452e7a0a26e37dbde32ccc`、working tree=`dirty`。這是使用者交付的實際建置紀錄；不是本輪 schema-7 或 Release evidence |
 | NativeActivity glue warnings | parent source 有 compile/link success evidence；warning-free 未證實 | 保存 log 是摘要而非完整 compiler stdout/stderr；本輪沒有執行新 NDK build，不能宣稱 schema-6 source 無 warnings |
 | Android C source port | CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 已 source-integrated | 48-byte vertex auxiliary 的 HOSIERY `stretch.w` 由既有 CPU derived-data、geometry packer、frame-slot snapshot 傳入；本輪只更改 fragment material alpha 的預覽語意與 C 設定值，不改 struct 欄位、offset、stride 或 UBO |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
 | Vulkan renderer | parent source 已有 Debug build／裝置執行紀錄；本輪 shader 尚未重建 | 138 行 `tests/debug.log` 記錄 renderer init 與 resize recreation，兩代 swapchain 均為 `format=43 color_space=0`，並有 HOSIERY drag、camera takeover 與 normal teardown。新 alpha proxy source 未被該 log 覆蓋 |
-| Android APK | parent schema-5 Debug APK package audit 成功；本輪 schema-6 尚未封裝 | 98 行 compile log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload checks 成功；沒有 Release build evidence，也不能把該 APK 當成本輪 shader 的 package evidence |
-| Android 實機測試 | parent source 已有裝置互動紀錄；使用者確認既有畫面功能正常；本輪未上機 | 138 行 `tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、兩代 renderer／swapchain 初始化、HOSIERY drag、camera takeover、pause/stop/term-window/destroy、三個 cleanup return markers 與 `SESSION_END status=normal`。新 preview parameter source 尚待重新安裝與實機驗收 |
+| Android APK | schema-6 Debug APK package audit 成功；schema-7 尚未封裝 | 80 行 compile log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload checks 成功；沒有 Release build evidence，也不能把該 APK 當成本輪 schema-7 的 package evidence |
+| Android 實機測試 | 使用者回報 schema-6 Debug APK 已上機並提供近距離截圖；log provenance 不符 | 303 行 `tests/debug.log` 的 header 仍是 build revision `fad39d3155ad9c80532730195438d096969b00de`，不是 compile.log 的 `78a1e697...`；故不作 schema-6 裝置驗證。最後停在 Vulkan destroy marker；依使用者說明強制滑除時缺少 `SESSION_END` 不代表 crash。最新 `test_shader_debug2.jpg` 僅一張近距離圖，不足以驗收多尺度外觀 |
 | Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY drag 與 camera takeover | 最新 debug.log 記錄 `STOCKING_DRAG`、`BLOCKED` 與 `CAMERA_GESTURE_TAKEOVER`；本輪不修改 input state machine。SKIRT_DRAG 的本輪人工測試由使用者確認，未出現在這份 log 的事件紀錄中 |
 | Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
 | CPU frame loop | 本輪不變更 | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次不更改 schedule |
@@ -2064,3 +2064,28 @@ The preceding 72-line `tests/compile.log` and 225-line `tests/debug.log` verify 
 ### Verification boundary
 
 目前保存的 98-line compile log 與 138-line device log 對應 parent build revision `fad39d3155ad9c80532730195438d096969b00de`、working tree state `dirty`；其 shader manifest 為 schema 5。它們記錄 parent Debug compile/link/package 及 Xiaomi Android 12／Mali-G57 renderer、resize、輸入與正常 teardown，但**不驗證本節 schema-6 source**。本輪沒有可用的 repository working tree、指定 MSYS2 CLANG64／NDK／SDK 或 adb 裝置，因此未執行 environment checker、host regression、glslc、spirv-val/reflection、NDK Debug／Release、APK packaging/install 或手機視覺比較。保留既有 `tests/compile.log` 與 `tests/debug.log` 原樣；本節不得標為 build/device PASS。
+
+
+## 57. 2026-12-26 HOSIERY footprint-filtered micro-normal
+
+### Source changes
+
+- `shaders/vulkan/scene.vert` adds location-5 `out_world_position` from the existing `body_model * position` result; `scene.frag` receives the matching `vec3` input.
+- `scene.frag` derives the filtered periodic height gradient analytically from course/wale phase derivatives and the smooth stretch blend. The Gaussian footprint attenuation is held constant over the local derivative quad; no derivative is taken of `fwidth()` output.
+- A screen-space cotangent construction combines the scalar gradient with world-position derivatives, guards near-zero projected area and non-finite slope length, and applies the legacy provisional `0.0014` / `0.0035` slope bound before perturbing the HOSIERY shading normal.
+- `scripts/check_vulkan_shader_abi.py` advances manifest schema 6 → 7 and requires location-5 `vec3` on vertex output/fragment input. `scripts/check_android_env.sh` checks the source, gradient and reflection-manifest contract.
+- Update IMPLEMENT_DETAIL §22.24, IMPLEMENT_PLAN §33, HOSIERY_DENIER_AND_RENDERING checkpoint, and VULKAN_GL_OPT_GUIDE derivative note. `LAST_WORK_REPORT.md` records this round.
+
+### Recursive impact review
+
+- Stocking UVs are generated as normalized circumferential/axial grid coordinates, copied by `renderer_scene.c` and `scene_geometry_pack.c`, uploaded by the existing fence-owned vertex buffer, and consumed by the existing location-2/3 UV path. No UV producer or geometry topology is changed.
+- World position is computed by the same vertex-stage `body_model * position` transform already used for `gl_Position`; only a new varying is added. No C vertex field, stride, vertex input attribute, scene ABI v3, 176-byte UBO, 32-byte push constants, descriptor, pipeline layout, draw count, frame slot, synchronization, blend/depth state, far/near sort, back/front pipeline or lifecycle changes.
+- Derivative bump calculations execute only in the uniform HOSIERY branch. The location-5 varying is part of the shared shader interface and may still be interpolated for opaque draws; its Mali-G57 cost remains unmeasured. Opaque Lambert shading does not consume the value. Geometric vertex positions, normals, CPU simulation, contact, picker, drag and skirt are unchanged.
+- The coefficient pair is copied from the audited legacy shader's filtered yarn relief path as a visual prior; it is not a measured physical yarn height or normal distribution. No calibrated optical or mechanical claim is made.
+
+### Verification boundary
+
+- The current 80-line `tests/compile.log` proves schema-6 GLSL/SPIR-V reflection, arm64-v8a native compile/link, Debug APK signing/alignment and ELF/payload audit at source revision `78a1e69708cd203079452e7a0a26e37dbde32ccc`.
+- The 303-line `tests/debug.log` header reports `fad39d3155ad9c80532730195438d096969b00de`; it is not provenance-matched to that build. It records the Xiaomi Vulkan renderer, HOSIERY drag and camera takeover. It ends after `call_returned=vulkan_destroy`; the user states the APK is removed with Back plus task-switcher swipe, so missing `SESSION_END` is not independently classified as a crash.
+- `tests/test_shader_debug2.jpg` is a single close-up and does not supply controlled near/mid/far, fixed-light or matched-pose comparisons.
+- This execution environment has GitHub source access but no checked-out worktree, pinned MSYS2 CLANG64/NDK/SDK or adb device. No schema-7 GLSL compile, SPIR-V validation/reflection, environment checker, host regression, Debug/Release build, APK installation or device capture was executed. Existing logs/images are preserved unchanged.
