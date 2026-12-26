@@ -1,8 +1,8 @@
 SILK D3D12 工作狀態快取
-更新日期：2026-12-25（Asia/Taipei）
+更新日期：2026-12-26（Asia/Taipei）
 Repository：einekuhmachtmuh/silk
 工作分支：native-d3d12-rtx4060-dev
-本次開始時 HEAD：6b2ccba4017abe2bb13832fee8a3a3b5e74ca92c
+本次狀態基準 HEAD：9296fbe4373070e2ad9e684c04090e694d026786
 D3D11 移植來源：native-d3d11-stable-0.0
 Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 
@@ -12,30 +12,31 @@ Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 - D3D12 correctness 先於 GPU 化及 aggressive optimization；CPU reference 是第一階段 authoritative simulation state。
 
 已核對
-- 指定文件 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、D3D_12_RTX4060_OPT_GUIDE。
-- Target Makefile／scripts/build.sh／main.c／renderer.c／geometry.c 與現有 tests。
-- Stable branch HEAD/tree、Makefile、build.sh、scene／fixed-step source、geometry／stocking／skirt／renderer／input／camera／pose／resource／jobs／wool modules、六個 HLSL files、compile.log／debug.log。
-- Stable rise graph 在 geometry.c；patch BFS／stocking solver 在 stocking.c；skirt CPU solver 在 skirt.c；不存在 stable stitch.c、renderer_draw.c 或 cloth_cs.hlsl。
+- 完整閱讀 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、D3D_12_RTX4060_OPT_GUIDE。
+- target tree、Makefile、scripts/build.sh、main.c、renderer.c、debug.c、geometry.c／h、geometry_curve_test.c、Windows UCRT64 workflow。
+- active stable source tree、geometry.c／h、HTML canonical blob 與 course／leg geometry 相關區段。
+- Stable rise graph 在 geometry.c；patch BFS／stocking CPU solver 在 stocking.c；skirt solver 在 skirt.c；無 stable stitch.c、renderer_draw.c 或 cloth_cs.hlsl。
 - Stable fixed-step order：clear transient contact → body swing → stocking CPU step（含 collision／moved-node contact deposit）→ skirt CPU step。
-- Stable tights-support finite differences：angular ±0.002、vertical ±0.001；body pose/reflex、camera basis pan、CPU picking、per-leg 1024×1024 yarn shadow 已存在。
-- Stable compile.log：3,388,966 assertions、113 fixed-step serial/parallel matches、jobs/wool、17/17 Win32 input checks、SM5 VS/PS. All are D3D11-only evidence.
-- Target only builds debug.c/main.c/renderer.c/geometry.c; clear/Present bootstrap only. Target debug.log records RTX 4060 Laptop/FL12_2/SM6_5 but no complete scene; target compile.log absent.
+- Stable tights-support finite differences：angular ±0.002、vertical ±0.001；body pose/reflex、camera-basis pan、CPU picking、per-leg 1024×1024 yarn shadow 已存在。
+- Stable compile.log：3,388,966 assertions、113 fixed-step serial/parallel matches、jobs/wool、17/17 Win32 input checks、SM5 VS/PS；全部是 D3D11-only evidence。
+- Target 目前只有 debug.c/main.c/renderer.c/geometry.c，geometry scalar API 尚未組成完整 mesh／scene；無 target tests/compile.log。
+- Target tests/debug.log 存在；記錄 RTX 4060 Laptop、FL12_2、SM6_5、process exit 0。QPC frame_loop scope 是 resize_if_any_plus_renderer_draw；renderer_draw scope 包含 fence wait、command recording／submission、clear、Present 與 queue Signal。它是 clear-only bootstrap 的 host wall-time，不是 GPU timestamp 或 scene timing。
+- workflow windows-ucrt.yml 的 test job 只編譯／執行 geometry_curve_test.exe，並建置 Release／Debug packages；不啟動 D3D12 application。
 
-本次文件變更
-- 新增 docs/MIGRATION_MAP.md：active stable source map、scene/fixed-step dependency、shader/test mapping、per-slice workflow。
-- 更新 docs/IMPLEMENT_PLAN.md：從 foundation-from-scratch 改為 stable→D3D12 staged migration；修正 authoritative owner、fixed-step order、shader inventory、phase gates。
-- 更新 docs/IMPLEMENT_DETAIL.md：active source map 修正；保留舊 foundation audit 但標示歷史；新增 §21 stable source facts。
-- 更新 docs/SILK_REF.md：canonical HTML branch、active stable source index、historical-vs-current boundary。
-- 重寫 docs/LAST_WORK_REPORT.md。
-- 未修改 C/HLSL、Makefile、build scripts、WORK_PROMPT、naming、LaTeX rules 或 optimization guide。
+本次工作起點
+- HEAD 9296fbe4373070e2ad9e684c04090e694d026786；該 commit 只將 IMPLEMENT_DETAIL §14 明確標示為 historical foundation branch mapping。
+- 前一份 LAST_WORK_REPORT 的起始 HEAD 及本 WORK_STATUS 記載的 6b2ccba 是過期快取；本次以 branch HEAD 和目前檔案為準。
+- Phase 1 已有 profile、leg cross-section、pelvic／half-pelvis、thighSurface、periodic cutHeight 與 232 checks。
+- HTML L39372-L39394 的下一個 source slice：saddleFloor、courseOffset、courseHeight、courseAtHeight；後續才是 legAzimuth／archOffsets、legPoint／legSectionPoint。
+- stable geometry.c 對應功能包括 sample_saddle_floor、sample_leg_course_offset、sample_tights_course 的 course-height correction；target 應依 HTML 行為建立獨立純 C scalar API，不移植 D3D11 resource／API。
 
-下一個 implementation order
-1. Finish geometry scalar chain: saddleFloor/courseOffset/courseHeight/courseAtHeight → legAzimuth/archOffsets → legPoint/legSectionPoint → tights support/mesh.
-2. Port scene build/topology using stable dependency order and transactional cleanup.
-3. Port CPU stocking/skirt/body-pose/camera/Picking/input reference and tests.
-4. Build D3D12 graphics/resource/shader path; then integrated runtime/visual gate.
-5. Only after CPU per-step parity, evaluate optional GPU simulation and performance candidates.
+本次待完成工作
+1. 實作 saddleFloor、courseOffset、courseHeight、courseAtHeight 的 target C scalar APIs。
+2. 新增 HTML-derived fixed fixtures、邊界／invalid-input tests，保留 cutHeight 現有行為。
+3. 遞迴檢查 API／header／tests／build workflow／source documentation。
+4. 精確更新 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、MIGRATION_MAP、SILK_REF、LAST_WORK_REPORT 的現況與驗證界線。
 
 驗證界線
-- 本次 source audit／文件改動經 GitHub repository API 進行；未於本工作環境執行 Windows UCRT64 build/test、D3D12 runtime、GPU visual comparison 或 performance benchmark。
-- D3D11 stable logs 不能作為 target pass；target debug log 只證明目前 bootstrap log scope。
+- GitHub workflow 可驗證 Windows UCRT64 geometry tests、Release／Debug build、PE imports 與 package layout；CI 不啟動 application。
+- tests/debug.log 是人工實機紀錄，僅代表其記載的 RTX 4060 clear-only bootstrap 執行範圍；不代表 scene、visual、numerical 或 GPU performance pass。
+- 本工作環境無 Windows UCRT64／RTX 4060 device，無法代替該實機完成 runtime／visual／GPU profiling 驗證。
