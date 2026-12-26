@@ -10,7 +10,7 @@
 
 ## 目前狀態（2026-12-26）
 
-此分支已有 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。使用者回報既有實機畫面功能正常；本輪沒有新增實機截圖。最新保存的 build/device logs 已執行舊版 AAsset decode smoke，但其固定 RGBA byte-order 比對失敗；目前 source 已修正為辨識 RGBA/BGRA，尚待新 build 與實機驗證。
+此分支已有 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。使用者回報既有實機畫面功能正常；本輪沒有新增實機截圖。最新保存的 schema-9 Debug build 在 source revision `b61a64cacaa68fb785a5f5ac1acbd6819da0770a` 完成 NDK compile/link 與 APK audit；device log 中四次 AAsset smoke 均解碼成功，但在 pixel comparison 階段停止。已確認診斷 PNG 第三個像素是黑色，而 C expected arrays 當時誤設為藍色；目前 source arrays 已修正並由 schema-10 checker 交叉驗證，尚待重新 build/device test。
 
 | 項目 | 目前狀態 |
 |---|---|
@@ -21,11 +21,11 @@
 | HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；仍有未校準的 rendering controls |
 | AImageDecoder | bounded AAsset decoder；ANDROID_BITMAP_FORMAT_RGBA_8888 請求對應 framework-native N32 byte layout，可能是 RGBA 或 BGRA，helper 不會轉成 canonical RGBA |
 | Vulkan texture upload | 同步 upload owner 已支援 RGBA/BGRA UNORM/SRGB；caller 必須傳入與 source byte order 和 color-space semantics 相符的 VkFormat；本輪 source 尚未 build/device test |
-| Diagnostic asset | 2×2 RGB fixture 已有舊版 Debug APK packaging evidence；Release staging 有 source exclusion，但沒有本輪 Release APK audit；不是 hosiery/material texture |
+| Diagnostic asset | 2×2 red/green/black/white RGB fixture；Debug-only AAsset→decode→upload smoke，Release staging 排除；不是 hosiery/material texture |
 | Texture/material integration | 尚未完成：無產品褲襪 texture、正式 runtime asset manifest、sampler、material descriptor/binding、sampling/draw 或完整色彩管理 |
 | Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準 |
 
-**已保存的 build/device evidence：**tests/compile.log（78 行）記錄 source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14、checker schema 8、NDK native compile/link、Debug APK 封裝、v3 signing 與 APK/ELF audit 成功。tests/debug.log（279 行）記錄同一 source revision、兩筆舊版 in-memory TEXTURE_UPLOAD_SMOKE success，以及兩筆 TEXTURE_ASSET_UPLOAD_SMOKE 在 decoded-pixel-values 階段失敗；兩次均 decode=0、decoder=0、upload_attempted=0。這代表 AAsset/AImageDecoder 已成功回傳，但舊版固定 RGBA byte comparison 未通過，Vulkan upload 尚未呼叫；事件的 vk=-3 是未呼叫前的初始化值，不是 Vulkan upload failure。這些 logs 不涵蓋目前的 RGBA/BGRA correction。
+**已保存的 build/device evidence：**tests/compile.log（79 行，blob `07a52dcc817dcc482598435a8da65759ea1b616a`）記錄 source revision `b61a64cacaa68fb785a5f5ac1acbd6819da0770a`、checker schema 9、NDK native compile/link、Debug APK 封裝、v3 signing、alignment 與 APK/ELF audit 成功。tests/debug.log（229 行，blob `ef12a044d245d6a9d0e1f2fc6bf4cb0b625c94fb`）記錄同一 revision、in-memory TEXTURE_UPLOAD_SMOKE success，以及四筆 TEXTURE_ASSET_UPLOAD_SMOKE 在 `decoded-pixel-values` 失敗；四次 decode/decoder 均成功、`upload_attempted=0`，`pixel0=ff0000ff`。PNG 解壓後四個像素為 red/green/black/white，而當時 C expected arrays 將第三像素錯寫成 blue。這不是 Vulkan upload failure；upload 根本未呼叫。現有 arrays 已修正，checker schema10 新增 PNG/C fixture 交叉檢查，但這些新修改尚未 build/device 驗證。device log 無 `SESSION_END`，不推斷完整正常退出。
 
 Build/device logs 的 embedded revision 相同且 working tree 為 dirty；修正前、source correction 的直接前置 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
 ---
@@ -153,7 +153,7 @@ bash scripts/check_android_env.sh --environment-only
 bash scripts/check_android_env.sh --build
 ~~~
 
-正式 build 會自動執行同一個嚴格的 --build preflight。此分支目前 checker schema 為 6；schema assertion 是 source contract check，不可取代實際 compiler 或 device test。
+正式 build 會自動執行同一個嚴格的 --build preflight。此分支目前 checker schema 為 10；schema assertion 是 source contract check，不可取代實際 compiler 或 device test。
 
 ---
 
@@ -313,7 +313,7 @@ Sanitizer 測試需要可用的 Clang compiler/runtime；需要時可用 SILK_SA
 | Android device test | 指定裝置／OS／GPU／driver 的實際記錄 | 未測裝置的相同結果 |
 | POSIX host regression | 對應 host fixture 的測試結果 | Android/Bionic 執行結果 |
 
-目前保存的 `tests/compile.log`（102 行）與 `tests/debug.log`（217 行）都標記 source revision `fb7dc7894443451045466d9b8f5661713bb538d6`，並有 4 筆舊版 in-memory `TEXTURE_UPLOAD_SMOKE` 成功事件；它們早於目前 AAsset decode/upload smoke、schema-8 checker 及 Release asset filter。不要把這些 logs 當成最新 HEAD 的完整驗收。每次修改後只記錄實際執行的命令與結果。
+目前保存的 `tests/compile.log`（79 行）與 `tests/debug.log`（229 行）標記 source revision `b61a64cacaa68fb785a5f5ac1acbd6819da0770a`；build log 記錄 checker schema 9 的 Debug NDK compile/link、APK signing/alignment/audit；device log 記錄四筆 AAsset smoke 在完整像素比對失敗，沒有呼叫 Vulkan upload。它們早於目前修正 expected arrays 與 schema-10 PNG/C fixture cross-check。不要把舊 logs 當成最新 source 的完整驗收。每次修改後只記錄實際執行的命令與結果。
 
 ---
 
