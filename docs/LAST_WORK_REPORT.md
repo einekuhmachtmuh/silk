@@ -2,7 +2,8 @@
 
 日期：2026-12-26  
 分支：native-armv8-dev  
-本輪基礎 commit：98752d01f6756e51ae4d63db5518cf66acd563c3
+修正 commit：aa14df60faa584cfc3505726b4a22ad509785620  
+基礎 commit：98752d01f6756e51ae4d63db5518cf66acd563c3
 
 ## 結論
 

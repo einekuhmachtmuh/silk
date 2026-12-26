@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-> **最新 source checkpoint（2026-12-26）：**commit 98752d01f6756e51ae4d63db5518cf66acd563c3 的文件記錄指出，上一輪 whitespace normalizer 仍有逐行分隔重複空格的缺陷；本輪修正為先串接完整 GLSL source 再全域 collapse，checker schema 升至 3。source/build/device 尚待實際驗收，詳見本文末 §65。
+> **最新 source/checker 修正（2026-12-26）：**commit aa14df60faa584cfc3505726b4a22ad509785620 將 whitespace normalization 改為先串接完整 GLSL source 再全域 collapse，checker schema 升至 3，並更新 shader/build-script 核心規則。source/build/device 尚待實際驗收，詳見本文末 §65。
 
 本次重新讀取完整 tests/compile.log（71 行；blob 99302a37d6f0f4104e36d980a3da96fba20663cd）與 tests/debug.log（157 行；blob 62154de234f1036c1a91f1cddbaba253289a51e9）。前者記錄 Windows host、NDK r30、API 31、arm64-v8a 的 Debug APK package；後者記錄 Android 12／Mali-G57 MC2 的 runtime events。依使用者先前明確說明，兩份 log 是同一版 APK；revision 欄位不同不單獨作為 APK 不同的證據。兩份既有 log 都沒有本輪 preflight 失敗輸出，也不能驗證本輪 checker 修正或更新後 source；log 保持原樣。
 
@@ -2324,6 +2324,8 @@ scripts/build.sh 第 62 行先執行 check_android_env.sh --build，第 272 行�
 - 完成驗收需在 pinned MSYS2 CLANG64／NDK r30 環境，依序執行 shell syntax check、完整 Android preflight、GLSL/SPIR-V build、ABI reflection、Debug APK package；之後才可安裝並進行 target-device 驗證。
 
 ## 65. 2026-12-26 修正 whitespace normalizer 的重複分隔空格
+
+修正 commit：`aa14df60faa584cfc3505726b4a22ad509785620`。
 
 ### 根因
 
