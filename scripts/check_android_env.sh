@@ -512,6 +512,25 @@ grep -Fq 'VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |' src/renderer/vulkan/android_
 grep -Fq 'VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;' src/renderer/vulkan/android_vulkan_smoke.c || fail "Swapchain format selection must require attachment blending for transparent HOSIERY."
 grep -Fq 'smoke.color_space = selected_format.colorSpace' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke state must retain the selected presentation color space."
 grep -Fq 'Swapchain output contract: format=%d color_space=%d' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan Debug diagnostics must record the selected swapchain output contract."
+grep -Fq 'SWAPCHAIN_OUTPUT_CONTRACT format=%d color_space=%d' src/renderer/vulkan/android_vulkan_smoke.c || fail "The app-owned Debug session log must record the selected numeric swapchain format/colorspace."
+swapchain_output_logger="$(sed -n '/^static void silk_android_vulkan_log_output_contract(void)/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+[[ -n "$swapchain_output_logger" ]] || fail "The Debug-only swapchain output logger is missing."
+grep -Fq 'silk_android_debug_log_event(message)' <<< "$swapchain_output_logger" || fail "The selected swapchain output contract must be written to the app-owned Debug log."
+android_main_source="$(sed -n '/^void android_main(/,$p' src/platform/android/android_entry.c)"
+for cleanup_marker in \
+	'EXIT_CLEANUP_BEGIN reason=%s' \
+	'EXIT_CLEANUP_STAGE call_returned=vulkan_destroy' \
+	'EXIT_CLEANUP_STAGE returned=jobs_shutdown_block' \
+	'EXIT_CLEANUP_STAGE returned=core_destroy_block' \
+	'silk_android_debug_log_finish(exit_reason)'; do
+	grep -Fq "$cleanup_marker" <<< "$android_main_source" || fail "NativeActivity Debug teardown trace is missing: $cleanup_marker"
+done
+cleanup_begin_line="$(grep -nF 'EXIT_CLEANUP_BEGIN reason=%s' src/platform/android/android_entry.c | cut -d: -f1)"
+vulkan_cleanup_line="$(grep -nF 'EXIT_CLEANUP_STAGE call_returned=vulkan_destroy' src/platform/android/android_entry.c | cut -d: -f1)"
+jobs_cleanup_line="$(grep -nF 'EXIT_CLEANUP_STAGE returned=jobs_shutdown_block' src/platform/android/android_entry.c | cut -d: -f1)"
+core_cleanup_line="$(grep -nF 'EXIT_CLEANUP_STAGE returned=core_destroy_block' src/platform/android/android_entry.c | cut -d: -f1)"
+session_finish_line="$(grep -nF 'silk_android_debug_log_finish(exit_reason)' src/platform/android/android_entry.c | cut -d: -f1)"
+(( cleanup_begin_line < vulkan_cleanup_line && vulkan_cleanup_line < jobs_cleanup_line && jobs_cleanup_line < core_cleanup_line && core_cleanup_line < session_finish_line )) || fail "NativeActivity Debug teardown markers must follow the actual cleanup order."
 surface_format_selector="$(sed -n '/^static int silk_android_vulkan_choose_surface_format(/,/^static VkCompositeAlphaFlagBitsKHR/p' src/renderer/vulkan/android_vulkan_smoke.c)"
 [[ -n "$surface_format_selector" ]] || fail "Vulkan surface-format selector is missing."
 grep -Fq 'vkGetPhysicalDeviceFormatProperties(' <<< "$surface_format_selector" || fail "Surface-format selector must query per-device format properties."
