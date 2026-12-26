@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=3
+CHECKER_SCHEMA=4
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -230,6 +230,18 @@ grep -Fq '$(call import-module,android/native_app_glue)' android/jni/Android.mk 
 [[ -f src/camera.c && -f src/camera.h ]] || fail "Portable camera source/header is missing."
 [[ -f src/touch_gesture.c && -f src/touch_gesture.h ]] || fail "Portable touch gesture source/header is missing."
 [[ -f src/platform/android/android_jobs.c ]] || fail "Android POSIX pthread jobs source is missing."
+[[ -f src/platform/android/android_image_decode.c && -f src/platform/android/android_image_decode.h ]] || fail "Android AImageDecoder source/header is missing."
+grep -Fq 'android_image_decode.c' android/jni/Android.mk || fail "Android.mk must compile the AImageDecoder CPU image-decode module."
+grep -Fq -- '-ljnigraphics' android/jni/Android.mk || fail "Android.mk must link the public NDK image-decoder library."
+grep -Fq 'AAsset_getLength64' src/platform/android/android_image_decode.c || fail "Image decoding must enforce an encoded-AAsset size limit."
+grep -Fq 'AImageDecoder_createFromAAsset' src/platform/android/android_image_decode.c || fail "Image decoding must use the caller-owned AAsset."
+grep -Fq 'AImageDecoder_isAnimated' src/platform/android/android_image_decode.c || fail "Static material-image decoding must reject animated assets."
+grep -Fq 'AImageDecoder_setAndroidBitmapFormat' src/platform/android/android_image_decode.c || fail "Image decoding must explicitly request RGBA_8888 output."
+grep -Fq 'AImageDecoder_setUnpremultipliedRequired' src/platform/android/android_image_decode.c || fail "Image decoding must explicitly request straight-alpha output."
+grep -Fq 'AImageDecoderHeaderInfo_getDataSpace' src/platform/android/android_image_decode.c || fail "Image decoding must preserve the source output dataspace."
+grep -Fq 'AImageDecoder_getMinimumStride' src/platform/android/android_image_decode.c || fail "Image decoding must query the decoder's row stride."
+grep -Fq 'AImageDecoder_decodeImage' src/platform/android/android_image_decode.c || fail "Image decoding must decode into caller-independent CPU memory."
+grep -Fq 'AImageDecoder_delete' src/platform/android/android_image_decode.c || fail "Image decoding must release the decoder before returning."
 grep -B1 -F '#include <unistd.h>' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must exclude unistd.h from Windows CLANG64 host builds."
 grep -B3 -F 'sysconf(_SC_NPROCESSORS_ONLN)' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must retain POSIX CPU sizing only inside the non-Windows branch."
 grep -q -- '-D_POSIX_C_SOURCE=200809L' scripts/test_android_core.sh || fail "Core host runner must expose POSIX declarations on POSIX hosts."
