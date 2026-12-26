@@ -815,3 +815,21 @@ A source-level review found a two-sided micro-normal sign error. The shader prev
 This is a shading-only correction. Phase functions and footprint bounds, Gaussian filtering, micro-height/slope controls, BRDF inputs, preview alpha proxies, vertex/frame ABI, shader-interface manifest schema 7, draw order, transparent blending, depth policy, culling, simulation, picking, touch ownership and NativeActivity lifecycle are unchanged. No physical material calibration is claimed.
 
 The source and checker changes are not validated by the existing `tests/compile.log` or `tests/debug.log`: the compile log reports build revision `f7c570b41098de0e69cb74275b1fe35ae7b2950b`, while the debug log reports device revision `fad39d3155ad9c80532730195438d096969b00de`; neither log builds this two-sided correction. The debug log's missing final session marker is consistent with the user's documented Back/Enter plus task-switcher force-swipe exit and is not classified as a crash. Rebuild the exact implementation commit, validate SPIR-V and run the host/environment checks, then capture matched back/front and near/middle/far views on the target device.
+
+## Android Vulkan checkpoint: HOSIERY debug5 texture review (2026-12-26)
+
+### Captures and visual observations
+
+Reviewed the latest device captures:
+
+- `tests/test_hosiery_debug5_close.jpg` (blob `f2740e998038612cf2a611c3c2c3d94099611172`): the close crop resolves a dense, continuous knit-scale micro-pattern. Repeated units are clear and fine, but they read as knit relief rather than individually modelled filaments.
+- `tests/test_hosiery_debug5_middle.jpg` (blob `1497fa3aa3d8f06f1498a617c82e9d18223e98d3`): the texture remains visible on the illuminated surface without reading as a coarse isolated grid; contrast naturally falls across curved and shaded regions.
+- `tests/test_hosiery_debug5_far.jpg` (blob `98ae6539ca7f069d7f7c7df00492764bcf4cf996`): the finest pattern is mostly suppressed at distance while broader surface shading remains. The broad bright regions are assessed separately from the knit detail.
+
+Compared qualitatively with `ref/ashy_black_tights.jpg` (blob `a67af612f561345dd45d1bf97254f09739378e63`), whose visible surface grain is fine and low contrast. The captures do not share calibrated scale, camera, pose, light size/direction, exposure, color response or stretch state. The debug5 captures face the light source as the user specified; bright glints are therefore not, by themselves, classified as texture defects.
+
+### Decision and limits
+
+The existing knit-scale texture is sufficiently fine at close and middle framing to suggest a soft hosiery surface. Far-view attenuation is also reasonable. These uncontrolled captures do not justify increasing the UV frequencies, adding a second procedural fiber layer, changing roughness/F0, or changing the micro-normal amplitude. Keep the current provisional controls unchanged.
+
+This is a visual judgement of the existing knit-scale signal, not evidence of individually resolved fibers, measured yarn geometry, BRDF/BTDF calibration or physical validation. The current shader does not explicitly model individual filaments or their multiple scattering. Any future fiber-scale layer must be a separately justified, footprint-filtered model and evaluated with matched device captures rather than added as an uncalibrated high-frequency pattern.

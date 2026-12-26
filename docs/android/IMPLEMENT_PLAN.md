@@ -807,3 +807,12 @@ The source-provenance addition does not change the NDK target, ABI, Android API 
 - Require finite, non-degenerate determinant and tangent length. Fall back to the existing location-2 rest-wale varying when the local UV Jacobian is degenerate; let the BRDF perform its existing projection against the final shading normal.
 - Feed the recovered direction to the existing anisotropic GGX/Smith frame. Do not alter UV frequencies, phase filtering, micro-normal parameters, F0/roughness, alpha, BRDF energy terms, geometry, C/GLSL ABI, stage locations, descriptor/pipeline layout, render passes, transparency ordering, simulation, input or resource ownership.
 - This is a local derivative-based material-coordinate reconstruction, not a yarn measurement or physical optical calibration. Acceptance requires a Debug build with SPIR-V validation plus matched rest-pose and dragged HOSIERY captures under the same camera, pose, light and exposure; compare highlight orientation as well as knit detail at near/middle/far distances. Measure Mali-G57 cost before retaining any performance-sensitive extension.
+ 
+
+## 35. 2026-12-26 HOSIERY debug5 texture review
+
+- Review `tests/test_hosiery_debug5_close.jpg`, `middle.jpg` and `far.jpg`: close and middle retain sufficiently fine knit-scale detail for a soft surface impression; the far view attenuates the finest pattern while retaining broad shading.
+- Separate direct-light specular glints from the perceived fiber/knit texture. Do not classify bright highlights as defects without matching the light source and viewing geometry.
+- Keep the current periodic UV frequencies, half-pixel Gaussian footprint filtering, micro-height scale `0.00035`, slope limit `0.20`, F0 and roughness unchanged. The available captures do not justify another frequency, an extra procedural fiber layer or a roughness adjustment.
+- This is qualitative appearance review only. The reference JPG has no calibrated scale or capture metadata; no physical fiber/yarn dimensions or optical coefficients are derived. Individual filament geometry/scattering remains outside the current shader model.
+- Future tuning requires matched pose, stretch, camera, light size/direction, exposure and background. A separate fiber-scale model must be footprint-filtered and justified independently of the existing knit-scale normal signal.
