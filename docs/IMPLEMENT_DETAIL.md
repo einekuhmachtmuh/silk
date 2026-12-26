@@ -1125,7 +1125,7 @@ CI 沒有啟動 executable、沒有 GPU／scene test，亦沒有產生 `tests/de
 Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
 
 - `silk.html#L39352-L39363`：36-row `legOpening` table，第一與最後 degree endpoints 分別為 −180°、+180°，height 都是 3.154。
-- `silk.html#L39365-L39370`：`cutHeight(theta)` 先計算 `atan2(sin(theta),cos(theta))`，再由 radians 乘 `180/Math.PI` 轉成 degree，呼叫 periodic `sampleCurve()`。
+- `silk.html#L39365-L39369`：`cutHeight(theta)` 先計算 `atan2(sin(theta),cos(theta))`，再由 radians 乘 `180/Math.PI` 轉成 degree，呼叫 periodic `sampleCurve()`。
 - HTML 的 `curveSlopes()` 先計算 shape-preserving tangents；`cutHeight()` 再明確將首尾 tangent 覆寫為 0。這個週期端點特則不能由一般 non-periodic profile sampler 的單邊 endpoint slope 代替。
 
 36 個 `(degree,height)` rows 已由程式逐項抽取 canonical HTML 與 target C table 比對；行數均為 36，36 組數值完全一致，無 mismatches。
@@ -1166,7 +1166,7 @@ Release GUI 與 instrumented Debug Console 均完成 build／verify／upload；G
 
 沒有在使用者 RTX 4060 主機人工啟動 application；本 slice 驗證的是 CPU function oracles、Windows UCRT64 build／package 與 PE portability checks，不是 D3D12 scene rendering／GPU performance。
 
-- [Canonical HTML legOpening／cutHeight](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39352-L39370)
+- [Canonical HTML legOpening／cutHeight](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39352-L39369)
 - [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
@@ -1182,9 +1182,9 @@ Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；來源函式�
 |---|---|---|
 | Saddle floor | `saddleFloor(f)`，L39372-L39375 | `silk_geometry_calculate_saddle_floor()` |
 | Saddle course | `saddleStartRow * torsoHeight / legRows`，L39376 | private constants：114 rows／140 rows／3.92 height；value 3.192 |
-| Angular course offset | `courseOffset(theta)`，L39377-L39383 | `silk_geometry_calculate_course_offset()` |
+| Angular course offset | `courseOffset(theta)`，L39377-L39382 | `silk_geometry_calculate_course_offset()` |
 | Corrected height | `courseHeight(h,offset)`，L39383-L39386 | `silk_geometry_calculate_course_height()` |
-| Inverse course mapping | `courseAtHeight(y,offset)`，L39389-L39394 | `silk_geometry_calculate_course_at_height()` |
+| Inverse course mapping | `courseAtHeight(y,offset)`，L39387-L39395 | `silk_geometry_calculate_course_at_height()` |
 
 Implementation details:
 - `saddleFloor` maps f∈[0,1] along the U-shaped saddle angle interval and samples the already-tested periodic `cutHeight`; out-of-range／non-finite fractions are rejected.
