@@ -85,6 +85,15 @@ SILK Vulkan + GLSL 快速優化指引
 - NEON／FP16／subgroup／vendor extensions 採 feature-gated specialization，保留 baseline path；不得使用 -mcpu=native 生成不可攜帶 APK ABI。
 - 任何優化都要證明沒有破壞數值穩定、互動、視覺、lifecycle 與持續效能；少指令、較高 occupancy、較少 draw call 或較高短時 FPS 均不是證明。
 
+[Swapchain sRGB output 與透明 blending]
+---------------------------------------
+- VkSurfaceFormatKHR::format 是 presentable image 的 pixel encoding；colorSpace 是 presentation engine 對該 image data 的解讀方式。兩者必須作為 pair 選擇，不能分開猜測。
+- 若 shader/material 計算使用 linear RGB 且 render pass 有透明 source-over blending，優先要求 VK_COLOR_SPACE_SRGB_NONLINEAR_KHR 配合實際 *_SRGB color-attachment format。sRGB attachment 會在線性空間進行 RGB blending，寫回時再編碼成 sRGB；alpha 保持 linear。
+- 以 vkGetPhysicalDeviceFormatProperties 查詢 format，依實際 image tiling 檢查 VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT 與 VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT；不要從 format 名稱、Android API level 或另一台 GPU 推斷支援。
+- 不要把 arbitrary first pair 或 UNORM + sRGB colorspace 當成等價 fallback。若 renderer 未實作 shader-side encoding / linear intermediate composition，格式不符合其 blend/output contract 時應明確拒絕。
+- 單筆 VK_FORMAT_UNDEFINED 是舊實作的歷史「應用程式自選格式」sentinel；Khronos 在 Vulkan 1.1.111 specification update 修正此規範，現在的 refpage 禁止它出現在回傳清單。舊裝置防禦性處理時仍須選 concrete format 並查詢 format features，不可直接選 UNORM。
+- Swapchain resize/recreate 可能重新回傳 format/colorSpace；每個 swapchain generation 都需重做 query，並確保 render pass、framebuffer 與 pipeline 使用相容 attachment format。
+
 [官方來源索引]
 ----------------
 Vulkan / Khronos：
@@ -100,13 +109,18 @@ Vulkan / Khronos：
 10. GL_KHR_vulkan_glsl（Contact: John Kessenich, Google; Contributors: Jeff Bolz, Kerch Holt, Kenneth Benzie, Neil Henning, Neil Hickey, Daniel Koch, Timothy Lottes, David Neto；Khronos Group）：https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
 11. SPIR-V Specification（Khronos SPIR Working Group）：https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
 12. SPIRV-Tools（Khronos Group）：https://github.com/KhronosGroup/SPIRV-Tools
+13. vkGetPhysicalDeviceSurfaceFormatsKHR（Khronos Vulkan Specification）：https://docs.vulkan.org/refpages/latest/refpages/source/vkGetPhysicalDeviceSurfaceFormatsKHR.html
+14. VkColorSpaceKHR（Khronos Vulkan Specification）：https://docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
+15. Formats（Khronos Vulkan Specification）：https://docs.vulkan.org/spec/latest/chapters/formats.html
+16. Framebuffer／Blending（Khronos Vulkan Specification）：https://docs.vulkan.org/spec/latest/chapters/framebuffer.html
+17. Vulkan-Docs issue #207（tomaka; oddhack; specification update 1.1.111）：https://github.com/KhronosGroup/Vulkan-Docs/issues/207
 
 Android：
-13. Android 12 Compatibility Definition §7.1.4.2：https://source.android.com/docs/compatibility/12/android-12-cdd
-14. Android NDK Vulkan setup：https://developer.android.com/ndk/guides/graphics/getting-started
-15. Vulkan shader compilers on Android：https://developer.android.com/ndk/guides/graphics/shader-compilers
-16. GameActivity：https://developer.android.com/games/agdk/game-activity
-17. Android NDK ABI：https://developer.android.com/ndk/guides/abis
+18. Android 12 Compatibility Definition §7.1.4.2：https://source.android.com/docs/compatibility/12/android-12-cdd
+19. Android NDK Vulkan setup：https://developer.android.com/ndk/guides/graphics/getting-started
+20. Vulkan shader compilers on Android：https://developer.android.com/ndk/guides/graphics/shader-compilers
+21. GameActivity：https://developer.android.com/games/agdk/game-activity
+22. Android NDK ABI：https://developer.android.com/ndk/guides/abis
 
 引用界線
 --------
