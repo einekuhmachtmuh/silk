@@ -1,22 +1,15 @@
-
 [silk-debug] mode=instrumented_optimized optimization=O3 warmup_frames=120 sample_frames=600
 [silk-debug] adapter="NVIDIA GeForce RTX 4060 Laptop GPU" feature_level=12_2 shader_model=6_5 width=1440 height=895
-[silk-debug] renderer_init_wall_ms=307.461
+[silk-debug] renderer_init_wall_ms=486.548
 [silk-debug] frame_loop_wall scope=resize_if_any_plus_renderer_draw
 [silk-debug] renderer_draw_wall scope=renderer_draw_including_fence_wait_and_present
 [silk-debug] frame_window_first=121 frame_window_last=720 warmup_frames=120 samples=600 unit=ms
-[silk-debug] series=frame_loop_wall samples=600 min_ms=3.319 p50_ms=6.026 p95_ms=7.135 p99_ms=11.701 mean_ms=6.104 max_ms=18.503
-[silk-debug] series=renderer_draw_wall samples=600 min_ms=3.318 p50_ms=6.026 p95_ms=7.135 p99_ms=11.701 mean_ms=6.104 max_ms=18.503
+[silk-debug] series=frame_loop_wall samples=600 min_ms=3.957 p50_ms=5.914 p95_ms=6.994 p99_ms=11.200 mean_ms=5.955 max_ms=12.990
+[silk-debug] series=renderer_draw_wall samples=600 min_ms=3.957 p50_ms=5.914 p95_ms=6.994 p99_ms=11.199 mean_ms=5.955 max_ms=12.990
 [silk-debug] frame_window_first=721 frame_window_last=1320 warmup_frames=120 samples=600 unit=ms
-[silk-debug] series=frame_loop_wall samples=600 min_ms=4.208 p50_ms=6.060 p95_ms=7.160 p99_ms=8.517 mean_ms=6.120 max_ms=13.091
-[silk-debug] series=renderer_draw_wall samples=600 min_ms=4.207 p50_ms=6.060 p95_ms=7.160 p99_ms=8.517 mean_ms=6.120 max_ms=13.090
-[silk-debug] frame_window_first=1321 frame_window_last=1920 warmup_frames=120 samples=600 unit=ms
-[silk-debug] series=frame_loop_wall samples=600 min_ms=4.439 p50_ms=6.053 p95_ms=7.104 p99_ms=7.529 mean_ms=6.088 max_ms=12.000
-[silk-debug] series=renderer_draw_wall samples=600 min_ms=4.439 p50_ms=6.051 p95_ms=7.104 p99_ms=7.529 mean_ms=6.088 max_ms=12.000
-[silk-debug] frame_window_first=1921 frame_window_last=2520 warmup_frames=120 samples=600 unit=ms
-[silk-debug] series=frame_loop_wall samples=600 min_ms=4.438 p50_ms=6.038 p95_ms=6.620 p99_ms=6.932 mean_ms=6.068 max_ms=11.686
-[silk-debug] series=renderer_draw_wall samples=600 min_ms=4.438 p50_ms=6.038 p95_ms=6.620 p99_ms=6.931 mean_ms=6.068 max_ms=11.685
-[silk-debug] partial_frame_window_first=2521 partial_frame_window_last=2748 warmup_frames=120 samples=228 unit=ms
-[silk-debug] series=frame_loop_wall samples=228 min_ms=3.226 p50_ms=5.878 p95_ms=6.938 p99_ms=8.332 mean_ms=5.923 max_ms=12.180
-[silk-debug] series=renderer_draw_wall samples=228 min_ms=3.226 p50_ms=5.878 p95_ms=6.938 p99_ms=8.332 mean_ms=5.923 max_ms=12.179
+[silk-debug] series=frame_loop_wall samples=600 min_ms=3.479 p50_ms=5.920 p95_ms=6.947 p99_ms=7.487 mean_ms=5.956 max_ms=17.749
+[silk-debug] series=renderer_draw_wall samples=600 min_ms=3.478 p50_ms=5.920 p95_ms=6.947 p99_ms=7.487 mean_ms=5.955 max_ms=17.749
+[silk-debug] partial_frame_window_first=1321 partial_frame_window_last=1571 warmup_frames=120 samples=251 unit=ms
+[silk-debug] series=frame_loop_wall samples=251 min_ms=0.584 p50_ms=6.034 p95_ms=7.045 p99_ms=7.323 mean_ms=5.968 max_ms=7.567
+[silk-debug] series=renderer_draw_wall samples=251 min_ms=0.584 p50_ms=6.034 p95_ms=7.044 p99_ms=7.323 mean_ms=5.967 max_ms=7.567
 [silk-debug] process_exit_code=0
