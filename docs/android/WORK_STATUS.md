@@ -2570,6 +2570,7 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 ### 已核實的公開影像候選
 
 1. **Alexander Klepnev 的 nylon hosiery microscopy series**（Wikimedia Commons，CC BY 4.0；各頁均列明作者、日期、原圖尺寸與授權）：
+   - `Плетение нейлоновых чулок.jpg`：10,498 × 6,999 px；20.67 MB；2021-04-13；頁面 caption 明示 crossed polarizers + retarder。這是由兩張指定照片線索找到的另一張高解析偏光顯微圖。
    - `Черные чулки.jpg`：7,035 × 4,690 px；40 denier；2021-04-15。作者頁明示為顯微鏡下 40D nylon stockings。
    - `Плетение нейлоновых чулок плотностью 12 ден.tif`：5,429 × 3,620 px；149.97 MB；12D；頁面 caption 明示 crossed polarizers + retarder。
    - `Плетение нейлоновых чулок плотностью 20 ден.tif`：6,448 × 4,298 px；158.61 MB；20D；同樣明示 crossed polarizers + retarder。
