@@ -1479,4 +1479,23 @@ Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
 | Public numeric API | HTML `cutHeight(theta)` | `silk_geometry_calculate_cut_height(float theta,float *height)` |
 | Function-oracle regression | 36 landmarks＋17 interpolation＋5 periodic＋4 seam＋4 invalid-input checks | 66 added checks; cumulative suite 232, Windows UCRT64 Run #839 |
 
-The original 36 `(degree,height)` table entries were verified against the canonical HTML source with exact pair equality. The periodic endpoint-tangent override is opt-in; the generic static curve/profile sampler keeps its prior one-sided endpoint behavior. Any finite float angle is normalized through sine/cosine and atan2. This is a scalar course-height boundary helper, not a complete leg surface or mesh. See `IMPLEMENT_DETAIL.md` §20.15.
+The original 36 `(degree,height)` table entries were verified against the canonical HTML source with exact pair equality. The periodic endpoint-tangent override is opt-in; the generic static curve/profile sampler keeps its prior one-sided endpoint behavior. Any finite float angle is normalized through sine/cosine and atan2. This is a scalar course-height boundary helper, not a complete leg surface or mesh. The next target slice now maps the saddle floor and shared knit course; see §15.8 and `IMPLEMENT_DETAIL.md` §20.16.
+
+
+## 15.8 Target D3D12 saddle floor／course mapping
+
+Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；HTML source range：`silk.html` L39372-L39394.
+
+| Semantic unit | Canonical HTML index | Target D3D12 branch |
+|---|---|---|
+| U-shaped saddle floor | L39372-L39375, `saddleFloor(f)` | `silk_geometry_calculate_saddle_floor()` in `src/geometry.c` |
+| Shared saddle course | L39376, `saddleCourse` | Private scalar constants in `src/geometry.c`: row 114／140 × torso height 3.92 = 3.192 |
+| Leg-root angular offset | L39377-L39383, `courseOffset(theta)` | `silk_geometry_calculate_course_offset()` |
+| Height correction | L39384-L39388, `courseHeight(h,offset)` | `silk_geometry_calculate_course_height()` |
+| Inverse height-to-course mapping | L39389-L39394, `courseAtHeight(y,offset)` | `silk_geometry_calculate_course_at_height()` |
+
+The target APIs preserve the HTML angle selection, 0.30-radian angular fade, 0.19-height correction window and exactly five fixed-point correction iterations. The inverse returns y／3.92 directly when offset is zero or y is outside the correction window. C inputs／outputs are float; mapping and iteration intermediates use double. All scalar APIs validate finite inputs and output pointers; invalid scalar output is cleared before returning failure. `saddleFloor` additionally requires fraction∈[0,1].
+
+The source code is in `src/geometry.c` L367-L522 and prototypes in `src/geometry.h` L35-L38. Fixed HTML-derived fixtures／invalid-input checks are in `tests/geometry_curve_test.c` L768-L920, called by `main` at L1162-L1163. The slice added 24 expected-value checks and 14 invalid-input／null-output checks. Windows UCRT64 workflow [#842](https://github.com/einekuhmachtmuh/silk/actions/runs/51909420243) reported `Geometry curve tests passed: 270 checks.` and successfully built／verified／uploaded both Release and Debug packages.
+
+This is still scalar mapping only; no `legAzimuth`／`archOffsets`, `inguinalRecess`, `legPoint`／`legSectionPoint`, leg mesh, scene aggregate or D3D12 draw path was added. Those remain subsequent dependencies.
