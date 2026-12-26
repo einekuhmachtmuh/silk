@@ -4,8 +4,9 @@ SILK Android 12 / AArch64 移植工作提示（native-armv8-dev）
 目標與優先序
 - 本 branch 從 native-d3d11-stable-0.0 建立；不要把 Windows branch 的日常進度、未完成 shader 工作或 source commit 當成本 branch 的工作目標。
 - 目標是以 silk.html 的預設場景、body／garment geometry、互動語意與視覺作 reference，建立 Android 12 / API 31 / arm64-v8a / AArch64（Armv8-A baseline）原生應用。最終目標是可信的 hosiery mechanical response、body contact、garment geometry 與 optical appearance，而非逐式重製 HTML solver 或 shader。
-- 優先序：使用者固定 scope／可觀測互動契約；HOSIERY_PHYSICS_ROADMAP.md 與 HOSIERY_DENIER_AND_RENDERING.md；可追溯實物資料與量測；silk.html／SILK_REF.md legacy reference；本 branch IMPLEMENT_PLAN／IMPLEMENT_DETAIL／WORK_STATUS；Android／Vulkan／Khronos 官方規範。
+- 優先序：使用者固定 scope／可觀測互動契約；HOSIERY_PHYSICS_ROADMAP.md 與 HOSIERY_DENIER_AND_RENDERING.md；可追溯實物資料與量測；`ref/` 褲襪物理模擬論文／實物照片（依證據層級使用）；silk.html／SILK_REF.md legacy reference；本 branch IMPLEMENT_PLAN／IMPLEMENT_DETAIL／WORK_STATUS；Android／Vulkan／Khronos 官方規範。
 - 未量測參數標示 unknown／empirical／uncalibrated；120D 是 yarn linear density，不是 opacity、porosity、厚度或纖維直徑；elastic=65 是既有設定，未證明前不可當 constitutive coefficient。
+- `ref/` 是本專案可隨時查閱的褲襪參考資料庫：PDF 為褲襪物理模擬相關論文，PNG/JPG 為真實褲襪圖片。任何開發階段遇到褲襪物理／材料／針織結構、光學模型、shader／rendering 擬真、視覺比較或驗收工作，都可依需求參考相關檔案；不得只因它們不是 source code 或 runtime assets 就忽略。使用論文時核對作者、題名、出版資訊、樣本結構、測量方法及適用條件，並記錄實際使用的頁碼／圖表；論文參數不得未經樣本與條件比對便直接移植。真實照片可作外觀與紋理的視覺參考；若缺少相機、尺度、光源、曝光、樣本及伸長狀態等控制資訊，不得單憑照片推導定量物理、BRDF／BTDF 或材料參數。工作報告須列出實際使用的 `ref/...` 路徑及論文頁碼／圖表或圖片觀察項目。原始參考檔保持不變；除非另有明確設計決策，不得將它們直接加入 APK runtime assets。
 - 可偏離 HTML 內部數學、資料布局、fixed-step trajectory 與 shader formula；保留使用者可觀測 scope、場景與互動契約，不是整套 legacy solver 數值軌跡。
 
 固定 scope
@@ -71,3 +72,4 @@ Vulkan renderer／mobile GPU
 - docs/android/IMPLEMENT_PLAN.md：系統計畫、決策與階段 gate。
 - docs/android/IMPLEMENT_DETAIL.md：函式、ownership、ABI、resource/synchronization 與測試契約。
 - docs/VULKAN_GL_OPT_GUIDE：Vulkan／GLSL 快速優化索引。
+- ref/：褲襪物理模擬相關論文（PDF）與真實褲襪圖片（PNG/JPG）；依上述證據規則供物理／渲染研究隨時參考。

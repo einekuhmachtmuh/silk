@@ -197,4 +197,5 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 - `docs/android/IMPLEMENT_DETAIL.md`：Android 函式、資料 owner、runtime schedule 與 legacy source mapping。
 - `docs/android/legacy/SILK_REF.md`：`silk.html`／舊 D3D11 source 的描述性 audit；不是 Android implementation，也不是 hosiery constitutive model 規範。
 - `docs/android/HOSIERY_DENIER_AND_RENDERING.md`：denier、褲襪實驗、紗線／針織結構與 Android/Vulkan rendering calibration。
+- `ref/`：褲襪物理模擬相關論文 PDF 與真實褲襪圖片 PNG/JPG，可隨時用於模型假設、材料／結構線索及外觀研究；研究結果仍須核對樣本與實驗條件，不取代本專案實物量測。
 - `docs/android/WORK_STATUS.md`：本 branch 狀態；`docs/WORK_LOG.md`、`docs/LAST_WORK_REPORT.md` 為保留的歷史／核心工作紀錄。

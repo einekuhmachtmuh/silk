@@ -22,6 +22,7 @@
 2. **Interaction：**保留 nearest-visible-surface picking、絲襪普通 patch／rise patch drag、外裙局部 drag、camera orbit/pan/zoom 的語意。Android touch 的手勢映射可不同於滑鼠，但狀態 owner、遮擋、取消、拖拉與回復的可觀測結果必須明確。
 3. **Mechanical correctness：**保留並逐步提升 target model 的數值正確性、contact、seam continuity、release recovery 與穩定性。HTML solver trajectory 只屬 legacy behavior reference，不能當成真實材料真值。
 4. **Optical／appearance：**在固定照明、background、camera、pose、伸長、screen resolution、color space 與 texture set 下，比較 skin／hosiery／wool 的 coverage、transmission、reflection、yarn relief、shadow、transparency sorting 與 minification。120D 不可直接推導真實 opacity/porosity。
+   `ref/` 內的褲襪物理模擬論文（PDF）與真實褲襪圖片（PNG/JPG）可在任何階段依需求查閱，作為模型假設、材質／針織結構及渲染擬真的研究或視覺參考；論文結果須核對樣本與實驗條件，照片在缺少受控拍攝／量測資訊時只作定性參照。
 5. **Numerical consistency：**fixed-step、有限值、geometry invariant、collision containment、serial/parallel 結果、CPU solver reference 與 GPU-derived rendering data 必須可重現。
 6. **Android lifecycle：**pause/resume、window/surface create/destroy/resize、focus loss、orientation/config changes、low memory、process recreation 與 Vulkan device/surface loss 不得使資源重用、input owner 或時間累積失去一致性。
 7. **Performance／power：**在指定 Android 12 device、SoC、GPU、driver、refresh rate、畫質、輸入 trajectory 和 thermal condition 下量測 end-to-end CPU/GPU frame time、simulation substeps、upload/sync、memory 與長時間表現。不能以單個 shader/kernel 更快、平均 FPS 或「改用 Vulkan」直接宣稱成功。
