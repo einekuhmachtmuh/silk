@@ -10,6 +10,7 @@
 #include "scene_gpu_geometry.h"
 #include "scene_frame_slots.h"
 #include "scene_frame_resources.h"
+#include "scene_texture_upload.h"
 
 #include <android/log.h>
 #include <vulkan/vulkan.h>
@@ -70,6 +71,9 @@ typedef struct SilkAndroidVulkanSmoke
 	VkFramebuffer *framebuffers;
 	SilkVkFrameSlots frame_slots;
 	SilkVkSceneFrameResources scene_frame_resources;
+#if SILK_DEBUG
+	SilkVkSceneTexture pending_texture_upload;
+#endif
 #if SILK_DEBUG
 	VkQueryPool timestamp_query_pools[SILK_VK_FRAME_SLOT_COUNT];
 	uint64_t timestamp_samples[SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT][SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT];
@@ -139,6 +143,93 @@ static void silk_android_vulkan_log_result(const char *operation, VkResult resul
 		silk_android_vulkan_result_name(result),
 		result);
 }
+
+#if SILK_DEBUG
+static void silk_android_vulkan_texture_upload_smoke(void)
+{
+	static const uint8_t pixels[20] = {
+		0xffu, 0x00u, 0x00u, 0xffu,
+		0x00u, 0xffu, 0x00u, 0xffu,
+		0xeeu, 0xeeu, 0xeeu, 0xeeu,
+		0x00u, 0x00u, 0xffu, 0xffu,
+		0xffu, 0xffu, 0xffu, 0xffu
+	};
+	const SilkVkSceneTexturePixels source = {
+		.pixels = pixels,
+		.pixel_size_bytes = sizeof(pixels),
+		.row_stride_bytes = 12u,
+		.width = 2u,
+		.height = 2u,
+		.format = VK_FORMAT_R8G8B8A8_UNORM
+	};
+	SilkVkSceneTexture texture = {0};
+	VkResult result;
+	VkResult cleanup_result;
+	int pending_cleanup = 0;
+	char message[160];
+	int written;
+
+	if (silk_android_vulkan_smoke.pending_texture_upload.device != VK_NULL_HANDLE)
+	{
+		__android_log_write(
+			ANDROID_LOG_FATAL,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"Texture upload smoke cannot replace an existing pending owner.");
+		silk_android_debug_log_event(
+			"TEXTURE_UPLOAD_SMOKE status=blocked reason=pending-owner");
+		return;
+	}
+
+	result = silk_vk_scene_texture_create(
+		silk_android_vulkan_smoke.physical_device,
+		silk_android_vulkan_smoke.device,
+		silk_android_vulkan_smoke.queue,
+		silk_android_vulkan_smoke.queue_family_index,
+		&source,
+		&texture);
+	if (result == VK_SUCCESS &&
+		(texture.view == VK_NULL_HANDLE ||
+		 texture.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+	{
+		result = VK_ERROR_INITIALIZATION_FAILED;
+	}
+
+	if (texture.device != VK_NULL_HANDLE)
+	{
+		cleanup_result = silk_vk_scene_texture_destroy(&texture);
+		if (cleanup_result != VK_SUCCESS)
+		{
+			silk_android_vulkan_smoke.pending_texture_upload = texture;
+			texture = (SilkVkSceneTexture){0};
+			pending_cleanup = 1;
+			if (result == VK_SUCCESS)
+				result = cleanup_result;
+		}
+	}
+
+	if (result == VK_SUCCESS)
+	{
+		written = snprintf(
+			message,
+			sizeof(message),
+			"TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=%d row_stride=12",
+			(int)source.format);
+	}
+	else
+	{
+		silk_android_vulkan_log_result("Debug texture-upload smoke", result);
+		written = snprintf(
+			message,
+			sizeof(message),
+			"TEXTURE_UPLOAD_SMOKE status=failed result=%d pending_cleanup=%d",
+			(int)result,
+			pending_cleanup);
+	}
+
+	if (written > 0 && (size_t)written < sizeof(message))
+		silk_android_debug_log_event(message);
+}
+#endif
 
 static int silk_android_vulkan_has_instance_extension(const char *name)
 {
@@ -2436,6 +2527,24 @@ void silk_android_vulkan_smoke_destroy(void)
 			}
 		}
 
+#if SILK_DEBUG
+		if (silk_android_vulkan_smoke.pending_texture_upload.device != VK_NULL_HANDLE)
+		{
+			VkResult texture_cleanup_result = silk_vk_scene_texture_destroy(
+				&silk_android_vulkan_smoke.pending_texture_upload);
+			if (texture_cleanup_result != VK_SUCCESS)
+			{
+				silk_android_vulkan_log_result(
+					"silk_vk_scene_texture_destroy(pending upload)",
+					texture_cleanup_result);
+				silk_android_debug_log_event(
+					"TEXTURE_UPLOAD_SMOKE cleanup=failed; Vulkan device retained.");
+				return;
+			}
+			silk_android_debug_log_event(
+				"TEXTURE_UPLOAD_SMOKE cleanup=completed.");
+		}
+#endif
 		for (index = 0u; index < SILK_VK_FRAME_SLOT_COUNT; ++index)
 		{
 			silk_vk_scene_gpu_geometry_destroy(
@@ -2616,6 +2725,16 @@ static int silk_android_vulkan_smoke_create_internal(
 	}
 
 	silk_android_vulkan_smoke_destroy();
+	if (silk_android_vulkan_smoke.device != VK_NULL_HANDLE ||
+		silk_android_vulkan_smoke.instance != VK_NULL_HANDLE ||
+		silk_android_vulkan_smoke.window != NULL)
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"Previous Vulkan device resources remain owned after teardown; refusing to overwrite them.");
+		return 0;
+	}
 	silk_android_vulkan_smoke.window = window;
 	ANativeWindow_acquire(window);
 
@@ -2627,6 +2746,10 @@ static int silk_android_vulkan_smoke_create_internal(
 		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}
+
+#if SILK_DEBUG
+	silk_android_vulkan_texture_upload_smoke();
+#endif
 
 	if (!silk_vk_scene_pack_geometry(scene_geometry, &packed_geometry))
 	{

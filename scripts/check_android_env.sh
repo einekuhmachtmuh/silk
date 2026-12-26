@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=5
+CHECKER_SCHEMA=6
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -258,6 +258,34 @@ grep -Fq 'VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT' src/renderer/vulkan/scene_textu
 grep -Fq 'vkWaitForFences' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must wait for its one-time submission before releasing staging resources."
 grep -Fq 'upload_pending = VK_TRUE' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must preserve resources when completion cannot be established."
 grep -Fq 'vkQueueWaitIdle(texture destroy recovery)' src/renderer/vulkan/scene_texture_upload.c || fail "Pending texture upload cleanup must retry queue completion before releasing resources."
+
+grep -B1 -F 'SilkVkSceneTexture pending_texture_upload;' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The retained texture-upload cleanup owner must be Debug-only."
+grep -B1 -F 'static void silk_android_vulkan_texture_upload_smoke(void)' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The in-memory texture-upload smoke must be Debug-only."
+texture_smoke_source="$(sed -n '/^static void silk_android_vulkan_texture_upload_smoke(void)/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+[[ -n "$texture_smoke_source" ]] || fail "The Debug texture-upload smoke source is missing."
+grep -Fq 'static const uint8_t pixels[20]' <<< "$texture_smoke_source" || fail "Texture-upload smoke must use a bounded in-memory RGBA8 fixture."
+grep -Fq '.row_stride_bytes = 12u' <<< "$texture_smoke_source" || fail "Texture-upload smoke must exercise padded source rows."
+grep -Fq '.format = VK_FORMAT_R8G8B8A8_UNORM' <<< "$texture_smoke_source" || fail "Texture-upload smoke must choose an explicit RGBA8 format."
+grep -Fq 'silk_vk_scene_texture_create(' <<< "$texture_smoke_source" || fail "Texture-upload smoke must invoke the real Vulkan upload owner."
+grep -Fq 'silk_vk_scene_texture_destroy(&texture)' <<< "$texture_smoke_source" || fail "Texture-upload smoke must destroy its temporary sampled image."
+grep -Fq 'pending_texture_upload = texture' <<< "$texture_smoke_source" || fail "Texture-upload smoke must retain an owner when cleanup cannot be proven."
+grep -Fq 'TEXTURE_UPLOAD_SMOKE status=success' <<< "$texture_smoke_source" || fail "Texture-upload smoke must report success to the app-owned log."
+grep -Fq 'TEXTURE_UPLOAD_SMOKE status=failed' <<< "$texture_smoke_source" || fail "Texture-upload smoke must report failure without claiming success."
+grep -Fq 'silk_android_debug_log_event(message)' <<< "$texture_smoke_source" || fail "Texture-upload smoke status must reach the app-owned Debug log."
+grep -B1 -F 'silk_android_vulkan_texture_upload_smoke();' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The texture-upload smoke call must be Debug-only."
+device_create_line="$(grep -nF '!silk_android_vulkan_create_device()' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
+texture_smoke_call_line="$(grep -nF 'silk_android_vulkan_texture_upload_smoke();' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
+geometry_upload_line="$(grep -nF 'silk_vk_scene_gpu_geometry_create(' src/renderer/vulkan/android_vulkan_smoke.c | head -n 1 | cut -d: -f1)"
+[[ -n "$device_create_line" && -n "$texture_smoke_call_line" && -n "$geometry_upload_line" ]] || fail "Could not locate texture smoke/device/geometry initialization order."
+(( device_create_line < texture_smoke_call_line && texture_smoke_call_line < geometry_upload_line )) || fail "Texture-upload smoke must run after device creation and before scene GPU geometry initialization."
+pending_texture_destroy_line="$(grep -nF '&silk_android_vulkan_smoke.pending_texture_upload);' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
+device_destroy_line="$(grep -nF 'vkDestroyDevice(silk_android_vulkan_smoke.device' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
+[[ -n "$pending_texture_destroy_line" && -n "$device_destroy_line" ]] || fail "Could not locate pending texture owner/device destruction."
+(( pending_texture_destroy_line < device_destroy_line )) || fail "Pending texture uploads must be resolved before destroying their Vulkan device."
+pending_cleanup_block="$(sed -n '/pending_texture_upload.device != VK_NULL_HANDLE/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+grep -Fq 'texture_cleanup_result != VK_SUCCESS' <<< "$pending_cleanup_block" || fail "Failed pending texture cleanup must block Vulkan device teardown."
+grep -Fq 'Vulkan device retained.' <<< "$pending_cleanup_block" || fail "A device with an unresolved upload owner must be retained for cleanup retry."
+grep -Fq 'Previous Vulkan device resources remain owned' src/renderer/vulkan/android_vulkan_smoke.c || fail "Renderer recreation must not overwrite a Vulkan device retained for cleanup."
 grep -B1 -F '#include <unistd.h>' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must exclude unistd.h from Windows CLANG64 host builds."
 grep -B3 -F 'sysconf(_SC_NPROCESSORS_ONLN)' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must retain POSIX CPU sizing only inside the non-Windows branch."
 grep -q -- '-D_POSIX_C_SOURCE=200809L' scripts/test_android_core.sh || fail "Core host runner must expose POSIX declarations on POSIX hosts."
