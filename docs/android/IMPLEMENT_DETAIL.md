@@ -1577,3 +1577,69 @@ Normative/primary references:
 - Khronos Vulkan Specification, Formats chapter (VkFormatProperties / color attachment format features): https://docs.vulkan.org/spec/latest/chapters/formats.html
 - Khronos Vulkan Specification, Framebuffer chapter (sRGB conversion for blending): https://docs.vulkan.org/spec/latest/chapters/framebuffer.html
 - KhronosGroup/Vulkan-Docs issue #207, "Can the supported formats of a surface be VK_FORMAT_UNDEFINED?" (opened by tomaka; specification-maintainer comment by oddhack, 2019-06-11): https://github.com/KhronosGroup/Vulkan-Docs/issues/207
+
+## 22.21 Debug WSI output and NativeActivity teardown diagnostics (2026-12-26)
+
+### Selected swapchain output in the app-owned log
+
+`src/renderer/vulkan/android_vulkan_smoke.c` now has a small helper,
+`silk_android_vulkan_log_output_contract`, compiled only when
+`SILK_DEBUG` is enabled. After `vkCreateSwapchainKHR` succeeds and the
+selected `VkFormat` / `VkColorSpaceKHR` values are stored in renderer state,
+the helper formats the numeric pair and sends it through the existing
+`silk_android_debug_log_event` path:
+
+`SWAPCHAIN_OUTPUT_CONTRACT format=<enum> color_space=<enum>`
+
+The existing Android logcat message remains unchanged. The app-owned file
+entry is emitted once for each successful swapchain generation, including
+the existing resize/configuration recreation path. It is not written every
+frame. The enum values identify the Vulkan selection; interpretation must
+still be checked against the source candidate order and Vulkan definitions.
+
+### Ordered exit cleanup markers
+
+`android_main` writes `EXIT_CLEANUP_BEGIN reason=...` after the event loop
+has ended and before cleanup begins. It then records these Debug-only markers
+after their corresponding existing cleanup call/block returns:
+
+- `EXIT_CLEANUP_STAGE call_returned=vulkan_destroy`
+- `EXIT_CLEANUP_STAGE returned=jobs_shutdown_block`
+- `EXIT_CLEANUP_STAGE returned=core_destroy_block`
+
+The pre-existing `silk_android_debug_log_finish(exit_reason)` remains after
+all three stages and writes the final `SESSION_END` record. A missing marker
+narrows the last observed cleanup boundary; it does not by itself prove a
+deadlock, crash, or Vulkan driver failure. A returned marker also does not
+assert every internal destroy/join operation succeeded: the existing
+operation-level error logs remain authoritative for those results.
+
+### Build and ownership impact
+
+- The renderer includes `android_debug_log.h` and calls the logger only under
+  `#if SILK_DEBUG`. `android/jni/Android.mk` already adds
+  `android_debug_log.c` to the Debug target and omits it from Release.
+  The Release renderer therefore acquires no debug-logger symbol dependency.
+- `snprintf` uses a fixed-size local buffer and its return value is checked
+  before logging. The logger retains its existing session-ready/null guard
+  and file synchronization policy.
+- The exit markers run on the existing NativeActivity main thread. They do
+  not alter the event loop, exit reason, cleanup order, input cancellation,
+  worker shutdown policy, Vulkan device-idle policy or logger finish order.
+- No change is made to WSI candidate selection, Vulkan handles or resource
+  owners, image layouts, queues, semaphores, fences, render passes, pipeline
+  state, shader stages, scene ABI, frame UBO, geometry data, CPU simulation,
+  touch/picking, assets, or Windows/D3D11 sources.
+- `scripts/check_android_env.sh` checks the app-owned WSI logger and the
+  presence/order of cleanup markers. These are source-contract checks only;
+  they do not execute Bash, compile the app, or prove runtime behavior.
+
+### Verification boundary
+
+The saved 71-line `tests/compile.log` and 271-line
+`tests/debug.log` predate this diagnostic patch. They provide evidence for
+the preceding WSI source build/device session, but not this added logger code.
+This environment has no target MSYS2 CLANG64/NDK/SDK checkout or connected
+Android device, so the updated checker, host regressions, Debug/Release APKs
+and device logger output have not been executed here. Preserve the saved test
+logs until new build and device runs actually produce replacement evidence.
