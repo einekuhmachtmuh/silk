@@ -13,31 +13,36 @@
 
 ## 1. 狀態摘要
 
-> **最新實機畫面回報（2026-12-26）：**使用者回報最新 Debug build／安裝後，既有實機畫面功能都正常；本次沒有新增實機截圖，也沒有將截圖當成必要交付。
+> **最新實機畫面回報（2026-12-26）：**使用者回報既有畫面功能正常；本輪沒有新增實機截圖，也沒有把截圖當成交付要求。
 >
-> **最新 source 工作：**新增 Debug-only AAsset → AImageDecoder → Vulkan RGBA8 upload smoke，使用 2×2 診斷 PNG。source/checker/docs 已更新；目前尚無本輪修改後的 build/device evidence，因此不得將新路徑標記為已執行。
+> **最新保存的 build/device evidence：**78-line Debug build log 與 279-line device log 都對應 source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14、working tree dirty。Build、Debug APK packaging、v3 signing、alignment 與 APK/ELF audit 成功；裝置上兩筆舊版 in-memory upload smoke 成功，但兩筆 AAsset smoke 在固定 RGBA byte comparison 失敗，尚未呼叫 Vulkan upload。
+>
+> **目前 source 修正：**診斷已改成辨識 RGBA 或 BGRA N32 byte order，選擇相符的 Vulkan UNORM format；uploader 支援相應的 RGBA/BGRA UNORM/SRGB。此修正高於 log 所記錄的 source revision，尚待重新 build/device test。
 
-目前保存的 build/runtime 證據（均早於本輪 asset-backed smoke 修改）：
-- `tests/compile.log`：102 行，blob `d8686dd16716319d167ddeccc3be6d3631fd1022`。source revision `fb7dc7894443451045466d9b8f5661713bb538d6`、working tree dirty、checker schema 7、Windows/MSYS2 host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、arm64-v8a。記錄 SPIR-V 1.3 ABI validation、NDK native compilation/link、Debug APK alignment、v3 signing 與 APK／ELF audit 成功；不據此宣稱 clean build。
-- `tests/debug.log`：217 行，blob `5d58e686f7320b34ebb991fa6af105ed52d5bae7`。device 為 Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2／Vulkan 1.1.177；記錄 **4 筆** `TEXTURE_UPLOAD_SMOKE status=success`，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover、Activity lifecycle events。
-- **Build provenance：**兩份 log 的 Build/source revision 均為 `fb7dc7894443451045466d9b8f5661713bb538d6`，tree state 均為 dirty。這不涵蓋本輪新的 source commit。
-- device log 最後記錄 `EXIT_CLEANUP_BEGIN`、Vulkan destroy call returned、jobs shutdown block returned；未出現 `SESSION_END` 或 core-destroy marker。不推斷 crash，也不宣稱完整正常退出。兩份 log 保持原樣。
+### 最新保存的 build/device evidence
+
+- tests/compile.log：78 行，blob 1bbc314d687477e6011ab10cf6190ec33c32d986。source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14、working tree dirty、checker schema 8、Windows/MSYS2 host、NDK r30 revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、arm64-v8a。SPIR-V ABI validation、NDK native compile/link、Debug APK packaging、APK alignment、v3 signing 與 APK/ELF audit 成功。
+- tests/debug.log：279 行，blob c5a290bd44fd0b6ae20e287f0bcef0c2e139848e。Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2／Vulkan 1.1.177；Build revision 與 compile log 相同。記錄 2 筆 TEXTURE_UPLOAD_SMOKE status=success 及 2 筆 TEXTURE_ASSET_UPLOAD_SMOKE status=failed stage=decoded-pixel-values decode=0 decoder=0 upload_attempted=0。
+- **失敗解讀：**AAsset open／AImageDecoder decode 成功，dimensions/alpha/stride/buffer checks 已通過；只有舊版 expected-RGBA byte comparison 失敗。因 upload_attempted=0，事件中的 vk=-3 是 upload result 的初始值，不代表 Vulkan API 呼叫失敗。最新 source 以 RGBA/BGRA 雙排列辨識修正此假設，但尚未由新 logs 驗證。
+- **Build provenance：**compile/device logs 的 embedded source revision 一致；目前 HEAD 前一筆 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。兩份 logs 不涵蓋目前 RGBA/BGRA source 修正。
+- device log 記錄 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 與 Activity lifecycle events；沒有 SESSION_END。只記錄到 EXIT_CLEANUP_BEGIN 與 Vulkan destroy call returned，不推斷 crash 或完整正常退出。Logs 保持原樣，未人工補寫。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
-| 工作提示／SILK_REF／silk.html／Plan／Detail | 已閱讀 | 依 legacy reference 區分 HTML procedural yarn tile 與 Android runtime；只採固定診斷 fixture，不移植 legacy Data URI |
-| 既有 Debug build／APK | 有成功紀錄 | 102 行 compile log 記錄 native compile/link、APK signing/alignment/audit；source revision 為 fb7dc789；不是本輪新 source 的 build |
-| 既有 Vulkan in-memory upload smoke | 有實機成功事件 | device log 共 4 筆 2×2 RGBA8 UNORM padded-row smoke success；不驗證 AAsset/AImageDecoder |
-| Build provenance | 已由最新 logs 對齊 | compile/device revision 相同；device log 仍無 SESSION_END |
-| AImageDecoder asset integration | source 已接通；未驗證 | 新增 Debug-only 固定 AAsset path、bounded decode、pixel validation、synchronous upload、cleanup；待新 build/device log |
-| 診斷 PNG／APK staging | source 已修改；未驗證 | 2×2 RGB probe；build source 將其加入 Debug staging、在 Release 跳過；新 APK/package audit 尚未執行；preflight schema 8 |
-| Android source preflight | schema 8；未執行 | 增加 PNG chunk/CRC/pixel、Debug guard、ownership、call-order、Release exclusion assertions |
-| Texture/material integration | 未完成 | 僅有診斷圖；無產品 HOSIERY texture、通用 manifest、sampler、descriptor/material binding、sampling/draw、color conversion |
+| 工作提示／SILK_REF／silk.html／Plan／Detail | 已閱讀 | 依 legacy reference 區分 HTML procedural yarn textures 與 Android runtime assets；診斷 fixture 不冒充 product texture |
+| Debug build／APK | 有成功紀錄 | 78-line log 記錄 schema 8、NDK compile/link、Debug APK packaging、signing/alignment 與 APK/ELF audit；revision 為 19e7d6d |
+| Vulkan in-memory upload smoke | 有實機成功事件 | 最新 device log 2 筆 2×2 RGBA8 UNORM padded-row smoke success；不驗證 AAsset/AImageDecoder |
+| AImageDecoder asset path | 解碼成功；舊 byte-order assertion 失敗 | 兩次 decode result 和 decoder status 均為 0；失敗在舊版固定 RGBA bytes comparison，upload_attempted=0 |
+| RGBA/BGRA channel-order correction | source 已修改；未驗證 | Debug smoke 比對完整 fixture 的 RGBA/BGRA layouts，選擇匹配的 VkFormat；新 source 尚未 build/device test |
+| Vulkan texture uploader | source 已擴充；未驗證 | 支援 RGBA/BGRA UNORM/SRGB，保留既有 format-feature/image-format-property checks |
+| 診斷 PNG／APK staging | Debug APK 有 packaging evidence | compile log 記錄診斷資產；Release staging exclusion 有 source/preflight assertions，未執行 Release package audit |
+| Android source preflight | schema 9；未執行 | 新增 RGBA/BGRA order classifier 與 uploader-format assertions；最新 build log 仍是 schema 8 |
+| Texture/material integration | 未完成 | 無產品 HOSIERY texture、正式 manifest、sampler、descriptor/material binding、sampling/draw、完整 color management |
 | Vulkan renderer／實機互動 | 使用者回報正常；log 有事件 | 本輪不更動 draw path、frame loop 或互動 state machine；沒有新增截圖 |
 | Camera／garment touch input | 本輪不變更 | 不更改 picker、pointer ownership、gesture handoff 或 camera mapping |
 | CPU frame loop／simulation | 本輪不變更 | 不更改 frame scheduling、fixed-step simulation、scene ownership 或 dynamic geometry update |
 | Shader／scene ABI | 本輪不變更 | 不改 GLSL／SPIR-V、descriptor/pipeline layout、48-byte vertex、176-byte frame UBO、32-byte push constants 或 scene ABI version |
-| Phase 4 | 未結案 | asset-backed decode/upload smoke 尚未由新 Debug build/device run 驗證；material sampling/draw 等仍缺 |
+| Phase 4 | 未結案 | RGBA/BGRA-aware AAsset→decode→Vulkan upload 尚待 build/device 驗證；production material path、sampling/draw、shadows 與 optical/color acceptance 仍缺 |
 
 ## 2. 起始 source baseline
 
@@ -2524,3 +2529,16 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 - Update `scripts/build.sh` to exclude this exact probe from Release APK staging. Advance `scripts/check_android_env.sh` to schema 8 with PNG signature/chunk/CRC/inflated-pixel checks and source/owner/order/Debug-only/Release-filter assertions. Android.mk is unchanged because decoder/uploader modules were already included.
 - Update README, Android asset inventory, implementation plan/detail, current work-status summary and this report. Do not modify supplied build/runtime logs.
 - Verification boundary: GitHub source edits/read-back only. No shell checker, host tests, compiler, NDK build, APK package/signature/ELF audit, install or device run was executed after this source change. Existing logs are 102/217 lines and both identify source revision `fb7dc7894443451045466d9b8f5661713bb538d6`; they prove only the previous build and four in-memory `TEXTURE_UPLOAD_SMOKE` successes. No `TEXTURE_ASSET_UPLOAD_SMOKE` event exists yet. Phase 4 remains open.
+
+
+## 22.32 AImageDecoder N32 channel-order-aware diagnostic upload (2026-12-26)
+
+The saved Debug build/device evidence belongs to source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14. The 78-line compile log records checker schema 8 and successful NDK native compile/link, Debug APK packaging, v3 signing, ZIP alignment and APK/ELF audit. The 279-line device log embeds the same source revision. It records two successful in-memory TEXTURE_UPLOAD_SMOKE events and two AAsset smoke failures at decoded-pixel-values, with decode=0, decoder=0, upload_attempted=0. The decoder succeeded and dimensions/alpha/stride checks passed; the fixed RGBA byte comparison did not. The vk=-3 field is the initial placeholder because upload was not attempted, not a Vulkan failure. No SESSION_END was written.
+
+The earlier test assumed ANDROID_BITMAP_FORMAT_RGBA_8888 always yields canonical RGBA bytes. The inspected AOSP ImageDecoder implementation maps the request to Skia kN32_SkColorType; Skia defines kN32 as a native 32-bit color type that can be BGRA or RGBA depending on build configuration. The observed device byte order itself was not preserved in the old log, so it must not be asserted retrospectively.
+
+The Debug smoke now compares the complete 2×2 red/green/blue/white fixture against both RGBA and BGRA layouts. Exactly one match chooses VK_FORMAT_R8G8B8A8_UNORM or VK_FORMAT_B8G8R8A8_UNORM. Non-matching or ambiguous bytes remain a failure; the first decoded pixel bytes are copied locally and emitted in the failure event before CPU pixels are released. The uploader now accepts matching RGBA/BGRA bytes in UNORM/SRGB variants and retains its runtime format capability queries. The checker advances to schema 9 and asserts the two layouts, unique classifier, matching VkFormat selection, unknown-byte diagnostic and uploader format list.
+
+Recursive impact: the Debug smoke, generic uploader format allow-list, their header contracts and checker were changed. AImageDecoder allocation and cleanup, AAsset ownership, CPU pixel release, Vulkan staging/copy/barriers/fence/pending owner, Android.mk, Release asset exclusion, C/GLSL ABI, SPIR-V, draw pipeline, frame loop, simulation, input, lifecycle and Windows/WIC/D3D11 code remain unchanged. The temporary diagnostic image is not sampled, bound, read back or drawn.
+
+Verification boundary: no schema-9 checker, host regression, NDK build, APK audit, install or physical-device run has been performed after this modification. Existing logs describe the earlier source revision and cannot prove the correction. Phase 4 remains open.

@@ -10,7 +10,7 @@
 
 ## 目前狀態（2026-12-26）
 
-此分支已有 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。使用者回報最新 Debug build／安裝後既有實機畫面功能正常；本次沒有新增截圖。本輪新增的 AAsset decode/upload diagnostic 尚未重新 build 或上機驗證。
+此分支已有 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。使用者回報既有實機畫面功能正常；本輪沒有新增實機截圖。最新保存的 build/device logs 已執行舊版 AAsset decode smoke，但其固定 RGBA byte-order 比對失敗；目前 source 已修正為辨識 RGBA/BGRA，尚待新 build 與實機驗證。
 
 | 項目 | 目前狀態 |
 |---|---|
@@ -19,23 +19,15 @@
 | Touch/input | ACTION_DOWN nearest-surface pick、captured owner、stocking/skirt drag routing、camera single/two-pointer gestures；保存的 device log 有 drag 與 camera takeover 事件 |
 | Vulkan scene renderer | Vulkan 1.1 surface/swapchain、depth attachment、GLSL/SPIR-V shader modules、graphics pipeline、per-frame UBO/descriptors、frame slots、GPU geometry 與 indexed draw source |
 | HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；仍有未校準的 rendering controls |
-| AImageDecoder | bounded AAsset-to-RGBA_8888 helper；新增 Debug-only fixed-path decode caller 與 pixel validation，尚待新 build/device log 驗證 |
-| Vulkan texture upload | RGBA8 image/staging helper；既有 in-memory padded-row smoke 在舊 device log 有 4 筆成功事件；新 asset-backed smoke 尚未驗證 |
-| Diagnostic asset | `android/assets/textures/rgba8_upload_probe.png`；build source 預定只納入 Debug APK，Release staging 已加排除條件但尚待新 APK audit；不是 hosiery/material texture |
+| AImageDecoder | bounded AAsset decoder；ANDROID_BITMAP_FORMAT_RGBA_8888 請求對應 framework-native N32 byte layout，可能是 RGBA 或 BGRA，helper 不會轉成 canonical RGBA |
+| Vulkan texture upload | 同步 upload owner 已支援 RGBA/BGRA UNORM/SRGB；caller 必須傳入與 source byte order 和 color-space semantics 相符的 VkFormat；本輪 source 尚未 build/device test |
+| Diagnostic asset | 2×2 RGB fixture 已有舊版 Debug APK packaging evidence；Release staging 有 source exclusion，但沒有本輪 Release APK audit；不是 hosiery/material texture |
 | Texture/material integration | 尚未完成：無產品褲襪 texture、正式 runtime asset manifest、sampler、material descriptor/binding、sampling/draw 或完整色彩管理 |
-| Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準仍待處理 |
+| Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準 |
 
-**重要限制：**既有 `TEXTURE_UPLOAD_SMOKE` 只驗證 in-memory padded-row upload/create/destroy。新增的 `TEXTURE_ASSET_UPLOAD_SMOKE` source call path 尚未有新 build/device event；即使成功也只驗證診斷 PNG 的 asset/decode/upload，不會建立可見 material。
+**已保存的 build/device evidence：**tests/compile.log（78 行）記錄 source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14、checker schema 8、NDK native compile/link、Debug APK 封裝、v3 signing 與 APK/ELF audit 成功。tests/debug.log（279 行）記錄同一 source revision、兩筆舊版 in-memory TEXTURE_UPLOAD_SMOKE success，以及兩筆 TEXTURE_ASSET_UPLOAD_SMOKE 在 decoded-pixel-values 階段失敗；兩次均 decode=0、decoder=0、upload_attempted=0。這代表 AAsset/AImageDecoder 已成功回傳，但舊版固定 RGBA byte comparison 未通過，Vulkan upload 尚未呼叫；事件的 vk=-3 是未呼叫前的初始化值，不是 Vulkan upload failure。這些 logs 不涵蓋目前的 RGBA/BGRA correction。
 
-### 已保存的 build/device evidence
-
-- `tests/compile.log`（102 行）記錄 source revision `fb7dc7894443451045466d9b8f5661713bb538d6`、working tree dirty、checker schema 8、NDK r30 30.0.16248370、API 31、arm64-v8a。記錄 SPIR-V 1.3 ABI validation、NDK native compilation/link、APK alignment、v3 signing 及 APK／ELF audit 成功；不將它描述成 clean build。
-- `tests/debug.log`（217 行）記錄 Xiaomi 22041219NY、Android 12／API 31、Mali-G57 MC2、Vulkan 1.1.177，含 **4 筆** `TEXTURE_UPLOAD_SMOKE status=success`（2×2、format 37、row_stride 12），以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle 事件。
-- **Build provenance 已對齊：**compile log 的 source revision 與 device log header 同為 `fb7dc7894443451045466d9b8f5661713bb538d6`，tree state 均為 dirty。這只對應目前保存的舊版 in-memory smoke build，不涵蓋本輪修改。
-- device log 沒有 `SESSION_END` 或 core-destroy marker；最後記錄 Vulkan destroy call returned 與 jobs shutdown block returned，不據此推論 crash 或完整正常關閉。
-
-每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫未執行的結果。
-
+Build/device logs 的 embedded revision 相同且 working tree 為 dirty；目前 HEAD 前一筆 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
 ---
 
 ## 1. Android package 與平台設定
