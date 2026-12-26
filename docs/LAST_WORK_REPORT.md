@@ -15,7 +15,13 @@ Branch：native-armv8-dev
 
 ### A. 可再利用的 hosiery microscopy
 
-1. **Alexander Klepnev — `Черные чулки.jpg`**  
+1. **Alexander Klepnev — `Плетение нейлоновых чулок.jpg`**  
+   10,498 × 6,999 px；20.67 MB；2021-04-13；CC BY 4.0。頁面 caption 明示偏光觀察。  
+   原文：“Weave nylon stockings. Polarization, crossed polarizers + retarder”  
+   翻譯：「尼龍長襪針織結構；使用交叉偏光片與補償片觀察。」  
+   URL: https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA.jpg
+
+2. **Alexander Klepnev — `Черные чулки.jpg`**  
    40D nylon stockings under a microscope；7,035 × 4,690 px；2021-04-15；CC BY 4.0。  
    URL: https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%87%D1%83%D0%BB%D0%BA%D0%B8.jpg
 
@@ -25,15 +31,15 @@ Branch：native-armv8-dev
    翻譯：「12D 尼龍長襪針織結構；使用交叉偏光片與補償片觀察。」  
    URL: https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_12_%D0%B4%D0%B5%D0%BD.tif
 
-3. **Alexander Klepnev — `Плетение нейлоновых чулок плотностью 20 ден.tif`**  
+4. **Alexander Klepnev — `Плетение нейлоновых чулок плотностью 20 ден.tif`**  
    20D；6,448 × 4,298 px；158.61 MB；CC BY 4.0；同樣使用 crossed polarizers + retarder。  
    URL: https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_20_%D0%B4%D0%B5%D0%BD.tif
 
-4. **Alexander Klepnev — `Чулки 30 ден.tif`**  
+5. **Alexander Klepnev — `Чулки 30 ден.tif`**  
    30D；5,007 × 3,338 px；127.54 MB；CC BY 4.0；caption 明示 crossed polarizers + retarder。  
    URL: https://commons.wikimedia.org/wiki/File:%D0%A7%D1%83%D0%BB%D0%BA%D0%B8_30_%D0%B4%D0%B5%D0%BD.tif
 
-5. **Alexander Klepnev — 40D 系列其他版本**  
+6. **Alexander Klepnev — 40D 系列其他版本**  
    `Плетение нейлоновых чулок плотностью 40 ден.tif`：7,060 × 4,707 px；190.18 MB；CC BY 4.0；頁面 caption 明示 crossed polarizers + retarder。  
    `Плетение нейлоновых чулок плотностью 40 ден 1.tif`、`...40 ден 2.tif`：各 5,419 × 3,613 px；112.06 MB；CC BY 4.0；caption 只稱顯微鏡下 40D 長襪，未明示偏光條件。  
    URLs:  
