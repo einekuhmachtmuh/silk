@@ -6,33 +6,34 @@ Branch：native-armv8-dev
 
 ## 本輪工作
 
-依 docs/WORK_PROMPT.txt 恢復工作狀態，檢查 IMPLEMENT_PLAN／IMPLEMENT_DETAIL／WORK_STATUS、README、Android asset contract、AImageDecoder、Vulkan texture uploader、Debug smoke、source checker、Release asset staging，並完整讀取現存 tests/compile.log 與 tests/debug.log。使用者回報既有實機畫面功能正常；本輪沒有新增截圖，也未將該回報當成本輪 source change 的驗證。
+依 `docs/WORK_PROMPT.txt` 恢復 branch 狀態，完整讀取 `tests/compile.log`（78 行）與 `tests/debug.log`（429 行），並檢查 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、WORK_STATUS、README、Android asset contract、AImageDecoder、Vulkan texture uploader、Debug smoke、schema-10 source checker 與 Release asset staging。
 
-### 既有 build/device evidence
+本輪沒有修改 source code、shader、build scripts、runtime assets 或 test logs。工作限於將新交付的 build/device evidence 同步到相應文件，避免舊文件繼續記載 AAsset smoke 尚未成功。
 
-- tests/compile.log：79 行，blob 07a52dcc817dcc482598435a8da65759ea1b616a。source revision b61a64cacaa68fb785a5f5ac1acbd6819da0770a、checker schema 9、NDK r30／API 31／arm64-v8a。記錄 SPIR-V ABI validation、NDK C compile/link、Debug APK packaging、alignment、v3 signing 與 APK/ELF audit 成功。
-- tests/debug.log：229 行，blob ef12a044d245d6a9d0e1f2fc6bf4cb0b625c94fb。同一 embedded revision，目標裝置 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177。記錄 in-memory padded-row upload smoke success，以及四次 TEXTURE_ASSET_UPLOAD_SMOKE 失敗於 decoded-pixel-values；每次 decoder success、upload_attempted=0、首像素 ff0000ff。Log 最後為 APP_CMD_DESTROY，沒有 SESSION_END。
-- 因 upload_attempted=0，事件中的 vk=-3 是 uploader 尚未呼叫時的初始化值，不是 Vulkan upload error。沒有從缺少 SESSION_END 推斷 crash 或完整正常退出。
+## 最新 build/device evidence
 
-### 根因與實作
+- `tests/compile.log`：78 行；source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`、working tree dirty、checker schema 10、Windows host、NDK r30 revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、arm64-v8a。記錄 SPIR-V 1.3 ABI validation、NDK native compile/link、Debug APK packaging、ZIP alignment、v3 signing 與 APK/ELF audit 成功。
+- `tests/debug.log`：429 行；同一 embedded source revision。裝置 Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2／Vulkan 1.1.177。記錄兩次 in-memory `TEXTURE_UPLOAD_SMOKE status=success`，兩次 `TEXTURE_ASSET_UPLOAD_SMOKE status=success`（extent 2×2、format 37、`channel_order=rgba`、dataspace 142671872、row_stride 8），兩次 swapchain output contract（format 43、color_space 0），renderer/swapchain resize recreation、HOSIERY／SKIRT drag 與 two-finger camera takeover。
+- AAsset success 證明本次 Debug diagnostic 的 bounded AAsset decode、RGBA pixel-layout classification、同步 Vulkan image upload、image view/layout 檢查與暫存 texture cleanup 路徑在該裝置成功。這不是 production texture/material sampling/draw evidence。device log 沒有 BGRA success event。
+- Log 結尾記錄 pause/lost-focus/term-window/stop/destroy、Vulkan destroy 呼叫返回及 jobs shutdown block 返回；沒有 core-destroy marker 或 `SESSION_END`。使用者說明本次以回車及工作列滑掉 app；不據此判斷 crash、force-stop、LMK，也不宣稱完整 teardown 已被證明。
+- 使用者另回報既有實機畫面功能正常；本輪未要求新增截圖。此為使用者回報，不冒稱為本輪重新執行的視覺驗收。
+- 原始 logs 未修改。
 
-- 直接解析 74-byte PNG 並比對 checker 解壓後 scanlines，確認 texels 為 red、green、black、white。當時 android_vulkan_smoke.c 的 RGBA 和 BGRA expected arrays 把第三個 texel寫成 blue，令兩種完整像素 layout 比對都失敗；錯誤不在 AImageDecoder 解碼或 Vulkan uploader。
-- 修正 src/renderer/vulkan/android_vulkan_smoke.c 兩組 expected arrays，現在 red／green／black／white 像素分別有 RGBA 與 BGRA 對應。
-- scripts/check_android_env.sh checker schema 9→10：保留 PNG signature、chunk CRC、IHDR 與 exact inflated-scanline 驗證，新增 Python source parser，從 PNG RGB scanlines 推導 RGBA/BGRA bytes，並逐一比對 C arrays。PNG 和 source fixture 任一端單獨改動都會令 preflight fail。
-- 更新 docs/android/IMPLEMENT_DETAIL.md uploader format contract，明確列出 RGBA/BGRA UNORM/SRGB 並要求 caller 同時符合 byte order 與 color-space semantics；同步更新 README、ASSETS、IMPLEMENT_PLAN、WORK_STATUS 與本報告。
+## 文件同步
 
-### 遞迴影響檢查
+更新：
+- `docs/android/WORK_STATUS.md`：以 78/429 行最新 evidence 取代舊的 79/229 行與四筆 AAsset failure 描述；區分 RGBA 已驗證、BGRA 未驗證、production material 未完成。
+- `docs/android/IMPLEMENT_PLAN.md`：更新 Phase 4 gate 與目前 evidence summary；production texture/manifest/sampler/descriptor/material sampling/shadow/color acceptance 仍未完成。
+- `docs/android/IMPLEMENT_DETAIL.md`：新增 §22.34，記錄 asset-backed upload 成功的實際範圍及 session 結尾限制。
+- `android/ASSETS.md`：修正診斷 asset 與 upload evidence 說明。
+- `README.md`：同步目前 build/device 狀態與尚未完成的 material path。
 
-- 不改 PNG 本身、AImageDecoder API／allocation／dataspace／alpha／stride／cleanup、AAsset owner/close timing。
-- 不改 Vulkan uploader 的 RGBA/BGRA UNORM/SRGB 支援、device format-feature 與 image-format-properties queries、staging repack、copy/layout barrier/fence、pending cleanup ownership。
-- 不改 Android.mk、Release staging exclusion、manifest/package metadata、shader/SPIR-V、scene C/GLSL ABI、descriptor/pipeline、visible draw/frame loop、simulation、input、NativeActivity lifecycle 或 Windows WIC/D3D11 code。
-- Smoke 仍是 Debug-only initialization diagnostic：沒有 sampler/descriptor、shader sampling、readback 或 draw；不影響既有畫面。
-- AAsset 仍於 decoder helper 回傳後關閉；decoded CPU pixels 仍於 synchronous upload return 後釋放；未完成的 Vulkan owner 仍保留到可安全 cleanup，不能在 GPU work 可能 pending 時釋放。
+## 遞迴影響與驗證界線
 
-## Commit 與驗證界線
+- 本輪不修改 source、C/GLSL ABI、shader/SPIR-V、descriptor/pipeline、renderer draw/frame loop、simulation、input、lifecycle、Android.mk、build scripts、asset payload 或 Windows/WIC/D3D11 code。
+- 本輪不執行 checker、Bash syntax、host regression、NDK build、Release build、APK package audit、install 或新實機測試；既有 logs 是使用者提供的實際證據，沒有重跑或改寫。
+- 文件只記錄 logs 明確支持的事實。device log 觀察到 RGBA path，不延伸宣稱 BGRA；Debug build 不延伸宣稱 Release；upload 不延伸宣稱 sampling/draw；缺少 SESSION_END 不延伸宣稱 crash 或正常退出。
 
-- Source fixture correction：b173c19765cf16d1acc246b44d7cccdc5eb2fd63。
-- Checker schema/PNG-to-C consistency check 最終修正：a7624ccf7ccc93b7e2bed36e72d924048195e100（前一個 schema-10 commit 為 825689204ea9a77d0ac7f4807451fa9a248ad70c）。
-- 同步更新文件：docs/android/IMPLEMENT_DETAIL.md、docs/android/IMPLEMENT_PLAN.md、docs/android/WORK_STATUS.md、README.md、android/ASSETS.md 與本報告；各文件最後的 GitHub read-back 均已核對。
+## 下一個實作切片
 
-本輪執行環境沒有 repository checkout、MSYS2 CLANG64、pinned Android NDK／SDK 或 adb device。故未執行 schema-10 checker、Bash syntax check、host regression、NDK Debug/Release build、APK package/ELF audit、install 或實機測試。既有 schema-9 build log 和四筆 runtime failure 均早於此修改，不可作為本次 arrays/checker correction 的 PASS。Phase 4 仍未結案。
+Phase 4 的下一個 source slice 應從 production texture/material descriptor path 開始，先定義 material texture manifest、sampler/descriptor ownership、per-material binding 與 GPU lifetime，再接入 HOSIERY/skin/skirt sampling。不得把 2×2 probe 當作產品材質，也不得從它推導 coverage、transmission、denier、yarn geometry 或 optical coefficients。任何 shader/descriptor ABI 變更都須同步更新 reflection manifest、source checker、shader-to-APK build graph、相關 regression tests 與 IMPLEMENT_PLAN／IMPLEMENT_DETAIL／WORK_STATUS。
