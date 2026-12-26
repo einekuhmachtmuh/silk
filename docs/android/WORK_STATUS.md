@@ -2556,3 +2556,63 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - Updated the uploader format contract in IMPLEMENT_DETAIL, corrected fixture descriptions and current build/device evidence in README, ASSETS, IMPLEMENT_PLAN and WORK_STATUS, and replaced LAST_WORK_REPORT. No changes to the PNG payload, decoder, Vulkan upload implementation, Android.mk, Release exclusion, shader/SPIR-V, scene ABI, visible draw pipeline, simulation, input, lifecycle, Windows/WIC/D3D11 source, or either saved test log.
 - Recursive ownership review: AAsset still closes immediately after decode returns; decoded CPU pixels remain valid through the synchronous upload call and are released afterward; any unresolved Vulkan owner remains retained for cleanup before device destruction. The diagnostic remains Debug-only and performs no sampler/descriptor creation, sampling, readback or draw.
 - Verification boundary: GitHub read-back and static byte/content inspection only. No schema-10 checker execution, Bash syntax check, host regression, NDK compile/link, APK audit, install or physical-device test was run after the edits. The schema-9 build and failed device events are historical evidence only; Phase 4 remains open.
+
+
+## 75. 2026-12-26 Hosiery reference-texture research (research only)
+
+### Search basis and repository state
+
+- 依 `docs/WORK_PROMPT.txt` 完成 texture 搜尋；本輪讀取 `docs/LAST_WORK_REPORT.md`、本文件、`tests/compile.log`（78 行）與 `tests/debug.log`（429 行），並核對 hosiery roadmap、denier/rendering research 與 `android/ASSETS.md`。
+- Branch 起始 HEAD：`fb804fcfbb0d299d9ca26f883eec8b60309b8445`。
+- 原有參考：`ref/ashy_black_tights.jpg`、`ref/FZKcu4DaMAg3ag6_M.png`、`ref/morooka1999.pdf`。原檔均未改動。
+- `android/assets/textures/` 仍只有合成 2×2 `rgba8_upload_probe.png`，不是 hosiery/material texture。
+
+### 已核實的公開影像候選
+
+1. **Alexander Klepnev 的 nylon hosiery microscopy series**（Wikimedia Commons，CC BY 4.0；各頁均列明作者、日期、原圖尺寸與授權）：
+   - `Черные чулки.jpg`：7,035 × 4,690 px；40 denier；2021-04-15。作者頁明示為顯微鏡下 40D nylon stockings。
+   - `Плетение нейлоновых чулок плотностью 12 ден.tif`：5,429 × 3,620 px；149.97 MB；12D；頁面 caption 明示 crossed polarizers + retarder。
+   - `Плетение нейлоновых чулок плотностью 20 ден.tif`：6,448 × 4,298 px；158.61 MB；20D；同樣明示 crossed polarizers + retarder。
+   - `Чулки 30 ден.tif`：5,007 × 3,338 px；127.54 MB；30D；同樣明示 crossed polarizers + retarder。
+   - `Плетение нейлоновых чулок плотностью 40 ден.tif`：7,060 × 4,707 px；190.18 MB；40D；同樣明示 crossed polarizers + retarder。
+   - `Плетение нейлоновых чулок плотностью 40 ден 1.tif`、`...40 ден 2.tif`：各 5,419 × 3,613 px、112.06 MB；40D；各頁作者均為 Alexander Klepnev，CC BY 4.0。兩張 caption 沒有明示偏光器，不能在未核查原圖前假定光學條件相同。
+   - 精確來源頁：  
+     `https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%87%D1%83%D0%BB%D0%BA%D0%B8.jpg`  
+     `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_12_%D0%B4%D0%B5%D0%BD.tif`  
+     `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_20_%D0%B4%D0%B5%D0%BD.tif`  
+     `https://commons.wikimedia.org/wiki/File:%D0%A7%D1%83%D0%BB%D0%BA%D0%B8_30_%D0%B4%D0%B5%D0%BD.tif`  
+     `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_40_%D0%B4%D0%B5%D0%BD.tif`  
+     `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_40_%D0%B4%D0%B5%D0%BD_1.tif`  
+     `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_40_%D0%B4%D0%B5%D0%BD_2.tif`
+2. **偏光顯微影像的解讀限制：**12D／20D／30D／部分 40D caption 明確為 crossed polarizers + retarder（交叉偏光片及補償片）。這些影像可用於辨識 loop、yarn bundle 與結構差異；其干涉色彩不是自然光下的黑色 hosiery albedo、BRDF 或 roughness 證據。
+3. **Vigorini，`Particolare di calza di nylon.jpg`**：4,288 × 3,216 px；CC BY 4.0。頁面 caption 記載 extension tube、reversed 50 mm lens 及 flash；但 EXIF 將 flash 記為未閃光，故光源資訊內部不一致。沒有實物比例尺，適合作較大尺度孔隙／紗線束視覺參照，不作定量尺度依據。  
+   `https://commons.wikimedia.org/wiki/File:Particolare_di_calza_di_nylon.jpg`
+4. **MUSE，`Women nylon stockings 500x - SEM MUSE.tif`**：2,048 × 1,536 px；作者／機構欄為 Nicola Angeli/MUSE；CC BY-SA 3.0。500× SEM 與影像 20 μm scale bar 可提供纖維束尺度線索；SEM 灰階形貌不是布面 albedo/normal map。  
+   `https://commons.wikimedia.org/wiki/File:Women_nylon_stockings_500x_-_SEM_MUSE.tif`
+5. **Opaquetights99，`40 denier black tights.jpg`**：3,648 × 5,472 px；CC BY-SA 4.0；Canon EOS 6D。這是穿著狀態下的成品外觀參考，不是微結構貼圖。  
+   `https://commons.wikimedia.org/wiki/File:40_denier_black_tights.jpg`
+6. **Estelle Puleston（2025），`Lingerie & Hosiery Fabrics Under the Microscope`**：文章展示 5D nylon 與 20D polyamide 顯微影像，作者表示使用最高約 200× 的玩具顯微鏡。適合定性比較細絲／紗束／孔隙，但未核實到允許衍生及再散布的圖片授權，故不列為可直接採用資產。  
+   `https://estylingerie.com/2025/05/04/lingerie-hosiery-fabrics-under-the-microscope/`
+
+### 學術交叉驗證
+
+- Elena Tomovska、Lubos Hes、Koleta Zafirova（2023），“Water vapour permeability of nylon pantyhose,” `Hemijska Industrija`, 77(3), 203–210, DOI: `10.2298/HEMIND230103019T`。期刊政策明示所有投稿均經 peer review。正式 PDF 標題頁拼寫為 `Lubos Hes`；HTML 作者欄拼作 `Lubod Hes`，本報告依 PDF 題名頁記載並保留此 metadata mismatch。
+- 論文 Figures 2–3：Olympus BX51、5×，22 dtex 與 78 dtex single-jersey sample 在 0%、100%、121%、144% biaxial extension 的顯微比較，每張圖有 0.2 mm scale bar；作者觀察伸長增加時 loop gaps 增大。這提供伸長依賴的結構對照，但樣本細度低於本專案 120D 標稱值，不能將圖內數值直接外插成 120D 材料參數。
+- 文章網址：`https://www.ache-pub.org.rs/index.php/HemInd/en/article/view/1089`；DOI：`https://doi.org/10.2298/HEMIND230103019T`；PDF：`https://doiserbia.nb.rs/img/doi/0367-598X/2023/0367-598X2300019T.pdf`。
+
+### 候選用途與決策
+
+- **優先微結構參照：**Klepnev 40D 顯微系列；其中未明示偏光條件的兩張 40D 版本可先作一般顯微外觀候選，仍需取得原檔後核對拍攝／色彩資訊。
+- **結構密度對照：**Klepnev 12D／20D／30D／40D 偏光系列。它們適合觀察不同名目 denier 下可見結構差異，但不能單獨證明同一紗線、針織規格或受控實驗下 denier 的因果效果。
+- **纖維尺度參照：**MUSE 500× SEM；只供 fiber/bundle 尺度分析。
+- **成品視覺參照：**原有 `ref/ashy_black_tights.jpg` 與 Opaquetights99 40D 黑色穿著照片；不能取代有尺度的顯微影像。
+- **120D 線索：**Bellissima FAP 官方 `Micro 120` 頁標示 88% polyamide、10% elastane、2% cotton，且文字稱 cotton gusset；該組成不能直接當成絲襪腿部紗線組成。產品頁不是 texture asset。  
+  `https://www.bellissimafap.it/en/products/micro-120`
+- 本次**未找到**經核實可直接採用的 seamless/tileable hosiery PBR pack（albedo/base color、normal、roughness、height 等成套 map）。一般 nylon/woven-fabric PBR 不因名稱含 nylon 就視為 hosiery knit。
+
+### 驗證限制與影響範圍
+
+- 已核對公開檔案頁上的作者、尺寸、日期、授權及 caption；Klepnev 大型 TIFF 原圖約 112–190 MB，本輪沒有下載到本地並完成原始檔 pixel-level、ICC/profile、seam/tileability 或實際尺度校驗。不可把頁面預覽檢視說成原始 TIFF 完整 QC。
+- Tomovska et al. PDF 的網頁文字與圖說可讀；本輪 PDF screenshot 工具回傳錯誤，未完成原始 PDF 頁面截圖檢查。
+- 僅更新研究文件；沒有更改 source/header、GLSL/SPIR-V、build scripts/checker、Android.mk、runtime assets、測試原始檔或 Windows/D3D11 code；沒有把任何候選直接匯入 APK。
+- 沒有執行 build、checker、host tests、APK audit、install 或 Android device test。既有 compile/debug logs 是舊有 evidence，不是本輪 texture 驗證。
