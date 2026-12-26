@@ -3,7 +3,7 @@
 ## 2026-12-26 — HOSIERY footprint-filtered micro-normal response
 
 - Branch: `native-armv8-dev`
-- Parent source commit: `dad33a342352778eadc1395e5a5499fd49ee9696`
+- Implementation commit: `157f59e6029e537b650949ca46405a65a41b9f23` (parent: `dad33a342352778eadc1395e5a5499fd49ee9696`)
 - Parent Debug build source revision in `tests/compile.log`: `78a1e69708cd203079452e7a0a26e37dbde32ccc` (working tree: `dirty`; schema 6)
 - Current device-log header revision: `fad39d3155ad9c80532730195438d096969b00de`; not provenance-matched to the compile log
 - Work type: shader-only appearance refinement using legacy-derived, uncalibrated yarn-relief coefficients

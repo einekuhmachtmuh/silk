@@ -2068,6 +2068,8 @@ The preceding 72-line `tests/compile.log` and 225-line `tests/debug.log` verify 
 
 ## 57. 2026-12-26 HOSIERY footprint-filtered micro-normal
 
+Implementation commit: `157f59e6029e537b650949ca46405a65a41b9f23`.
+
 ### Source changes
 
 - `shaders/vulkan/scene.vert` adds location-5 `out_world_position` from the existing `body_model * position` result; `scene.frag` receives the matching `vec3` input.
