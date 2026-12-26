@@ -21,7 +21,7 @@
 | HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；仍有未校準的 rendering controls |
 | AImageDecoder | bounded AAsset-to-RGBA_8888 helper；新增 Debug-only fixed-path decode caller 與 pixel validation，尚待新 build/device log 驗證 |
 | Vulkan texture upload | RGBA8 image/staging helper；既有 in-memory padded-row smoke 在舊 device log 有 4 筆成功事件；新 asset-backed smoke 尚未驗證 |
-| Diagnostic asset | `android/assets/textures/rgba8_upload_probe.png`；只進 Debug APK，Release staging 明確排除；不是 hosiery/material texture |
+| Diagnostic asset | `android/assets/textures/rgba8_upload_probe.png`；build source 預定只納入 Debug APK，Release staging 已加排除條件但尚待新 APK audit；不是 hosiery/material texture |
 | Texture/material integration | 尚未完成：無產品褲襪 texture、正式 runtime asset manifest、sampler、material descriptor/binding、sampling/draw 或完整色彩管理 |
 | Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準仍待處理 |
 
@@ -321,7 +321,7 @@ Sanitizer 測試需要可用的 Clang compiler/runtime；需要時可用 SILK_SA
 | Android device test | 指定裝置／OS／GPU／driver 的實際記錄 | 未測裝置的相同結果 |
 | POSIX host regression | 對應 host fixture 的測試結果 | Android/Bionic 執行結果 |
 
-目前保存 logs 對應 source revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`，其中 compile log 已包含 texture-upload helper，但早於目前 Debug-only smoke caller。不要把這些 logs 當成最新 HEAD 的完整驗收。每次修改後只記錄實際執行的命令與結果。
+目前保存的 `tests/compile.log`（102 行）與 `tests/debug.log`（217 行）都標記 source revision `fb7dc7894443451045466d9b8f5661713bb538d6`，並有 4 筆舊版 in-memory `TEXTURE_UPLOAD_SMOKE` 成功事件；它們早於目前 AAsset decode/upload smoke、schema-8 checker 及 Release asset filter。不要把這些 logs 當成最新 HEAD 的完整驗收。每次修改後只記錄實際執行的命令與結果。
 
 ---
 

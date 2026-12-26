@@ -30,7 +30,7 @@
 | 既有 Vulkan in-memory upload smoke | 有實機成功事件 | device log 共 4 筆 2×2 RGBA8 UNORM padded-row smoke success；不驗證 AAsset/AImageDecoder |
 | Build provenance | 已由最新 logs 對齊 | compile/device revision 相同；device log 仍無 SESSION_END |
 | AImageDecoder asset integration | source 已接通；未驗證 | 新增 Debug-only 固定 AAsset path、bounded decode、pixel validation、synchronous upload、cleanup；待新 build/device log |
-| 診斷 PNG／APK staging | source 已修改；未驗證 | 2×2 RGB probe；Debug APK 收錄，Release staging 排除；preflight schema 8 |
+| 診斷 PNG／APK staging | source 已修改；未驗證 | 2×2 RGB probe；build source 將其加入 Debug staging、在 Release 跳過；新 APK/package audit 尚未執行；preflight schema 8 |
 | Android source preflight | schema 8；未執行 | 增加 PNG chunk/CRC/pixel、Debug guard、ownership、call-order、Release exclusion assertions |
 | Texture/material integration | 未完成 | 僅有診斷圖；無產品 HOSIERY texture、通用 manifest、sampler、descriptor/material binding、sampling/draw、color conversion |
 | Vulkan renderer／實機互動 | 使用者回報正常；log 有事件 | 本輪不更動 draw path、frame loop 或互動 state machine；沒有新增截圖 |
