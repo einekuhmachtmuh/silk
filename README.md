@@ -10,24 +10,22 @@
 
 ## 目前狀態（2026-12-26）
 
-此分支已有 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。使用者回報既有實機畫面功能正常；本輪沒有新增實機截圖。最新保存的 schema-9 Debug build 在 source revision `b61a64cacaa68fb785a5f5ac1acbd6819da0770a` 完成 NDK compile/link 與 APK audit；device log 中四次 AAsset smoke 均解碼成功，但在 pixel comparison 階段停止。已確認診斷 PNG 第三個像素是黑色，而 C expected arrays 當時誤設為藍色；目前 source arrays 已修正並由 schema-10 checker 交叉驗證，尚待重新 build/device test。
+此分支已有 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。使用者回報既有實機畫面功能正常；本輪未要求新增截圖。最新保存的 schema-10 Debug build 與 device log 均識別 source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`：build 記錄 NDK compile/link、Debug APK package、v3 signing、alignment 與 APK/ELF audit 成功；device log 記錄兩次 in-memory upload smoke 與兩次 AAsset→AImageDecoder→Vulkan upload smoke success（observed RGBA）。診斷 PNG 仍是 2×2 合成 fixture，不是 hosiery/material texture；正式 texture/material integration 尚未完成。
 
 | 項目 | 目前狀態 |
 |---|---|
 | Android platform | NativeActivity、NDK C11、arm64-v8a、API 31 |
 | CPU scene | body pose、geometry、stocking、skirt、camera、CPU picker 與 CoreApp |
-| Touch/input | ACTION_DOWN nearest-surface pick、captured owner、stocking/skirt drag routing、camera single/two-pointer gestures；保存的 device log 有 drag 與 camera takeover 事件 |
+| Touch/input | ACTION_DOWN nearest-surface pick、captured owner、stocking/skirt drag routing、camera single/two-pointer gestures；最新 device log 有 drag 與 camera takeover events |
 | Vulkan scene renderer | Vulkan 1.1 surface/swapchain、depth attachment、GLSL/SPIR-V shader modules、graphics pipeline、per-frame UBO/descriptors、frame slots、GPU geometry 與 indexed draw source |
 | HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；仍有未校準的 rendering controls |
 | AImageDecoder | bounded AAsset decoder；ANDROID_BITMAP_FORMAT_RGBA_8888 請求對應 framework-native N32 byte layout，可能是 RGBA 或 BGRA，helper 不會轉成 canonical RGBA |
-| Vulkan texture upload | 同步 upload owner 支援 RGBA/BGRA UNORM/SRGB；schema-9 build 有 compile/link evidence，device log 有 RGBA8 padded-row in-memory smoke success；AAsset smoke 尚未進入 uploader，BGRA asset-upload 路徑仍待驗證 |
+| Vulkan texture upload | 同步 upload owner 支援 RGBA/BGRA UNORM/SRGB；schema-10 Debug build 成功，device log 有兩次 RGBA AAsset decode/upload smoke success；BGRA device path 尚未驗證 |
 | Diagnostic asset | 2×2 red/green/black/white RGB fixture；Debug-only AAsset→decode→upload smoke，Release staging 排除；不是 hosiery/material texture |
 | Texture/material integration | 尚未完成：無產品褲襪 texture、正式 runtime asset manifest、sampler、material descriptor/binding、sampling/draw 或完整色彩管理 |
 | Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準 |
 
-**已保存的 build/device evidence：**tests/compile.log（79 行，blob `07a52dcc817dcc482598435a8da65759ea1b616a`）記錄 source revision `b61a64cacaa68fb785a5f5ac1acbd6819da0770a`、checker schema 9、NDK native compile/link、Debug APK 封裝、v3 signing、alignment 與 APK/ELF audit 成功。tests/debug.log（229 行，blob `ef12a044d245d6a9d0e1f2fc6bf4cb0b625c94fb`）記錄同一 revision、in-memory TEXTURE_UPLOAD_SMOKE success，以及四筆 TEXTURE_ASSET_UPLOAD_SMOKE 在 `decoded-pixel-values` 失敗；四次 decode/decoder 均成功、`upload_attempted=0`，`pixel0=ff0000ff`。PNG 解壓後四個像素為 red/green/black/white，而當時 C expected arrays 將第三像素錯寫成 blue。這不是 Vulkan upload failure；upload 根本未呼叫。現有 arrays 已修正，checker schema10 新增 PNG/C fixture 交叉檢查，但這些新修改尚未 build/device 驗證。device log 無 `SESSION_END`，不推斷完整正常退出。
-
-兩份 logs 的 embedded source revision 相同且 working tree 為 dirty；device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
+**已保存的 build/device evidence：**tests/compile.log（78 行）記錄 source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`、checker schema 10、NDK r30/API31/arm64-v8a、Debug native compile/link、APK packaging、v3 signing、alignment 與 APK/ELF audit 成功。tests/debug.log（429 行）記錄同一 embedded revision、Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、兩次 in-memory upload smoke success、兩次 AAsset decode/upload smoke success（`channel_order=rgba`），以及 HOSIERY／SKIRT drag、two-finger camera takeover、swapchain resize events。device log 最後停在 jobs-shutdown cleanup marker，沒有 core-destroy marker 或 `SESSION_END`；使用者說明以回車及工作列滑掉 app，不據此推斷 crash 或完整 teardown。這些紀錄只證明 Debug 診斷 upload，不證明 Release build、BGRA device path、sampler/material binding、shader sampling/draw 或光學校準。
 ---
 
 ## 1. Android package 與平台設定
