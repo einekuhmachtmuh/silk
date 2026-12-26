@@ -1,145 +1,97 @@
 # SILK — Android Native Port
 
-**目前分支：** native-armv8-dev  
-**平台目標：** Android 12 / API 31 / arm64-v8a / AArch64  
-**Native 語言：** C11  
-**目前 Activity：** Android framework NativeActivity + NDK android_native_app_glue  
-**Graphics API：** Vulkan 1.1 minimum
+**Branch:** native-armv8-dev  
+**Target:** Android 12 / API 31 / arm64-v8a / AArch64  
+**Language:** C11 / Android NDK / Bionic  
+**Activity:** framework NativeActivity + NDK android_native_app_glue  
+**Graphics:** Vulkan 1.1 minimum; GLSL source compiled to SPIR-V 1.3
 
-> **目前狀態：CPU scene／picker 已有先前 Debug build 與實機 startup evidence；本輪新增的 CPU pick-based touch owner routing 尚未 NDK rebuild 或實機驗證。**  
-> Vulkan smoke 仍只建立 instance、Android surface、device/queue、swapchain，並 clear/present 一個畫面；CPU scene 尚未上傳 GPU 或繪製，因此正常黑畫面仍是預期結果。正式 Vulkan pipeline、materials、touch-to-garment ownership、asset loader 與視覺／效能驗收仍未完成。
+本 README 說明此 Android 分支目前的功能範圍、建置環境、APK 產生方式及測試方法。它不是 Windows／Direct3D 11 分支的建置指南，也不是完整產品功能承諾。
 
-本 README 只描述 native-armv8-dev 分支目前採用的 Android 建置方式。原有 Windows／Direct3D 11 開發流程不是這個分支的建置流程。
+## 目前狀態（2026-12-26）
+
+此分支已超越最初的 NativeActivity／Vulkan surface smoke：目前 source 包含 CPU scene、camera/input adapter、Vulkan scene graphics pipeline、GPU geometry、per-frame resources，以及 HOSIERY 透明繪製路徑。保存的 Debug build/device logs 亦記錄 scene renderer 初始化、surface resize、hosiery/skirt input owner events 與雙指 camera takeover。
+
+| 項目 | 目前狀態 |
+|---|---|
+| Android platform | NativeActivity、NDK C11、arm64-v8a、API 31 |
+| CPU scene | body pose、geometry、stocking、skirt、camera、CPU picker 與 CoreApp |
+| Touch/input | ACTION_DOWN nearest-surface pick、captured owner、stocking/skirt drag routing、camera single/two-pointer gestures；既有 device log 有對應事件 |
+| Vulkan scene renderer | Vulkan 1.1 surface/swapchain、depth attachment、GLSL/SPIR-V shader modules、graphics pipeline、per-frame UBO/descriptors、frame slots、GPU geometry 與 indexed draw source |
+| HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；目前仍屬未完成校準的 material/rendering implementation |
+| AImageDecoder | bounded AAsset-to-RGBA_8888 CPU decoder source；保存的 Debug build 已編譯此 module，但 device log 沒有實際 decode event |
+| Vulkan texture upload | RGBA8 image/staging upload helper 已加入 source 與 Android.mk；尚未納入保存的 APK build evidence，也沒有 runtime call site |
+| Texture/material integration | 尚未完成：textures 目錄沒有 runtime payload；尚無 decode-to-upload call path、sampler、material descriptor/binding 或 texture-backed material |
+| Visual/physical acceptance | 尚未完成：完整色彩管理、skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準仍待處理 |
+
+**重要限制：**目前不是完整的 skin／brief／skirt／hosiery material system。現有 shader/material 控制值仍有未校準項目。CPU decode buffer 或未綁定的 VkImage 不會自行產生可見貼圖；source helper 存在也不等於該功能已經 build 或在手機上執行。
+
+### 已保存的 build/device evidence
+
+- tests/compile.log（101 行）記錄 source revision 545bc5f60db515b66e37078ff1ccf782d321bf51、checker schema 4、NDK r30 30.0.16248370、API 31、arm64-v8a、GLSL/SPIR-V 1.3 validation/reflection、native compile/link、APK alignment、v3 signing 與 ELF/package audit。編譯清單包含 android_image_decode.c 及既有 Vulkan renderer modules，但**不包含**後來新增的 scene_texture_upload.c。
+- tests/debug.log（183 行）同樣記錄 revision 545bc5f60db515b66e37078ff1ccf782d321bf51；裝置為 Xiaomi 22041219NY、Android 12／API 31、Mali-G57 MC2、Vulkan 1.1.177。記錄 renderer/swapchain 初始化與 resize、STOCKING／SKIRT owner events、雙指 camera takeover 及 cleanup 至 call_returned=vulkan_destroy。
+- 兩份 log 均早於目前的 texture-upload source addition。debug log 沒有 AImageDecoder decode／texture upload event，也沒有 SESSION_END；因此它不能證明本輪新增 uploader 已執行，也不能單憑缺少結束標記判定 crash 或正常完整關閉。
+
+每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫未執行的結果。
 
 ---
 
-## 1. 專案目標與目前範圍
+## 1. Android package 與平台設定
 
-本分支以既有 SILK native C 專案及 silk.html 的場景、幾何、互動與視覺行為作為參考，目標是建立 Android 12 AArch64 原生應用，而不是包裝 Windows executable、WebView 或 Java-side simulation。
+目前集中管理的設定位於 android/package.properties：
 
-目前固定的方向：
+| Key | Value |
+|---|---|
+| applicationId | com.github.einekuhmachtmuh.silk |
+| abi | arm64-v8a |
+| minSdkVersion | 31 |
+| targetSdkVersion | 31 |
+| versionCode | 1 |
+| versionName | 0.1.0-dev |
 
-- C11、Android NDK、Bionic、arm64-v8a。
-- 初始 minSdkVersion=31、targetSdkVersion=31，使用 Android SDK Platform 31。
-- NativeActivity 與 NDK android_native_app_glue；目前不引入自訂 Java/Kotlin Activity、DEX、GameActivity AAR 或 Jetpack UI。
-- 以 NDK ndk-build、Android.mk、Application.mk 建置 native library。
-- 由 scripts 呼叫 SDK Build-Tools 的 AAPT2、zipalign、apksigner，手動封裝 APK。
-- 主要 native library 名稱為 libsilk_android.so。
-- Vulkan 1.1 是預定 renderer 的最低 API baseline；Android 版本與 ABI 本身不能代替未來的 Vulkan runtime capability query。
-- 第一階段預定保留 CPU authoritative simulation；GPU compute、NEON/SIMD 與其他最佳化都必須由量測及回歸測試支持。
+NDK project settings 位於 android/jni/Application.mk：APP_ABI := arm64-v8a、APP_PLATFORM := android-31、APP_STL := none。Native library module 位於 android/jni/Android.mk，輸出名稱為 libsilk_android.so。
 
-這是目前的工程選擇，不表示 NativeActivity 在所有應用程式中都優於 GameActivity，也不表示 Vulkan 1.1 在每台 Android 12 裝置上都可用。Activity 的選擇理由及重新評估條件見 [Activity 架構評估](docs/android/ACTIVITY_DECISION.md)。
+目前採用 NativeActivity／no app-owned Java or Kotlin code／no DEX 的原生 package。這是此分支依現有 scope 選擇的架構，不代表 NativeActivity 對所有 Android app 都比 GameActivity 合適；重新評估條件見 [Activity 架構評估](docs/android/ACTIVITY_DECISION.md)。
 
-## 2. 目前實際完成的功能
+Vulkan 1.1 是本專案的最低 renderer baseline，不是 Android 12 裝置能力保證。Renderer 會依實際 Vulkan loader/device/surface capability 選擇資源及輸出格式；不能只根據 Android 版本或 ABI 假定 GPU 支援。
 
-目前 Android native target 由 android/jni/Android.mk 明確列出：
+---
 
-- `src/platform/android/android_entry.c`：NativeActivity glue、CoreApp 初始化及 Android input-state owner；本輪 input-state wiring 尚待 NDK rebuild。
-- `src/platform/android/android_input.c/.h`：finger AInputEvent adapter；目前 ACTION_DOWN 使用 CPU nearest-hit picker 一次，保存 captured hit 並分類 gesture owner；本輪版本尚未編譯／上機驗證。
-- `src/platform/android/android_jobs.c`：NativeActivity owner 管理 POSIX worker pool；先前 Debug build 已記錄。
-- `src/core_app.c`、`src/profile.c`、`src/geometry.c`、`src/scene.c`、`src/skirt.c`、`src/renderer_pick.c`：CPU scene／picker；先前 Debug compile/package 及實機 scene initialization/validation 已有 logs evidence。
-- `src/math.c`、`src/camera.c`：portable math/camera；先前 Debug build 已記錄。
-- `src/touch_gesture.c/.h`：single/two-pointer camera gesture；本輪新增 surface-owned-until-UP state，尚待重新 build。
-- `src/renderer/vulkan/android_vulkan_smoke.c`：仍為 one-shot clear/present smoke。
-- Debug only：`src/platform/android/android_debug_log.c`、`android_debug_scope.c`；本輪 picker scope 與 ACTION_DOWN owner event 尚待新 APK 實機確認。
+## 2. 建置主機與必要工具
 
-Native entry 使用 NDK android_native_app_glue 與 ALooper_pollOnce。Vulkan smoke 在有效 NativeActivity window 出現時，建立 Vulkan 1.1 instance、Android surface、支援 VK_KHR_swapchain 的 physical device、graphics/present queue、swapchain、image views、render pass、framebuffers 與同步物件；提交一次 clear command 並 present。Resize/configuration change 會完整重建 smoke renderer；acquire/present 遇到 OUT_OF_DATE／SUBOPTIMAL／SURFACE_LOST 時最多進行一次完整重建。這是單次 clear/present 平台驗證，不是持續 render loop 或 SILK 畫面。
-
-CPU pick-based input ownership 已接線：BACKGROUND 才能取得 CAMERA owner；STOCKING 與 outer SKIRT 擷取初始 hit 並預留各自 owner；waistband、hem-facing、skin、briefs 等表面阻擋 camera；invalid pick fail-closed。MOVE 不重新 hit-test，non-camera owner 持有至 UP/CANCEL。這只是 owner reservation，尚未執行 stocking ordinary/rise patch、skirt drag target、fixed-step solver 或 release/settle，因此不能稱為 garment dragging 已恢復。
-
-Debug logger 會在權限允許時 truncate 舊檔，持續寫入 lifecycle events，並以 SESSION_BEGIN／SESSION_END 標記 native session；不覆蓋 Android debuggerd 的 fatal-signal handlers。
-
-目前**尚未**實作：
-
-- Vulkan scene rendering、GPU geometry upload、material/shader pipeline 與可見 body／garment rendering；先前 CPU scene initialize/validate 已有實機 evidence，但尚未上傳或繪製 SILK scene。
-- Hosiery ordinary/rise patch 建立、skirt drag pins/target、fixed-step app frame、solver contact 與 release/settle。
-- Android AAssetManager runtime loader、texture decoder 或資產生命週期管理。
-- GLSL 編譯、SPIR-V validation/reflection 或 shader ABI 驗證。
-- 持續 frame loop、frame pacing、Game/Render thread split、GPU resource owner、GPU timestamp profiler 或完整 device-loss recovery。
-- Android/Bionic native test targets；現有 core/jobs/touch tests 仍是 POSIX host fixtures，且本輪尚未執行。
-- 本輪 owner-routing source 的 NDK Debug／Release rebuild、APK install 與實機 touch acceptance。
-- Android 實機視覺、效能、功耗與 thermal 驗收。
-
-現有 `tests/compile.log` 證明先前 core source graph 的 arm64-v8a Debug compile/package；它不包含本輪 Android input owner routing 與 surface-owned gesture state。現有 `tests/debug.log` 證明先前實機 CPU scene initialization 與 Vulkan clear/present/resize smoke，但沒有本輪 INPUT_DOWN owner events。兩份 logs 均未由本輪修改。
-
-## 3. Android package 與 build 設定
-
-目前集中管理 package metadata 的檔案為 android/package.properties：
-
-| Key | 目前值 | 用途 |
-|---|---|---|
-| applicationId | com.github.einekuhmachtmuh.silk | Android package identity；目前仍是暫定值 |
-| abi | arm64-v8a | 唯一允許的輸出 ABI |
-| minSdkVersion | 31 | 最低 Android API level |
-| targetSdkVersion | 31 | APK target API level |
-| versionCode | 1 | 預設 APK version code |
-| versionName | 0.1.0-dev | 預設 APK version name |
-
-其他必要設定仍使用 Android 原生檔案：
-
-- android/AndroidManifest.xml：宣告 framework android.app.NativeActivity、launcher intent、native library name、framework theme，以及 android:hasCode="false"。
-- android/jni/Application.mk：APP_ABI := arm64-v8a、APP_PLATFORM := android-31、APP_STL := none 與 C11 compiler flags。
-- android/jni/Android.mk：定義 silk_android shared-library module、entry source、Debug/Release flags 與 NDK native app glue。
-- android/res/values/strings.xml：目前只提供 app label Silk。
-
-scripts/check_android_env.sh --build 會核對 package properties、Manifest、Application.mk、native entry 及預留目錄的必要條件。若要調整 package identity 或 API level，必須同步修改相關設定並通過 checker；不可只改其中一份檔案。
-
-目前只支援 arm64-v8a。不得自行把 ABI 改成 armeabi-v7a、x86 或其他 ABI，也不得使用 -mcpu=native 或假設 optional Arm ISA 可用。
-
-正式發行前仍須確認暫定 applicationId 的歸屬與唯一性。
-
-## 4. 建置主機與必要工具
-
-建置 scripts 支援以下 host：
+### 支援的 host
 
 | Host | 要求 |
 |---|---|
 | Linux | x86_64 |
-| Windows | MSYS2 **UCRT64** Bash；需有 MSYSTEM=UCRT64、cygpath 與 powershell.exe |
+| Windows | MSYS2 **CLANG64** Bash（MSYSTEM=CLANG64），並具備 /clang64/bin/clang.exe 與 clang++.exe |
 
-不要求 Android Studio IDE，但必須安裝相符的 Android command-line toolchain。
+Windows build 不使用 UCRT64。MSYS2 CLANG64 環境需要 cygpath、powershell.exe 及可用的 Bash host utilities。
 
-### 4.1 Android NDK
+### Android toolchain
 
-必須提供完整的 NDK root directory，且其下有：
+必須安裝並明確指定：
 
-- source.properties
-- Linux：ndk-build
-- Windows：ndk-build.cmd
-- 對應 host 的 LLVM toolchain：clang、clang++、llvm-ar、llvm-strip、llvm-readelf
+- Android NDK：完整 NDK root，包含 source.properties、ndk-build（Windows 為 ndk-build.cmd）及 host LLVM tools（clang、clang++、llvm-ar、llvm-strip、llvm-readelf）。
+- Android SDK Platform 31：platforms/android-31/android.jar。
+- SDK Build-Tools：指定版本目錄內需有 aapt2、zipalign、apksigner。
+- NDK shader tools：對應 host 的 shader-tools/<host>/glslc 與 spirv-val。
+- Python 3：供 SPIR-V ABI reflection checker 使用。
+- Java runtime 與 keytool：供 APK signing 使用。
+- Host utilities：git、find、grep、sed、sort、head、zip、unzip。
 
-NDK revision 必須透過 SILK_NDK_REVISION 明確指定，且與 NDK_ROOT/source.properties 的 Pkg.Revision 完全一致。專案不會自動選取或假定使用最新版。
+不需要 Android Studio IDE、CMake、Ninja、Gradle 或 Android Gradle Plugin。Native build 使用 NDK ndk-build；APK resource/package/signing 由 SDK command-line tools 與 repository scripts 完成。
 
-### 4.2 Android SDK
+NDK revision 與 SDK Build-Tools version 必須由實際安裝內容讀取，不要猜測或自動選用「最新版」：
 
-必須安裝：
-
-- SDK Platform 31：platforms/android-31/android.jar。
-- 一個明確指定的 SDK Build-Tools 版本，且該目錄包含 AAPT2、zipalign、apksigner。
-- Host 的 zip 與 unzip。
-
-透過 SILK_BUILD_TOOLS_VERSION 指定已安裝的 Build-Tools 目錄名稱。scripts 不會自動選擇最新版；該版本也必須支援目前使用的 zipalign -P 16 參數。
-
-### 4.3 JDK 與 Host utilities
-
-需要：
-
-- java
-- keytool
-- find、grep、sed、sort、head
-- zip、unzip
-
-若 java 和 keytool 已在 PATH，可不設定 JAVA_HOME；否則將 JAVA_HOME 指向完整 JDK root。Windows 的 apksigner batch wrapper 仍需要可用的 Java runtime。
-
-目前不需要另外安裝 MinGW GCC、CMake、Ninja、Gradle 或 Android Gradle Plugin。native C compiler 由 Android NDK 提供；目前 NativeActivity package 沒有 Java source，所以不需要 javac 或 D8。
-
-目前 build scripts 不會編譯 GLSL，也不會執行 SPIR-V validation。即使 repository 已預留 shader 目錄，也不代表這些工具鏈階段已存在。
+- SILK_NDK_REVISION 必須與 $NDK_ROOT/source.properties 的 Pkg.Revision 完全一致。
+- SILK_BUILD_TOOLS_VERSION 必須是 $ANDROID_SDK_ROOT/build-tools/ 下實際存在的目錄名稱。
 
 ---
 
-## 5. 取得原始碼
+## 3. 取得原始碼
 
-請明確 clone Android 分支，不要使用原本 Windows D3D11 分支：
+請明確 clone Android 分支：
 
 ~~~bash
 git clone --single-branch --branch native-armv8-dev https://github.com/einekuhmachtmuh/silk.git
@@ -148,9 +100,11 @@ cd silk
 
 以下指令均假定在 repository root 執行。
 
-## 6. 設定環境變數
+---
 
-### 6.1 Linux x86_64 範例
+## 4. 設定環境變數
+
+### Linux x86_64
 
 依實際安裝路徑設定：
 
@@ -158,29 +112,26 @@ cd silk
 export NDK_ROOT="/path/to/android-ndk"
 export ANDROID_SDK_ROOT="/path/to/android-sdk"
 
-# Optional: set this when java/keytool are not already on PATH.
+# Optional：只有 java/keytool 不在 PATH 時才需要。
 export JAVA_HOME="/path/to/jdk"
 
-# Read these values from the installed toolchain; do not guess them.
+# 從實際安裝檔案讀取版本，不要猜測。
 grep '^Pkg.Revision' "$NDK_ROOT/source.properties"
 ls "$ANDROID_SDK_ROOT/build-tools"
 
-# Copy the exact values reported by the installed directories/files.
 export SILK_NDK_REVISION="<exact Pkg.Revision>"
 export SILK_BUILD_TOOLS_VERSION="<exact Build-Tools directory name>"
 ~~~
 
-NDK_ROOT 必須直接指向 NDK root，而不是 Android SDK root 或 NDK parent directory。若使用 ANDROID_HOME 而不是 ANDROID_SDK_ROOT，checker 也會接受；建議本分支統一使用 ANDROID_SDK_ROOT。
+### Windows / MSYS2 CLANG64
 
-### 6.2 Windows / MSYS2 UCRT64 範例
-
-請從 MSYS2 的 **UCRT64** terminal 執行 Bash，不要使用 MSYS、MINGW64 或一般 CMD 直接執行 scripts。
+請從 MSYS2 **CLANG64** terminal 執行 Bash：
 
 ~~~bash
 export NDK_ROOT="/c/Users/<user>/AppData/Local/Android/Sdk/ndk/<ndk-directory>"
 export ANDROID_SDK_ROOT="/c/Users/<user>/AppData/Local/Android/Sdk"
 
-# Optional when Java is not already on PATH.
+# Optional：只有 java/keytool 不在 PATH 時才需要。
 export JAVA_HOME="/c/Program Files/<jdk-directory>"
 
 grep '^Pkg.Revision' "$NDK_ROOT/source.properties"
@@ -190,27 +141,29 @@ export SILK_NDK_REVISION="<exact Pkg.Revision>"
 export SILK_BUILD_TOOLS_VERSION="<exact Build-Tools directory name>"
 ~~~
 
-Repository path 與 Bash 內部路徑一律使用 Linux/POSIX 格式，以正斜線 `/` 分隔；即使在 Windows/MSYS2 也不可在 script 中混入 Windows backslash。MSYS2 範例使用 `/c/...`。外部 Windows path 先用 `cygpath -u` 正規化，只有呼叫 `.cmd`／`.bat` 或 PowerShell 的邊界才由 wrapper 使用 `cygpath -m` 轉換；NDK output path 也遵守相同規則。
+Repository path 與 Bash 內部路徑一律採 POSIX 正斜線。MSYS2 使用 /c/... 形式；不要在 scripts 或 command arguments 中手動混用 Windows backslash。Windows path 轉換只在呼叫 .cmd／.bat 或 PowerShell 的 wrapper 邊界處理。
 
-若 UCRT64 環境缺少 git、zip 或 unzip，請使用 MSYS2 package manager 安裝相應工具；其餘必要的 shell utilities、cygpath 與 PowerShell 也必須能從目前環境找到。
+### 環境檢查
 
-### 6.3 環境檢查
-
-先執行：
+先檢查 host/toolchain：
 
 ~~~bash
 bash scripts/check_android_env.sh --environment-only
 ~~~
 
-這個模式檢查 host 類型、NDK root／host tools、SDK Platform 31、指定 Build-Tools、Java、keytool 及 host utilities。若未設定 SILK_NDK_REVISION，此模式只會警告 NDK 尚未 pin，不會因此宣稱版本可重現。
+此模式只檢查 host、NDK、SDK Platform、Build-Tools、Java/keytool 及 shader tools 等 prerequisite。它**不會**檢查完整 Android project contract，也不會編譯或產生 APK。
 
-**注意：**--environment-only 會在檢查 host/toolchain 後結束，不會驗證 package properties、Manifest、Application.mk 或 native project contract，也不會執行 compiler 或 APK packaging。正式 build 會自動執行嚴格的 --build 檢查，並要求明確設定 SILK_NDK_REVISION。
+可單獨執行完整 project preflight：
+
+~~~bash
+bash scripts/check_android_env.sh --build
+~~~
+
+正式 build 會自動執行同一個嚴格的 --build preflight。此分支目前 checker schema 為 5；schema assertion 是 source contract check，不可取代實際 compiler 或 device test。
 
 ---
 
-## 7. 建置命令
-
-scripts/build.sh 只接受三種參數：
+## 5. 建置 APK
 
 ### Debug APK
 
@@ -218,26 +171,9 @@ scripts/build.sh 只接受三種參數：
 bash scripts/build.sh debug
 ~~~
 
-Debug build 會設定：
+Debug build 會設定 NDK_DEBUG=1、SILK_DEBUG=1、SILK_BUILD_TESTS=0，並產生 android:debuggable="true" 的 package manifest。若本機沒有 Debug keystore，script 會在 build/android/debug.keystore 建立本機測試用 key；它不是 Release signing key。
 
-- NDK_DEBUG=1
-- SILK_DEBUG=1
-- SILK_BUILD_TESTS=0
-- generated Manifest 的 android:debuggable="true"
-
-若本機尚無 debug keystore，script 會用 keytool 建立測試用 PKCS12 keystore：
-
-- Path：build/android/debug.keystore
-- Alias：androiddebugkey
-- 測試密碼：android
-
-這組 keystore/password 只用於本機 Debug package，不可用於正式發行。
-
-#### 實機偵錯紀錄（主要取得方式）
-
-Debug APK 在首次取得「Allow access to manage all files」特殊存取權後，會於 logger 啟動時以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，完整覆蓋上一輪檔案，再寫入本次裝置／系統快照。執行期間持續記錄 lifecycle events，並在每次事件後 flush/fsync。離開 Silk 畫面（`APP_CMD_PAUSE`／`APP_CMD_STOP`）、Activity destroy、event-loop error 都會留下事件；正常／event-loop-error 結束會寫入 `SESSION_END`。若 process 在寫入 `SESSION_END` 前 crash 或被終止，已持久化的 log 仍保留，但不會有結束標記；應以 Android tombstone／logcat 查明原因。Logger 不自行覆蓋 Android debuggerd 的 fatal-signal handlers，以免破壞系統 crash reporting。若未授予權限或開檔失敗，錯誤會記錄在 logcat。
-
-每次實機測試後，請從裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**，並保留原始內容。每個新的 NativeActivity native session 都會在權限確認後完整 truncate（既有 logger descriptor 使用 `ftruncate`，首次啟動使用 `O_TRUNC`）；同一個 Activity 的 pause/resume 不會清空 log。若新 session 無法確認權限或 truncate，logger 會停止寫入舊 session，並將原因記錄在 logcat。`SIGKILL`、LMK/process reclamation、force-stop、斷電、寫檔權限／儲存失敗，或 logger 啟動前發生的 crash，仍可能無法留下本次紀錄；不能保證捕捉所有異常終止。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
+Debug manifest 另會加入 MANAGE_EXTERNAL_STORAGE permission，以供 app-owned debug log 寫入指定位置。首次使用時須在 Android 系統設定中授予相應的「Manage all files」特殊存取權；Release manifest 不要求此 Debug-only permission。
 
 ### Release APK
 
@@ -245,43 +181,16 @@ Debug APK 在首次取得「Allow access to manage all files」特殊存取權�
 bash scripts/build.sh release
 ~~~
 
-Release build 會設定：
-
-- NDK_DEBUG=0
-- SILK_DEBUG=0
-- SILK_BUILD_TESTS=0
-- 由 Android.mk 加入 -DNDEBUG
-- generated Manifest 的 android:debuggable="false"
-
-Release 必須提供既有 signing key 與下列環境變數：
+Release build 會設定 NDK_DEBUG=0、SILK_DEBUG=0、SILK_BUILD_TESTS=0、-DNDEBUG，並產生 android:debuggable="false" 的 package manifest。必須提供既有 Release keystore：
 
 | Environment variable | 意義 |
 |---|---|
 | SILK_RELEASE_KEYSTORE | Release keystore 路徑 |
-| SILK_RELEASE_KEY_ALIAS | Keystore 中的 key alias |
+| SILK_RELEASE_KEY_ALIAS | Key alias |
 | SILK_RELEASE_STORE_PASSWORD | Keystore password |
 | SILK_RELEASE_KEY_PASSWORD | Private key password |
 
-範例（請在目前 shell session 中安全地設定密碼，不要把密碼寫進 repository 或提交到 shell script）：
-
-~~~bash
-export SILK_RELEASE_KEYSTORE="/secure/path/release-key.jks"
-export SILK_RELEASE_KEY_ALIAS="your-key-alias"
-
-read -r -s -p "Keystore password: " SILK_RELEASE_STORE_PASSWORD
-printf '\n'
-export SILK_RELEASE_STORE_PASSWORD
-
-read -r -s -p "Private key password: " SILK_RELEASE_KEY_PASSWORD
-printf '\n'
-export SILK_RELEASE_KEY_PASSWORD
-
-bash scripts/build.sh release
-
-unset SILK_RELEASE_STORE_PASSWORD SILK_RELEASE_KEY_PASSWORD
-~~~
-
-缺少任一必要 signing variable 或 keystore 檔案不存在時，Release build 會停止，不會把 unsigned APK 當成 Release 產物。
+密碼只應在目前 shell session 安全輸入，不要寫入 README、tracked file、script 或提交紀錄。缺少 signing input 或 keystore 不存在時，Release build 會停止。
 
 ### Clean
 
@@ -289,44 +198,43 @@ unset SILK_RELEASE_STORE_PASSWORD SILK_RELEASE_KEY_PASSWORD
 bash scripts/build.sh clean
 ~~~
 
-Clean 會刪除 build/、dist/、android/obj/ 與 android/libs/。這個模式在檢查參數後直接清理，不要求 NDK、SDK 或 JDK 環境。位於 build/ 下的本機 Debug keystore 也會被刪除；下一次 Debug build 會重新產生。
+Clean 會移除 build/、dist/、android/obj/ 與 android/libs/；不需要 NDK／SDK／JDK。位於 build/ 的本機 Debug keystore 也會一併刪除。
 
----
+### Build variables
 
-## 8. 可調整的 build variables
-
-| Variable | 預設／要求 | 說明 |
+| Variable | 要求／預設 | 用途 |
 |---|---|---|
-| NDK_ROOT | 必填 | 完整 Android NDK root |
-| SILK_NDK_REVISION | Build 必填 | 與 NDK source.properties 的 Pkg.Revision 完全一致 |
-| ANDROID_SDK_ROOT | 必填 | Android SDK root；可用 ANDROID_HOME 替代 |
-| SILK_BUILD_TOOLS_VERSION | 必填 | SDK build-tools/<version> 的實際目錄名稱 |
-| JAVA_HOME | 選填 | JDK root；若 java/keytool 已在 PATH 則可省略 |
-| SILK_BUILD_JOBS | 預設 4 | 傳給 ndk-build 的平行工作數 |
-| SILK_VERSION_CODE | 預設 1 | 覆寫 android/package.properties 的 versionCode；必須是正整數 |
-| SILK_VERSION_NAME | 預設 0.1.0-dev | 覆寫 package versionName；不可為空字串 |
+| NDK_ROOT | 必填 | Android NDK root |
+| SILK_NDK_REVISION | Build 必填 | 精確 pin NDK revision |
+| ANDROID_SDK_ROOT | 必填；ANDROID_HOME 可作 fallback | Android SDK root |
+| SILK_BUILD_TOOLS_VERSION | 必填 | SDK Build-Tools directory |
+| JAVA_HOME | 選填 | JDK root；若 java／keytool 已在 PATH 可省略 |
+| SILK_BUILD_JOBS | 預設 1 | NDK parallel jobs；需為正整數 |
+| SILK_NDK_VERBOSE | 預設 0 | 設為 1 顯示 NDK compiler command lines |
+| SILK_VERSION_CODE | 預設 1 | 覆寫 package versionCode |
+| SILK_VERSION_NAME | 預設 0.1.0-dev | 覆寫 package versionName |
 
-Package identity、ABI 與 SDK baseline 由 android/package.properties 管理，不使用環境變數覆寫。ABI 目前被限制為 arm64-v8a。
+ABI、applicationId 與 SDK baseline 由 android/package.properties 管理，不透過環境變數任意覆寫。C translation units 的 -O3 由 Application.mk 的 APP_CONLYFLAGS 管理。
 
 ---
 
-## 9. APK 如何產生
+## 6. Build pipeline 與 APK contents
 
-Debug 與 Release 都使用同一個手動 packaging pipeline；差異主要在 NDK flags、generated Manifest debuggable attribute 與 signing key。
+scripts/build.sh 的主要流程如下：
 
-1. 使用 NDK ndk-build，透過 android/jni/Android.mk 和 Application.mk 產生 libsilk_android.so。
-2. 從來源 Manifest 產生 build variant Manifest；不直接改寫 tracked android/AndroidManifest.xml。
-3. 使用 `aapt2 compile --dir android/res` 從 resource root 編譯資源，並將所有產生的 `.flat` 檔案作為一般 input-file arguments 傳給 AAPT2 link；再加入 Manifest 與 SDK Platform 31 的 `android.jar`，產生 unsigned base APK。
-4. 把 libsilk_android.so 以未壓縮方式加入 lib/arm64-v8a/；把 android/assets/ 內的普通檔案遞迴加入 APK assets/，保留相對路徑並使用 ZIP compression。
-5. 使用 zipalign -P 16 對齊未壓縮 native library；此步驟在 APK signing 前執行。
-6. Debug 使用本機 debug keystore；Release 使用明確提供的 release keystore，由 apksigner 簽署。
-7. 簽署後再執行 zipalign check、apksigner verify、APK entry path check，並以 NDK llvm-readelf 將 native library dynamic section 記錄到 build output。
+1. 取得 Git source revision／working-tree state，執行 check_android_env.sh --build。
+2. 呼叫 scripts/build_vulkan_shaders.sh：使用 NDK 提供的 glslc 編譯 shaders/vulkan/ 內的 GLSL，target 為 Vulkan 1.1、輸出 SPIR-V 1.3；再執行 spirv-val 與 scripts/check_vulkan_shader_abi.py reflection/ABI checks。
+3. 呼叫 NDK ndk-build，依 Android.mk／Application.mk 編譯並連結 libsilk_android.so。NDK 原始 stdout/stderr 保存於該 build variant 的 build/android/<mode>/ndk/ndk-build.log。
+4. 從 tracked Manifest 產生 Debug／Release variant Manifest；不直接改寫 android/AndroidManifest.xml。AAPT2 編譯 android/res/ 並 link Manifest、resources 與 API 31 android.jar。
+5. 將 libsilk_android.so 以 uncompressed native library 方式加入 APK；把 android/assets/ 內一般檔案遞迴加入 assets/。另外把本次編譯的 scene.vert.spv、scene.frag.spv staged 至 assets/shaders/。
+6. 執行 zipalign -P 16，再由 apksigner 簽署。
+7. 簽署後再次檢查 ZIP alignment、signature、APK entries，並以 NDK llvm-readelf 擷取 native library dynamic section。
 
-目前 manifest 使用 framework NativeActivity，android:hasCode="false"，沒有 app 自有 Java/Kotlin code，因此此 pipeline 不產生 DEX。這是目前 no-Dex smoke package 的專用流程，不是通用 Java Android app 或 AAB builder。
+APK 不包含 app-owned Java/Kotlin code 或 DEX。這是目前 NativeActivity/no-Dex package pipeline，不是通用 Java Android application 或 AAB builder。
 
 ### Runtime assets
 
-Asset source directory：
+Source assets 位於：
 
 ~~~text
 android/assets/
@@ -335,189 +243,136 @@ android/assets/
   data/
 ~~~
 
-Build script 將這些目錄內的普通檔案複製到 APK assets/，保留相對路徑；空目錄、.gitkeep 與 symlink 不會被封裝。
+- shaders/vulkan/：GLSL authoring source；由 build script 編譯。
+- APK assets/shaders/：build script 從 build/android/<mode>/shaders/ 產生並封裝的 SPIR-V runtime modules；不需將 generated binaries 提交至 android/assets/。
+- android/assets/textures/：預留給 texture payload；目前沒有已整合的 texture payload。
+- android/assets/data/：預留給版本化 scene/material/configuration data。
 
-預定分工：
+Asset staging 只複製 android/assets/ 下的 regular files；.gitkeep、空目錄與 symlink 不會封裝。Build script 不會自行產生缺少的 texture/material data，也不會自動將 ref/ 論文或照片匯入 APK。
 
-- shaders/vulkan/：Vulkan GLSL authoring source。
-- android/assets/shaders/：未來放置編譯後的 SPIR-V runtime modules。
-- android/assets/textures/：未來放置 Android renderer 所需的 texture payload。
-- android/assets/data/：未來放置版本化 scene/material/configuration data。
-
-目前這些 runtime asset 目錄只有 placeholder，沒有已驗證的 SPIR-V、texture 或 scene data。Build script 只負責封裝現有檔案，不會編譯 GLSL、執行 spirv-val、做 reflection、轉換圖片或產生缺少的 asset。Native asset access/loader 也尚未實作。
-
-更完整的 asset path 契約見 [Android runtime assets](android/ASSETS.md)。
+更完整的 ownership/path 契約見 [Android runtime assets](android/ASSETS.md)。
 
 ---
 
-## 10. 建置產物
+## 7. 安裝、操作與 Debug log
 
-成功完成相應的實際工具鏈流程後，預期產物如下：
+Build 完成後的 APK 路徑：
 
-~~~text
-dist/
-  silk-debug.apk
-  silk-release.apk
+- Debug：dist/silk-debug.apk
+- Release：dist/silk-release.apk
 
-build/
-  android/
-    debug/
-      debug.keystore
-      ndk/
-        obj/
-        libs/
-          arm64-v8a/
-            libsilk_android.so
-    release/
-      ndk/
-        obj/
-        libs/
-          arm64-v8a/
-            libsilk_android.so
-  package/
-    debug/
-      AndroidManifest.xml
-      build-config.txt
-      compiled-resources/
-      base.apk
-      staging/
-      native-dynamic-section.txt
-    release/
-      ...
+若已安裝 Android platform-tools／ADB，可使用：
+
+~~~bash
+adb install -r dist/silk-debug.apk
 ~~~
 
-實際中間檔會依 AAPT2、ndk-build 與 scripts 的執行結果增加。這些輸出目錄均屬 generated artifacts，不應提交到 repository。
+也可將 APK 傳送至裝置後手動安裝。裝置若不符合 Vulkan 1.1 或所需 surface/format capability，renderer 會依 runtime capability checks 回報失敗；Android 版本本身不能保證 GPU 支援。
 
-目前 .gitignore 已排除 build/、dist/、Android ndk-build output、APK/AAB 與常見 keystore 檔案。
+### Debug log 收集
 
----
-
-## 11. 目錄結構
-
-與 Android 建置直接相關的檔案：
+Debug logger 在特殊存取權授予且 logger 啟動成功後，會將 app-owned log 寫至：
 
 ~~~text
-android/
-  AndroidManifest.xml
-  package.properties
-  ASSETS.md
-  jni/
-    Android.mk
-    Application.mk
-  res/
-    values/
-      strings.xml
-  assets/
-    shaders/
-    textures/
-    data/
-
-scripts/
-  build.sh
-  check_android_env.sh
-
-src/
-  platform/
-    android/
-      android_entry.c
-  renderer/
-    vulkan/       # isolated Android surface/swapchain smoke; not a complete renderer
-
-shaders/
-  vulkan/         # reserved GLSL source directory
-
-tests/
-  android/        # POSIX host jobs + touch gesture regression harness; Android device tests pending
-
-docs/
-  WORK_PROMPT.txt
-  LAST_WORK_REPORT.md
-  android/
-    ACTIVITY_DECISION.md
-    BUILD_ENVIRONMENT.md
-    IMPLEMENT_PLAN.md
-    IMPLEMENT_DETAIL.md
-    WORK_STATUS.md
+/storage/emulated/0/debug.log
 ~~~
 
-src/renderer/vulkan/ 仍只有獨立的 Android Vulkan surface/swapchain smoke source；shaders/vulkan/ 尚無 GLSL/SPIR-V pipeline。tests/android/ 現含 jobs 與 touch gesture 的 POSIX host regression harness；兩者不代表 Android NDK/Bionic test target 已建立。NativeActivity 的 finger input 與 camera state core 已接入 Android.mk，但新 source 尚待 NDK build；由於沒有 scene renderer／picker，沒有可見 camera gesture 或物件 drag 驗收。
+每個新的 NativeActivity native session 會在確認權限後 truncate 舊 log（首次使用 O_TRUNC，same-process 新 session 使用 ftruncate），再寫入裝置資訊與 SESSION_BEGIN。Pause/stop、window teardown、Activity destroy 與 event-loop error 會記錄對應事件；正常結束或 event-loop error 的結束路徑會寫入 SESSION_END。同一 Activity 的 pause/resume 不會重新清空 log。
+
+每次實機測試後，請手動將裝置上的 debug.log 複製並取代 repository 的 tests/debug.log，保留原始內容。不要人工補寫事件或結束標記。若缺少 SESSION_END，只代表沒有留下正常結束紀錄；須搭配 logcat／tombstone 判讀，不能單憑此點判定 crash、force-stop 或 LMK。Logger 不安裝會覆蓋 Android debuggerd 的 fatal-signal handler。
+
+tests/compile.log 專門保存實際 build output；tests/debug.log 專門保存裝置 runtime log，兩者不可互相替代。
 
 ---
 
-## 12. 驗證界線
+## 8. Host regression tests
 
-建置訊息必須區分環境檢查、mock script test、真實 compiler/package 與實機驗收：
+以下測試由 host compiler 編譯 POSIX fixtures，不是 Android NDK/Bionic test target，也不能取代 APK/device testing：
 
-| 驗證項目 | 能證明什麼 | 不能證明什麼 |
+~~~bash
+bash scripts/test_android_core.sh
+bash scripts/test_android_jobs.sh
+bash scripts/test_android_touch.sh
+~~~
+
+可選擇在支援的 Clang host 環境啟用 ASan／UBSan：
+
+~~~bash
+SILK_TEST_SANITIZERS=1 bash scripts/test_android_core.sh
+SILK_TEST_SANITIZERS=1 bash scripts/test_android_jobs.sh
+SILK_TEST_SANITIZERS=1 bash scripts/test_android_touch.sh
+~~~
+
+Sanitizer 測試需要可用的 Clang compiler/runtime；需要時可用 SILK_SANITIZER_CC 指定 Clang。Host tests 通過只代表該 host fixture 的結果，不代表 Android NDK build、Bionic runtime 或實機已通過。
+
+---
+
+## 9. 驗證結果應如何解讀
+
+| 驗證 | 能證明 | 不能證明 |
 |---|---|---|
-| check_android_env.sh --environment-only | Host、NDK、SDK、Build-Tools、Java/keytool prerequisites 存在 | Project manifest/package contract、native compilation 或 APK 可用 |
-| check_android_env.sh --build | Build 必要的 package properties、Manifest、Application.mk、entry 與目錄契約一致 | Compiler 一定成功、APK 一定可安裝或執行 |
-| bash -n | Bash scripts 語法可解析 | 外部工具可執行或其輸出正確 |
-| Mock NDK/SDK tool harness | scripts 命令編排與部分 staging 行為 | 真正 Android ELF、AAPT2 output、APK signature 或 page alignment |
-| 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
-| Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
+| check_android_env.sh --environment-only | Host／NDK／SDK／Build-Tools prerequisites 存在 | Project contract、compile 或 APK 可用 |
+| check_android_env.sh --build | Package、Manifest、source/build-graph 等靜態契約符合 checker | Compiler 一定成功、runtime 正常 |
+| bash -n | Bash syntax 可解析 | 外部工具執行或工具輸出正確 |
+| GLSL／SPIR-V build + reflection | 該次 shader 編譯、validator 與 ABI reflection 結果 | Android native library／APK／GPU runtime 已通過 |
+| NDK compile/link + APK audit | 該 source snapshot 的 native build、package、alignment、signature 與檢查項目 | 實機 lifecycle、畫面、touch、效能或其他 GPU/driver |
+| Android device test | 指定裝置／OS／GPU／driver 的實際記錄 | 未測裝置的相同結果 |
+| POSIX host regression | 對應 host fixture 的測試結果 | Android/Bionic 執行結果 |
 
-目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；包含 `android_entry.c`、`android_debug_log.c`、`android_vulkan_smoke.c` 的 `[arm64-v8a] Compile`、shared-library link/install，以及 AAPT2、ZIP alignment、apksigner v3、APK entry／ELF package checks 成功輸出。`tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2 的 Vulkan 1.1 surface/swapchain clear-present 與 resize recreation 成功；沒有 SESSION_END marker，不能推論 crash。兩份 logs 都早於本輪新增 android_jobs.c，不能證明該 backend 已經 NDK build。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
-
-目前 SILK_BUILD_TESTS=1 仍由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。可執行 bash scripts/test_android_jobs.sh 以 GCC／Clang 和可選 ASan／UBSan 重複測試 jobs backend；這是 host POSIX test，不等於 Android regression suite 或 Bionic runtime 已通過。
+目前保存 logs 的 source revision 是 545bc5f60db515b66e37078ff1ccf782d321bf51，而目前分支後續已新增 Vulkan texture-upload source。不要把舊 compile/device logs 當成最新 HEAD 的完整驗收。每次修改後只記錄實際執行的命令與結果。
 
 ---
 
-## 13. 常見問題
+## 10. 常見問題
 
-### 找不到 NDK 或 source.properties
+### Preflight 顯示 NDK revision 不一致
 
-確認 NDK_ROOT 指向包含 source.properties 的實際 NDK root，而不是 SDK root。接著確認 SILK_NDK_REVISION 與 Pkg.Revision 完全一致。
+確認 NDK_ROOT 指向含 source.properties 的 NDK root，並將 SILK_NDK_REVISION 設為該檔案實際的 Pkg.Revision。不要用資料夾名稱猜測 revision。
 
-### 找不到 SDK Platform 31
+### 找不到 shader tools
 
-確認 ANDROID_SDK_ROOT/platforms/android-31/android.jar 存在。只設定較新的 Android platform 不會自動滿足目前 scripts 的 API 31 prerequisite。
+確認 pinned NDK 具有對應 host 的 shader-tools/<host>/glslc 與 spirv-val。目前 shader build 是正式 build pipeline 的一部分，不再只是預留目錄。
 
-### 找不到 Build-Tools executable
+### Windows host preflight 失敗
 
-確認 SILK_BUILD_TOOLS_VERSION 是實際安裝目錄名稱，並確認該目錄有目前 host 所需的 aapt2、zipalign、apksigner。不要把 NDK revision 填進 Build-Tools variable。
-
-### Manifest 與 package properties 不一致
-
-以 android/package.properties 作為 package metadata 的集中管理起點，並同步檢查：
-
-- Manifest 的 package 與 minSdk。
-- Application.mk 的 ABI 與 APP_PLATFORM。
-- Package version code/name 是否有效。
-
-目前 checker 只允許 arm64-v8a，且要求 minSdk 不低於 31。
+確認 terminal 是 MSYS2 CLANG64（MSYSTEM=CLANG64），且 /clang64/bin/clang.exe、clang++.exe、cygpath、powershell.exe 可用。UCRT64 不受此分支 build checker 支援。
 
 ### Release build 因 signing inputs 停止
 
-確認四個 SILK_RELEASE_* variables 均已設定，keystore 路徑存在，alias/password 正確。不要將密碼寫入 tracked files；也不要使用預設 Debug keystore 作為 release key。
+確認四個 SILK_RELEASE_* variables 均已設定，keystore 路徑存在，alias/password 正確。不要使用本機 Debug key 作為 Release signing key。
 
-### APK 已產生，但沒有 SILK 畫面或互動
+### APK 已安裝，但某項材質或貼圖未出現
 
-目前 native entry 的 source 已整合 CPU `SilkCoreApp`、scene geometry 與 CPU picker；但 Vulkan path 仍是 one-shot clear/present smoke，尚未上傳或繪製 CPU meshes，因此正常黑畫面仍是預期結果。新增 source 的 NDK rebuild、實機 scene startup cost 與 touch owner integration 尚待驗證。可先執行 `bash scripts/test_android_core.sh`（POSIX host only），但它不能取代 Android/Bionic build 或 device test。
+目前仍缺少已整合的 texture payload、manifest loader call site、decode-to-upload path、sampler、descriptor 與 material binding。新增 CPU decoder 或 Vulkan upload source 不代表材質已接通。請先核對 [Android runtime assets](android/ASSETS.md) 與 [Android 工作狀態](docs/android/WORK_STATUS.md)。
+
+### 如何確認實機 gesture／lifecycle 問題
+
+先收集最新 /storage/emulated/0/debug.log，手動取代 tests/debug.log，必要時另取 logcat／tombstone。不要只依缺少 SESSION_END 推斷 crash，也不要將舊 log 當成本次執行。
 
 ---
 
-## 14. 專案文件
+## 11. 專案文件與官方參考
+
+### 專案文件
 
 - [工作提示與固定移植要求](docs/WORK_PROMPT.txt)
-- [Android 工作狀態與證據](docs/android/WORK_STATUS.md)
+- [Android 工作狀態與測試證據](docs/android/WORK_STATUS.md)
 - [Android 移植計畫](docs/android/IMPLEMENT_PLAN.md)
-- [逐函式、資源 ownership 與同步規格](docs/android/IMPLEMENT_DETAIL.md)
+- [逐函式、資源 ownership 與 synchronization 規格](docs/android/IMPLEMENT_DETAIL.md)
 - [建置環境與 packaging pipeline](docs/android/BUILD_ENVIRONMENT.md)
 - [NativeActivity／GameActivity 架構評估](docs/android/ACTIVITY_DECISION.md)
 - [Runtime asset layout](android/ASSETS.md)
+- [Vulkan／GLSL optimization guide](docs/VULKAN_GL_OPT_GUIDE)
 - [最近一次工作報告](docs/LAST_WORK_REPORT.md)
 
-## 15. 官方技術文件
+### 官方技術文件
 
-以下官方文件用於核對 NDK build、Android package tools 與 NativeActivity API；實際專案設定仍以本分支 scripts 和 Android build files 為準。
-
-- Android NDK — [The ndk-build script（ndk-build 建置腳本）](https://developer.android.com/ndk/guides/ndk-build)
-- Android NDK — [Android.mk（Android.mk build module 設定檔）](https://developer.android.com/ndk/guides/android_mk)
-- Android NDK — [Application.mk（ndk-build 專案層級設定檔）](https://developer.android.com/ndk/guides/application_mk)
-- Android NDK — [Concepts（NDK 架構概念）](https://developer.android.com/ndk/guides/concepts)
-- Android Developers — [NativeActivity API reference（NativeActivity API 參考）](https://developer.android.com/reference/android/app/NativeActivity)
-- Android Developers — [AAPT2（Android 資源封裝工具）](https://developer.android.com/tools/aapt2)
-- Android Developers — [zipalign（APK ZIP alignment 工具）](https://developer.android.com/tools/zipalign)
-- Android Developers — [apksigner（APK 簽署與驗證工具）](https://developer.android.com/tools/apksigner)
-- Cygwin Project — [cygpath（Unix 與 Windows 路徑格式轉換工具）](https://cygwin.com/cygwin/cygwin-ug-net/cygpath.html)
+- Android NDK — [The ndk-build script](https://developer.android.com/ndk/guides/ndk-build)
+- Android NDK — [Android.mk](https://developer.android.com/ndk/guides/android_mk)
+- Android NDK — [Application.mk](https://developer.android.com/ndk/guides/application_mk)
+- Android Developers — [NativeActivity API reference](https://developer.android.com/reference/android/app/NativeActivity)
+- Android Developers — [AAPT2](https://developer.android.com/tools/aapt2)
+- Android Developers — [zipalign](https://developer.android.com/tools/zipalign)
+- Android Developers — [apksigner](https://developer.android.com/tools/apksigner)
+- Khronos — [Vulkan Documentation](https://docs.vulkan.org/)
+- Cygwin — [cygpath](https://cygwin.com/cygwin/cygwin-ug-net/cygpath.html)
