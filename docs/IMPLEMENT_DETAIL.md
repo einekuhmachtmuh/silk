@@ -1115,7 +1115,7 @@ CI 沒有啟動 executable、沒有 GPU／scene test，亦沒有產生 `tests/de
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 
-已完成 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`（L39371-L39396）的 scalar slice。下一個 dependency-driven slice 應處理 `legAzimuth`／`archOffsets`（L39396-L39439），並獨立移植 `inguinalRecess()`（L39226-L39232）與 seat/fold fields，之後才完成 `legPoint()`／`legSectionPoint()`；保留 anterior／posterior fairing、seat、fold、garment gap 的原始套用順序，不可直接建立 tights mesh 或 scene placeholder。
+已完成 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`（L39370-L39395）的 scalar slice。下一個 dependency-driven slice 應處理 `legAzimuth`／`archOffsets`（L39396-L39439），並獨立移植 `inguinalRecess()`（L39226-L39232）與 seat/fold fields，之後才完成 `legPoint()`／`legSectionPoint()`；保留 anterior／posterior fairing、seat、fold、garment gap 的原始套用順序，不可直接建立 tights mesh 或 scene placeholder。
 
 
 ### 20.15 Phase 1 function oracle：週期 legOpening／cutHeight
@@ -1176,14 +1176,14 @@ Release GUI 與 instrumented Debug Console 均完成 build／verify／upload；G
 
 ### 20.16 Phase 1 function oracle：saddle floor／course mapping
 
-Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；來源函式位於 `silk.html` L39371-L39396。
+Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；來源函式位於 `silk.html` L39370-L39395。
 
 | Semantic unit | HTML definition | Target D3D12 C API |
 |---|---|---|
 | Saddle floor | `saddleFloor(f)`，L39372-L39375 | `silk_geometry_calculate_saddle_floor()` |
 | Saddle course | `saddleStartRow * torsoHeight / legRows`，L39376 | private constants：114 rows／140 rows／3.92 height；value 3.192 |
 | Angular course offset | `courseOffset(theta)`，L39377-L39383 | `silk_geometry_calculate_course_offset()` |
-| Corrected height | `courseHeight(h,offset)`，L39384-L388 | `silk_geometry_calculate_course_height()` |
+| Corrected height | `courseHeight(h,offset)`，L39383-L39386 | `silk_geometry_calculate_course_height()` |
 | Inverse course mapping | `courseAtHeight(y,offset)`，L39389-L39394 | `silk_geometry_calculate_course_at_height()` |
 
 Implementation details:
