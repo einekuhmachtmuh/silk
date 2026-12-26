@@ -16,6 +16,7 @@ typedef struct SilkVkSceneTexturePixels
 	VkFormat format;
 } SilkVkSceneTexturePixels;
 
+/* Unique owner: do not shallow-copy or destroy the same handles twice. */
 typedef struct SilkVkSceneTexture
 {
 	VkDevice device;

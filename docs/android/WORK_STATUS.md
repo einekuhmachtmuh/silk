@@ -2440,7 +2440,7 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 
 ### 實作
 
-- 新增 `src/renderer/vulkan/scene_texture_upload.h/.c`，定義 `SilkVkSceneTexturePixels`、`SilkVkSceneTexture`、`silk_vk_scene_texture_create` 與 `silk_vk_scene_texture_destroy`。
+- 新增 `src/renderer/vulkan/scene_texture_upload.h/.c`，定義 `SilkVkSceneTexturePixels`、`SilkVkSceneTexture`、`silk_vk_scene_texture_create` 與 `silk_vk_scene_texture_destroy`。`SilkVkSceneTexture` 是 unique owner；不得 shallow-copy 或重複 destroy 同一組 handles。
 - 只接受 caller 明確指定的 `VK_FORMAT_R8G8B8A8_UNORM` 或 `VK_FORMAT_R8G8B8A8_SRGB`。不從 ADataSpace 推測色域，不做 color conversion，不將 `ADATASPACE_UNKNOWN` 當成 sRGB/linear。
 - 查詢 optimal-tiling sampled-image／transfer-destination format features 與 exact image-format usage properties；驗證 extent、sample count 與 CPU row-stride／size arithmetic。
 - 使用 host-visible staging buffer，優先 coherent；non-coherent 時 flush whole allocation。將可能有 padding 的 CPU rows 緊密 copy 到 staging data，再以 one-time command buffer 執行 `UNDEFINED → TRANSFER_DST_OPTIMAL → SHADER_READ_ONLY_OPTIMAL`，最後建立 image view。

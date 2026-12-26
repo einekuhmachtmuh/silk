@@ -20,7 +20,7 @@ build/runtime evidence source revision：545bc5f60db515b66e37078ff1ccf782d321bf5
 
 API／資源契約：
 
-- `SilkVkSceneTexturePixels` 由 caller 提供 CPU pixels、byte size、row stride、extent 及明確 VkFormat。
+- `SilkVkSceneTexturePixels` 由 caller 提供 CPU pixels、byte size、row stride、extent 及明確 VkFormat；`SilkVkSceneTexture` 是 unique owner，不可 shallow-copy 或重複 destroy。
 - 僅接受 `VK_FORMAT_R8G8B8A8_UNORM` 和 `VK_FORMAT_R8G8B8A8_SRGB`。Caller 必須根據已知來源色彩語意選擇格式；helper 不依 ADataSpace 推測 sRGB 或 linear、不轉換 pixels、不宣稱處理 arbitrary embedded ICC profiles。
 - 驗證寬高、stride、required byte range、size overflow；查詢 optimal tiling sampled-image／transfer-destination format features，並呼叫 `vkGetPhysicalDeviceImageFormatProperties` 驗證實際 2D image usage／extent／sample-count 組合。
 - Staging buffer 要求 HOST_VISIBLE、優先 HOST_COHERENT；CPU rows 從 decoder row stride 複製為 tightly packed rows。Non-coherent memory 在 unmap 前 flush offset 0／VK_WHOLE_SIZE。Image 使用 optimal tiling、TRANSFER_DST | SAMPLED，DEVICE_LOCAL 僅作 preferred flag。
