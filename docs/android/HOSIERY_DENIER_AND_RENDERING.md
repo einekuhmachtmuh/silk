@@ -747,3 +747,20 @@ remain the next visual gate.
 The current saved parent-snapshot tests/compile.log records NDK r30/API 31/arm64-v8a Debug build and link success, Vulkan 1.1 GLSL to SPIR-V 1.3 compilation/validation/reflection with the schema-5 location-4 stretch varying, APK ZIP alignment, v3 signing and payload/ELF audit. The associated 181-line tests/debug.log records the Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 device, depth-tested renderer initialization, swapchain resize recreation, stocking/skirt drag, two-finger camera takeover and normal SESSION_END status=normal. This supersedes the earlier statement that the stretch varying had not yet been built or exercised at runtime.
 
 That evidence covers the stretch-driven periodic lane-weighting source checkpoint. It does not constitute a controlled visual comparison, establish calibrated hosiery optics or identify the actual swapchain output format. The later source change that restricts the swapchain to sRGB nonlinear, blend-capable sRGB attachment formats is not included in those logs and must be rebuilt/tested separately. Fixed near/middle/far captures under identical pose, stretch, camera, lighting, exposure and background remain the next optical acceptance gate. No physical strain, transmission or material-calibration claim is made.
+
+## Android Vulkan checkpoint: preview coverage／yarn-transmission proxy separation (2026-12-26)
+
+The HOSIERY fragment path now keeps two rendering controls separate:
+
+- `parameters.x` is `preview_coverage_proxy` for HOSIERY; opaque materials retain the existing opacity-multiplier meaning.
+- `base_color.a` is `yarn_transmission_preview_proxy` for HOSIERY. Opaque materials continue to use `base_color.a` as ordinary alpha.
+
+The current straight-alpha preview output is:
+
+`alpha_preview = clamp(preview_coverage_proxy) * (1 - clamp(yarn_transmission_preview_proxy))`.
+
+The smoke-scene defaults are 0.50 and 0.0. The old output was `base_color.a(1.0) * preview_opacity(0.50)`; the new output is `0.50 * (1 - 0.0)`. The default scalar alpha is therefore unchanged by construction. This is channel separation for future controlled appearance experiments, not evidence of an optical improvement.
+
+Neither control is a measured fabric coverage, pore fraction, yarn transmission, spectral transmittance or BTDF. The scalar source-alpha blend does not solve wavelength-dependent absorption, angular transmission, fiber/yarn multiple scattering, or separate reflected/transmitted radiance. No value is derived from denier. The change does not add textures, AImageDecoder upload, skin/yarn shadows or measured material data. The C push-constant block remains 32 bytes and scene ABI remains v3; the shader-interface manifest schema advances to 6 to describe the semantic contract.
+
+The saved `tests/compile.log` and `tests/debug.log` are from the parent schema-5 source snapshot and do not validate this schema-6 source. GLSL/SPIR-V validation, Debug/Release build, APK package audit, host regressions and target-device rendering still require a new run. Fixed-condition near/middle/far comparisons and actual hosiery reflectance/transmission measurements remain the optical acceptance gate.

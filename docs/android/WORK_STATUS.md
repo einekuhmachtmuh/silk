@@ -13,28 +13,28 @@
 
 ## 1. 狀態摘要
 
-> **最新狀態（2026-12-26）：**目前保存的 `tests/compile.log`（72 行，blob `db7a6f149db73629bd4b8efe315f634ef513faa2`）已記錄含 WSI／NativeActivity 診斷 source 的 Debug NDK compile/link、APK alignment、v3 signing 與 payload/ELF audit；`tests/debug.log`（225 行，blob `09fe26794ba9b3184f6a2e66604747e765c28672`）記錄裝置 renderer init、resize、HOSIERY／skirt drag、雙指 camera takeover，並於初始及 resize swapchain 記錄 `format=43 color_space=0`。log 終止於 `EXIT_CLEANUP_BEGIN`；依使用者說明的 Back＋工作列強制滑除流程，缺少 cleanup markers／`SESSION_END` 不作異常判定。這兩份 log 是本次 source-provenance patch 的前置證據，**不是**新 patch 的 build/device 驗證。最新狀態以本文末尾 §22.22 為準。
+> **最新狀態（2026-12-26）：**目前保存的 `tests/compile.log` 為 98 行（blob `a423f30a9f4a8233154dd4bcf471ef084078fa11`），記錄 NDK r30 `30.0.16248370`、API 31／arm64-v8a、Vulkan GLSL→SPIR-V 1.3 reflection、native compile/link、APK ZIP alignment、v3 signing 與 payload／ELF audit 成功。`tests/debug.log` 為 138 行（blob `0f7275344d5378c4a625bb076776c0ad7c68f306`），記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、renderer init／resize、兩代 swapchain 的 `format=43 color_space=0`、HOSIERY drag、camera takeover、cleanup markers 及 `SESSION_END status=normal`。兩份 log 的 build revision 為 `fad39d3155ad9c80532730195438d096969b00de`、working tree state 為 `dirty`；因此它們是 parent source 的 build/device evidence，不可當成本節新 schema-6 shader 的驗證。使用者另回報既有畫面功能正常。當前 HOSIERY alpha proxy 分離與文件更新尚待新 build／實機測試；最新狀態以本文末尾 §56 為準。
 
-本 branch 由指定的 Windows stable branch 建立。下方狀態表保留各階段歷史；目前證據以最新狀態摘要與本文末尾 §22.22 為準。現存 `tests/compile.log`（72 行；blob SHA `db7a6f149db73629bd4b8efe315f634ef513faa2`）記錄 WSI／NativeActivity 診斷 source 的 NDK compile/link、Debug APK ZIP alignment、APK Signature Scheme v3 與 ELF／payload audit 成功；`tests/debug.log`（225 行；blob SHA `09fe26794ba9b3184f6a2e66604747e765c28672`）記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、renderer 初始化及 resize recreation、HOSIERY／skirt drag、camera gesture takeover，並保存兩次 `SWAPCHAIN_OUTPUT_CONTRACT format=43 color_space=0`。log 結尾為使用者所述 Back＋工作列強制滑除流程下的 `EXIT_CLEANUP_BEGIN`；未出現後續 markers／`SESSION_END` 不作異常判定。使用者另確認手機既有畫面功能正常。本次新增的 build-source provenance 尚未重建或上機；兩份 logs 僅是其 parent source 的證據，保持原樣。
+本 branch 由指定的 Windows stable branch 建立。下方歷史狀態表與日期化 checkpoint 需依各自驗證時間解讀；目前保存的兩份 log 對應 build revision `fad39d3155ad9c80532730195438d096969b00de`（working tree=dirty），並不覆蓋本輪 schema-6 source。現行實作缺口與本輪變更以本文末尾 §56 為準。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 `tests/compile.log`（72 行；blob SHA `db7a6f149db73629bd4b8efe315f634ef513faa2`）與 `tests/debug.log`（225 行；blob SHA `09fe26794ba9b3184f6a2e66604747e765c28672`）；本輪保留原始 log 不改寫 |
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取目前 `tests/compile.log`（98 行；blob SHA `a423f30a9f4a8233154dd4bcf471ef084078fa11`）與 `tests/debug.log`（138 行；blob SHA `0f7275344d5378c4a625bb076776c0ad7c68f306`）；本輪保留原始 log 不改寫 |
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成 | 本輪新增 Debug-only build revision／working-tree provenance、log header fields 與 checker assertions；不改 NativeActivity event semantics、input、CPU simulation、C scene ABI、GPU vertex layout、shader、render ordering 或 frame synchronization |
-| Android ndk-build target | parent WSI／NativeActivity diagnostics Debug build/package 成功；本次 provenance patch 尚待重建 | 72 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3 ABI verification、`android_entry.c`／`android_vulkan_smoke.c` compile、native shared-library link、APK ZIP alignment、v3 signature 與 ELF／asset audit；此證據不含本次新增的 provenance macros／log header |
-| NativeActivity glue warnings | provenance patch 尚未驗證 | 72 行保存 log 有 compile/link 成功摘要，但不含完整 NDK compiler stdout/stderr；不能據此宣稱新 patch warning-free，本輪亦未執行新 NDK build |
-| Android C source port | CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 已 source-integrated | 48-byte vertex auxiliary 的 HOSIERY `stretch.w` 原已由 CPU derived-data、geometry packer、frame-slot GPU snapshot 傳入 vertex input；本次只增加 GLSL varying，不改 C、stride 或 UBO |
+| source 平台相依盤點 | 完成 | 本輪完成 HOSIERY preview coverage／transmission 參數語意分離及 checker/document synchronization；不改 NativeActivity、input、CPU simulation、vertex/frame UBO、render order 或 frame synchronization。新 shader schema-6 尚未建置 |
+| Android ndk-build target | parent source Debug build/link/package 成功；本輪 schema-6 source 尚待重建 | 98 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3 reflection、native compilation/link、APK alignment、v3 signing 與 ELF／payload audit；build revision=`fad39d3155ad9c80532730195438d096969b00de`、working tree=`dirty`。log 不含本輪 shader schema-6 修改，亦不是 Release build 或 warning-free 的完整證據 |
+| NativeActivity glue warnings | parent source 有 compile/link success evidence；warning-free 未證實 | 保存 log 是摘要而非完整 compiler stdout/stderr；本輪沒有執行新 NDK build，不能宣稱 schema-6 source 無 warnings |
+| Android C source port | CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 已 source-integrated | 48-byte vertex auxiliary 的 HOSIERY `stretch.w` 由既有 CPU derived-data、geometry packer、frame-slot snapshot 傳入；本輪只更改 fragment material alpha 的預覽語意與 C 設定值，不改 struct 欄位、offset、stride 或 UBO |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
-| Vulkan renderer | parent WSI diagnostics 已有 Debug build／裝置執行紀錄；provenance patch 未影響 renderer | 72 行 compile.log 記錄 native compile/link；225 行 debug.log 記錄 renderer 初始化與 resize recreation，且 app-owned log 在兩代 swapchain 均記錄 `format=43 color_space=0`。此數值是裝置輸出證據，不代表跨 GPU 一致；本次沒有改 WSI selector 或 Vulkan renderer |
-| Android APK | parent WSI／NativeActivity diagnostics Debug APK package audit 成功；provenance patch 尚未封裝 | 72 行 compile.log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload checks 成功；沒有 Release build evidence，亦不能把該 APK 當成本次 provenance patch 的 build evidence |
-| Android 實機測試 | 使用者確認 parent WSI／NativeActivity diagnostics Debug build 的既有畫面功能正常；本次 provenance patch 尚未上機 | 225 行 `tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、兩代 renderer／swapchain 初始化、HOSIERY／skirt drag、camera gesture takeover 與 lifecycle 事件，且 numeric output pair 為 `format=43 color_space=0`。log 終止於 `EXIT_CLEANUP_BEGIN`；依使用者說明不把缺少後續 cleanup markers／`SESSION_END` 當成異常。新 provenance log header 尚待重建／實機驗證 |
-| Camera／garment touch input | 使用者回報既有畫面功能正常，現存 log 亦有互動事件 | log 包含 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 與 STOCKING_DRAG／SKIRT_DRAG to camera takeover；本輪不修改 input state machine |
+| Vulkan renderer | parent source 已有 Debug build／裝置執行紀錄；本輪 shader 尚未重建 | 138 行 `tests/debug.log` 記錄 renderer init 與 resize recreation，兩代 swapchain 均為 `format=43 color_space=0`，並有 HOSIERY drag、camera takeover 與 normal teardown。新 alpha proxy source 未被該 log 覆蓋 |
+| Android APK | parent schema-5 Debug APK package audit 成功；本輪 schema-6 尚未封裝 | 98 行 compile log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload checks 成功；沒有 Release build evidence，也不能把該 APK 當成本輪 shader 的 package evidence |
+| Android 實機測試 | parent source 已有裝置互動紀錄；使用者確認既有畫面功能正常；本輪未上機 | 138 行 `tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、兩代 renderer／swapchain 初始化、HOSIERY drag、camera takeover、pause/stop/term-window/destroy、三個 cleanup return markers 與 `SESSION_END status=normal`。新 preview parameter source 尚待重新安裝與實機驗收 |
+| Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY drag 與 camera takeover | 最新 debug.log 記錄 `STOCKING_DRAG`、`BLOCKED` 與 `CAMERA_GESTURE_TAKEOVER`；本輪不修改 input state machine。SKIRT_DRAG 的本輪人工測試由使用者確認，未出現在這份 log 的事件紀錄中 |
 | Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
 | CPU frame loop | 本輪不變更 | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次不更改 schedule |
-| 視覺／物理驗收 | 尚未完成 | 使用者回報既有畫面功能正常；目前沒有本輪修改後的 matched near/mid/far screenshots。F0、roughness、UV frequencies、moment weights、stretch response 仍是未校準外觀參數；sRGB swapchain attachment 只是 linear-light output/blend 基線，不等於完整材質色彩管理、transmission 或物理校準 |
+| 視覺／物理驗收 | 尚未完成 | 本輪預設 alpha 數學上維持 0.50，但尚無修改後畫面擷取或受控 A/B。F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 均未校準；texture upload、skin/yarn shadows、實測透射／覆蓋及 near/mid/far comparison 仍未完成 |
 
 
 ## 2. 起始 source baseline
@@ -2041,3 +2041,26 @@ CPU scene、solver、derived data、input/picking、camera、C/GLSL/SPIR-V ABI�
 ### Verification boundary
 
 The preceding 72-line `tests/compile.log` and 225-line `tests/debug.log` verify the earlier WSI／teardown-diagnostic source snapshot, not this provenance patch. They remain unchanged. This GitHub editing environment has no checked-out working tree, pinned MSYS2 CLANG64／NDK／SDK or connected adb device. The provenance patch has therefore **not** had `bash -n`, `scripts/check_android_env.sh`, host regression, NDK Debug／Release, APK install or device verification here. Do not mark it PASS until a build is rerun from the new commit and the new app-owned log header is inspected.
+
+## 56. HOSIERY preview coverage／yarn-transmission proxy separation (2026-12-26)
+
+### Source changes
+
+- `shaders/vulkan/scene.frag`：HOSIERY 的 `parameters.x` 改作 `preview_coverage_proxy`，`base_color.a` 改作 `yarn_transmission_preview_proxy`；有效 preview alpha 為 `clamp(Cp) * (1 - clamp(Tp))`。Opaque material branch 保留原本 `clamp(base_color.a) * clamp(parameters.x)`。
+- `src/renderer/vulkan/android_vulkan_smoke.c`：預設值為 coverage proxy 0.50、transmission preview proxy 0.0。前者沿用舊 preview opacity，後者為零，因此預設 alpha 仍為 0.50；沒有預期的 default compositing change。
+- `src/renderer/vulkan/scene_abi.h`：只更新欄位語意註解，未更改 C struct。Push constants 仍為 32 bytes；scene ABI 仍為 v3，48-byte vertex 與 176-byte frame UBO 不變。
+- `scripts/check_vulkan_shader_abi.py`：manifest schema 5 → 6，記錄新語意；SPIR-V locations、push-constant offsets/size 與 frame UBO 未變。
+- `scripts/check_android_env.sh`：要求新 proxy 常數、manifest 語意與 alpha 組合式存在。
+- 更新 IMPLEMENT_DETAIL、IMPLEMENT_PLAN、HOSIERY_DENIER_AND_RENDERING、WORK_STATUS 與 LAST_WORK_REPORT；沒有改寫兩份人工 test logs。
+
+### Recursive impact review
+
+- HOSIERY selector 仍是既有 per-draw push constant `parameters.y`；新的 alpha path 只在 HOSIERY uniform branch 中讀取兩個既有 vec4 channel。Opaque material 的 RGB 與 alpha path 保持不變。
+- 新公式只改輸出 alpha 的來源分解；shader color/lighting、GGX/Smith/Schlick、UV derivatives、stretch varying、vertex input、descriptor/pipeline layout、straight-alpha blend factors、depth-write、雙面 back/front passes、far-to-near leg sorting 與 render-pass ordering 均不變。
+- C push-constant storage、static asserts、pipeline range、frame-slot resources、scene/vertex/frame ABI、CPU simulation、geometry、touch/picking、NativeActivity lifecycle、WSI、assets、Android permissions、Windows/D3D11 source 均未改。
+- 以目前 smoke defaults 可直接代數核對：舊 alpha=`1.0 × 0.50=0.50`；新 alpha=`0.50 × (1−0.0)=0.50`。這是 default scalar equivalence，不是 runtime／pixel equivalence 的實測證明。
+- 兩個參數都只是 rendering preview controls。Coverage proxy 不是孔隙率／量測覆蓋率；transmission proxy 不是量測 BTDF／光譜透射率，也不代表纖維散射。沒有把 120D 轉換成任何 optical quantity。
+
+### Verification boundary
+
+目前保存的 98-line compile log 與 138-line device log 對應 parent build revision `fad39d3155ad9c80532730195438d096969b00de`、working tree state `dirty`；其 shader manifest 為 schema 5。它們記錄 parent Debug compile/link/package 及 Xiaomi Android 12／Mali-G57 renderer、resize、輸入與正常 teardown，但**不驗證本節 schema-6 source**。本輪沒有可用的 repository working tree、指定 MSYS2 CLANG64／NDK／SDK 或 adb 裝置，因此未執行 environment checker、host regression、glslc、spirv-val/reflection、NDK Debug／Release、APK packaging/install 或手機視覺比較。保留既有 `tests/compile.log` 與 `tests/debug.log` 原樣；本節不得標為 build/device PASS。

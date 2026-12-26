@@ -32,7 +32,11 @@ typedef struct SilkVkFrameUniform
 	float camera_forward[4];
 } SilkVkFrameUniform;
 
-/* std430 fragment push constants: linear RGBA; parameters = opacity, HOSIERY/two-sided shading flag, wale roughness, course roughness. */
+/* std430 fragment push constants: base_color is linear RGB plus material-specific alpha;
+ * HOSIERY uses base_color[3] as an uncalibrated transmission preview proxy, while
+ * opaque materials use it as ordinary alpha. parameters[0] is the existing opacity
+ * multiplier for opaque materials and the uncalibrated coverage preview proxy for
+ * HOSIERY; parameters[1..3] keep the two-sided flag and wale/course roughness. */
 typedef struct SilkVkMaterialPushConstants
 {
 	float base_color[4];

@@ -1,63 +1,64 @@
 # Work Report
 
-## 2026-12-26 — Debug APK source provenance
+## 2026-12-26 — HOSIERY preview alpha channel separation
 
 - Branch: `native-armv8-dev`
-- Parent source snapshot: `b1b22dceca4efed53a0f0670d111f5bb8878e137`
-- Work type: build/debug observability; no hosiery model or renderer behavior change.
+- Parent branch commit: `e5503cd1f53bf9356e11639030e63e45d8a24718`
+- Parent build source revision recorded in logs: `fad39d3155ad9c80532730195438d096969b00de` (working tree state: `dirty`)
+- Work type: renderer parameter-semantics refinement; no measured-material calibration claim.
 
 ## Context and evidence reviewed
 
-Read `docs/WORK_PROMPT.txt`, the previous work report, Android work status, both complete test logs, implementation plan/detail, Vulkan/GLSL guide, hosiery physics roadmap/rendering notes, and legacy `SILK_REF.md`.
+Read `docs/WORK_PROMPT.txt`, previous work report, Android work status, current `tests/compile.log` and `tests/debug.log`, Android implementation plan/detail, Vulkan/GLSL guide, hosiery physics/rendering notes, legacy `SILK_REF.md`, current Vulkan GLSL/C sources and the corresponding `silk.html` shader region.
 
-The parent `tests/compile.log` is 72 lines (blob `db7a6f149db73629bd4b8efe315f634ef513faa2`). It records NDK r30 `30.0.16248370`, API 31, arm64-v8a; compilation of `android_entry.c` and `android_vulkan_smoke.c`; native library link; APK alignment; v3 signature verification; and payload/ELF audit.
+The current saved `tests/compile.log` is 98 lines (blob `a423f30a9f4a8233154dd4bcf471ef084078fa11`). It records NDK r30 `30.0.16248370`, API 31, arm64-v8a; SPIR-V 1.3 reflection; native C compilation/link; APK ZIP alignment; APK Signature Scheme v3 verification; and payload/ELF audit.
 
-The parent `tests/debug.log` is 225 lines (blob `09fe26794ba9b3184f6a2e66604747e765c28672`). It records Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177; renderer initialization on window creation and resize; output pair `format=43 color_space=0` for both swapchain generations; stocking/skirt drag; two-finger camera takeover; and lifecycle events through `EXIT_CLEANUP_BEGIN`. The user explicitly explained the Back-key plus taskbar force-swipe exit procedure; missing teardown markers or `SESSION_END` in this session are therefore not treated as a failure and do not establish a crash. The logs were read only and were not modified.
+The current saved `tests/debug.log` is 138 lines (blob `0f7275344d5378c4a625bb076776c0ad7c68f306`). It records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177; renderer initialization after window creation and resize; `format=43 color_space=0` for both swapchain generations; HOSIERY drag; two-finger camera takeover; lifecycle teardown; three cleanup return markers; and `SESSION_END status=normal`. The user separately reports all existing on-screen functions operate normally.
+
+Both logs report build revision `fad39d3155ad9c80532730195438d096969b00de` and working-tree state `dirty`. They are evidence for that parent build/device snapshot only. They do not validate the changes below. The logs were not modified.
 
 ## Changes
 
-### `scripts/build.sh`
+### `shaders/vulkan/scene.frag`
 
-- Capture the exact Git `HEAD` commit before build preflight and validate its 40-hex form.
-- Capture only the `clean`／`dirty` result of `git status --porcelain --untracked-files=all`.
-- Pass both values through Windows/MSYS2 and Linux ndk-build calls.
-- Record both values in the per-build `build-config.txt`.
+- Split the HOSIERY preview alpha inputs: `parameters.x` is now `preview_coverage_proxy`; `base_color.a` is `yarn_transmission_preview_proxy` for HOSIERY only.
+- The effective preview alpha is `clamp(Cp) * (1 - clamp(Tp))`.
+- The opaque-material path preserves its original `clamp(base_color.a) * clamp(parameters.x)` alpha calculation.
+- Lighting, BRDF, derivatives, stretch weighting, vertex varyings and render passes are unchanged.
 
-### `android/jni/Android.mk`
+### `src/renderer/vulkan/android_vulkan_smoke.c` and `scene_abi.h`
 
-- Add `unknown` defaults for direct ndk-build callers.
-- Pass provenance as quoted C string macros only to the Debug target.
+- Set preview coverage proxy to 0.50 and yarn-transmission preview proxy to 0.0.
+- Update the material contract comment; no C structure field, offset or size changed.
+- The previous default alpha was `1.0 * 0.50 = 0.50`; the new default is `0.50 * (1 - 0.0) = 0.50`.
 
-### `src/platform/android/android_debug_log.c`
+### SPIR-V manifest/checker
 
-- Include `Build revision=` and `Build tree state=` in the app-owned Debug log header before `SESSION_BEGIN`.
-- Direct ndk-build callers that omit metadata report `unknown`.
-
-### `scripts/check_android_env.sh`
-
-- Require source-revision capture, dirty-state detection, ndk-build propagation, build-config fields, Debug macros and app-log header fields.
+- Advance `scripts/check_vulkan_shader_abi.py` manifest schema from 5 to 6 and describe the two HOSIERY preview inputs.
+- Update `scripts/check_android_env.sh` source assertions for both constants, the manifest metadata and the shader expression.
+- The push-constant block remains 32 bytes, scene ABI remains v3, and vertex/frame UBO layouts remain unchanged.
 
 ### Documentation
 
-Updated `docs/android/WORK_STATUS.md`, `docs/android/IMPLEMENT_PLAN.md`, `docs/android/IMPLEMENT_DETAIL.md`, and this report.
+Updated `docs/android/IMPLEMENT_DETAIL.md`, `IMPLEMENT_PLAN.md`, `HOSIERY_DENIER_AND_RENDERING.md`, `WORK_STATUS.md`, and `docs/LAST_WORK_REPORT.md`. Existing test logs were preserved.
 
 ## Recursive impact review
 
-- Revision capture occurs after the `clean` mode early exit and before the Android environment checker.
-- The captured values are immutable local build variables and are passed through both host-specific ndk-build paths.
-- The macro definitions exist only in the `SILK_DEBUG=1` branch; Release does not compile the Debug logger.
-- The C log format and argument list were updated together. The new fields add no JNI call, Android permission, heap allocation, synchronization operation, per-frame work or Vulkan command.
-- No changes were made to NativeActivity event/lifecycle semantics, WSI format selection, Vulkan resources or synchronization, scene/vertex/frame UBO ABI, shader stages/SPIR-V schema, CPU simulation, touch picking/gesture ownership, assets, APK signing policy or Windows/D3D11 source.
-- The checker additions are static assertions and are not runtime/build evidence.
+- The existing per-draw material selector (`parameters.y`) remains the sole switch into HOSIERY shading. The new alpha expression is guarded by that selector; opaque materials retain their previous alpha path.
+- Existing C/GLSL push-constant size and offsets, pipeline layout/range, frame-slot resource ownership, scene ABI version, vertex stride, frame UBO, shader locations and descriptor layout are unchanged.
+- The new formula affects only HOSIERY fragment output alpha. BRDF/lighting RGB, UV footprint moments, stretch cue, transparent blend factors, depth-write policy, back/front face passes, far-to-near leg order and render-pass order are unchanged.
+- No CPU simulation, geometry, interaction/picking, NativeActivity lifecycle, WSI/swapchain, assets, Android permission, packaging configuration or Windows/D3D11 source was changed.
+- Both controls remain uncalibrated visual proxies. No inference is made from 120D to porosity, coverage, optical transmittance, BTDF or yarn/fiber parameters. The scalar alpha decomposition is not a physical transmission model.
 
 ## Verification boundary
 
-The existing 72-line compile log and 225-line device log validate the parent WSI/teardown-diagnostic snapshot only. They do not validate the source-provenance patch. This execution environment has no local repository working tree, pinned MSYS2 CLANG64/NDK/SDK toolchain, or connected adb device. Consequently, the following were not run after these changes:
+This execution environment provides GitHub source editing but no checked-out repository working tree, pinned MSYS2 CLANG64 / NDK / SDK toolchain or connected adb device. Consequently, this revision has **not** run:
 
-- Bash syntax check (`bash -n`);
-- `scripts/check_android_env.sh` and the POSIX host regression runners;
-- NDK Debug and Release compilation;
-- APK packaging, alignment/signature and ELF/payload audit;
-- installation or runtime inspection on the Android device.
+- `bash -n` or `scripts/check_android_env.sh`;
+- POSIX host core/jobs/touch regressions;
+- GLSL compilation, SPIR-V validation or schema-6 reflection;
+- Android NDK Debug/Release builds;
+- APK packaging, signing/alignment and ELF/payload audit;
+- installation, runtime or visual comparison on the target Android device.
 
-Neither `tests/compile.log` nor `tests/debug.log` was changed. The patch must not be marked build-PASS or device-PASS until those commands are actually run from the committed source. On the next Debug session, confirm that the app-owned log header reports the same commit SHA as `build-config.txt`, and correctly reports `clean` or `dirty`.
+The saved schema-5 logs validate the parent snapshot only. They are not evidence for this schema-6 change. No test log or screenshot was fabricated or overwritten. Keep this revision unaccepted until a new Debug build and device run exercise the updated source; Release and host checks remain separate gates.

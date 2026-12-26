@@ -15,7 +15,9 @@ layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 
 layout(push_constant, std430) uniform MaterialPushConstants
 {
+	/* HOSIERY: base_color.a is a preview transmission proxy; opaque: ordinary alpha. */
 	vec4 base_color;
+	/* HOSIERY parameters.x is a preview coverage proxy; opaque: opacity multiplier. */
 	vec4 parameters;
 } material_data;
 
@@ -179,6 +181,17 @@ void main()
 			(ambient_intensity + diffuse_intensity * diffuse);
 	}
 
-	float opacity = clamp(material_data.parameters.x, 0.0, 1.0);
-	out_color = vec4(lit_color, material_data.base_color.a * opacity);
+	float output_alpha;
+	if (hosiery_material)
+	{
+		float preview_coverage_proxy = clamp(material_data.parameters.x, 0.0, 1.0);
+		float yarn_transmission_preview_proxy = clamp(material_data.base_color.a, 0.0, 1.0);
+		output_alpha = preview_coverage_proxy * (1.0 - yarn_transmission_preview_proxy);
+	}
+	else
+	{
+		float opacity = clamp(material_data.parameters.x, 0.0, 1.0);
+		output_alpha = clamp(material_data.base_color.a, 0.0, 1.0) * opacity;
+	}
+	out_color = vec4(lit_color, output_alpha);
 }

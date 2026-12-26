@@ -190,7 +190,7 @@ def main():
 
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = [
-        "schema_version=5",
+        "schema_version=6",
         "target_environment=vulkan1.1",
         "spirv_version=1.3",
         f"ndk_revision={clean(args.ndk_revision)}",
@@ -215,7 +215,9 @@ def main():
         "frame_camera_forward=world_direction;homogeneous_w=0;orthographic_view_direction=-camera_forward",
         "frame_matrices=column_major;matrix_stride=16",
         "material_push=fragment;std430;size:32;offsets:0,16",
-        "hosiery_material_parameters=opacity;two-sided-normal-flip;roughness-wale;roughness-course",
+        "hosiery_material_parameters=preview-coverage-proxy;two-sided-normal-flip;roughness-wale;roughness-course",
+        "hosiery_yarn_transmission_preview=base-color-alpha;uncalibrated;effective-alpha=coverage-proxy*(1-transmission-proxy)",
+        "opaque_material_alpha=base-color-alpha*parameters-x-opacity-multiplier",
     ]
     manifest = pathlib.Path(args.manifest)
     manifest.parent.mkdir(parents=True, exist_ok=True)

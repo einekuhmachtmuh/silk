@@ -1130,7 +1130,7 @@ The NativeActivity Choreographer callback calls
   The fragment shader flips the interpolated normal on back-facing fragments
   when push-constant `parameters.y` enables the two-sided HOSIERY variant.
 - Preview RGB retains the legacy dark HOSIERY value and
-  `SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY` remains an explicitly
+  `SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_COVERAGE_PROXY` remains an explicitly
   uncalibrated 0.50. It is not inferred from 120D, denier, coverage, porosity,
   fiber diameter, fabric thickness or measured transmission.
 - ABI-v2 carries UV and HOSIERY rest-wale/stretch as data, but the active shader
@@ -1671,3 +1671,33 @@ They are written by `silk_android_debug_write_system_info` before the existing `
 A missing Git executable, unresolved `HEAD`, malformed commit ID, or failed `git status` aborts the build with a phase-specific error before compilation. The environment checker requires the propagation and logger fields. This static check cannot validate make／Clang quoting; the actual NDK Debug build must confirm that the recorded fields contain the intended string values. Release build must also be rerun to ensure the Debug-only source remains excluded.
 
 This revision does not alter NativeActivity lifecycle, event-loop teardown, Vulkan ownership／synchronization, scene ABI, GLSL／SPIR-V interfaces, CPU simulation, touch ownership, assets or renderer execution. Saved device/build logs from the parent revision are not verification for these new source changes.
+
+## 22.23 HOSIERY preview coverage／transmission parameter separation (2026-12-26)
+
+### Current shader contract
+
+The fragment push-constant layout remains two `vec4` members and 32 bytes:
+
+- `parameters.x`: `preview_coverage_proxy` for HOSIERY, clamped to [0,1]; it remains the existing opacity multiplier for opaque materials.
+- `parameters.y`: existing HOSIERY/two-sided shading selector; unchanged.
+- `parameters.z/w`: existing provisional wale/course roughness; unchanged.
+- `base_color.rgb`: existing linear HOSIERY tint.
+- `base_color.a`: `yarn_transmission_preview_proxy` for HOSIERY; for opaque materials it remains the ordinary material alpha.
+
+For HOSIERY only, the shader computes:
+
+`alpha_preview = clamp(preview_coverage_proxy) * (1 - clamp(yarn_transmission_preview_proxy))`.
+
+The opaque-material branch preserves its original `clamp(base_color.a) * clamp(parameters.x)` output; it does not consume the HOSIERY transmission/coverage interpretation. The back/front transparent pipeline variants, straight-alpha blend factors, per-leg far-to-near ordering, depth-write policy, descriptor layout, frame UBO, vertex ABI and render-pass order are unchanged.
+
+### Default equivalence and limits
+
+The current starting values are `preview_coverage_proxy=0.50` and `yarn_transmission_preview_proxy=0.0`. The previous alpha was `base_color.a(1.0) * preview_opacity(0.50) = 0.50`; the new expression is `0.50 * (1 - 0.0) = 0.50`. Thus this source change is intended to preserve the existing default compositing result; it does not claim a visual improvement.
+
+Both values are rendering controls only. The coverage proxy is not measured fabric coverage or pore fraction; the transmission proxy is not measured spectral/angular transmittance, BTDF, yarn transparency or a physical constitutive parameter. The scalar source-alpha blend also does not model wavelength-dependent absorption, multiple scattering, yarn/skin shadows or separate reflected and transmitted radiance. Neither value is derived from 120D.
+
+### ABI and validation
+
+No push-constant field, offset, size, descriptor, vertex varying or C scene ABI version changes. The C/GLSL push-constant block remains 32 bytes and scene ABI remains v3. The generated shader-interface manifest advances to schema 6 to record the HOSIERY proxy semantics and unchanged opaque alpha rule; `scripts/check_android_env.sh` checks both paths.
+
+The saved schema-5 build/device logs predate this source change. Static checker edits are not evidence of GLSL compilation, SPIR-V reflection, APK packaging or runtime correctness. A new Debug build and target-device run are still required before accepting this checkpoint.
