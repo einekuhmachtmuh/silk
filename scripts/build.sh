@@ -140,6 +140,9 @@ run_ndk_build() {
 	local project_dir="$repo_root/android"
 	local object_dir="$output_root/obj"
 	local library_dir="$output_root/libs"
+	local generated_include_dir="$object_dir/generated"
+	local generated_header="$generated_include_dir/silk_build_provenance.h"
+	local generated_header_tmp="$generated_header.tmp.$$"
 	local jobs="$ndk_jobs"
 	local ndk_verbose="${SILK_NDK_VERBOSE:-0}"
 	local ndk_log="$output_root/ndk-build.log"
@@ -155,7 +158,18 @@ run_ndk_build() {
 		echo "SILK_BUILD_JOBS must be a positive integer; got: $jobs" >&2
 		return 2
 	fi
-	mkdir -p "$object_dir" "$library_dir"
+	mkdir -p "$object_dir" "$library_dir" "$generated_include_dir"
+	{
+		printf '%s\n' '#ifndef SILK_BUILD_PROVENANCE_H' '#define SILK_BUILD_PROVENANCE_H'
+		printf '#define SILK_BUILD_REVISION "%s"\n' "$source_revision"
+		printf '#define SILK_BUILD_TREE_STATE "%s"\n' "$source_tree_state"
+		printf '%s\n' '#endif'
+	} > "$generated_header_tmp"
+	if ! cmp -s "$generated_header_tmp" "$generated_header"; then
+		mv -f "$generated_header_tmp" "$generated_header"
+	else
+		rm -f "$generated_header_tmp"
+	fi
 	ndk_root="$(normalize_path "$NDK_ROOT")"
 	echo "[android-build] NDK build jobs=$jobs"
 	echo "[android-build] NDK build log=$ndk_log"
@@ -166,8 +180,6 @@ run_ndk_build() {
 			"NDK_LIBS_OUT=$library_dir" \
 			"NDK_DEBUG=$ndk_debug" \
 			"SILK_DEBUG=$silk_debug" \
-			"SILK_BUILD_REVISION=$source_revision" \
-			"SILK_BUILD_TREE_STATE=$source_tree_state" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
 			"${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
@@ -185,8 +197,6 @@ run_ndk_build() {
 			"NDK_LIBS_OUT=$library_dir" \
 			"NDK_DEBUG=$ndk_debug" \
 			"SILK_DEBUG=$silk_debug" \
-			"SILK_BUILD_REVISION=$source_revision" \
-			"SILK_BUILD_TREE_STATE=$source_tree_state" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
 			"${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then

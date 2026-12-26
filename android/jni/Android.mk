@@ -1,8 +1,5 @@
 LOCAL_PATH := $(call my-dir)
 
-SILK_BUILD_REVISION ?= unknown
-SILK_BUILD_TREE_STATE ?= unknown
-
 include $(CLEAR_VARS)
 LOCAL_MODULE := silk_android
 LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
@@ -34,7 +31,8 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/renderer/vulkan/scene_texture_upload.c
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 	$(LOCAL_PATH)/../../src/platform/android \
-	$(LOCAL_PATH)/../../src/renderer/vulkan
+	$(LOCAL_PATH)/../../src/renderer/vulkan \
+	$(NDK_OUT)/generated
 LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
 # Vulkan dispatchable handles are pointer typedefs; reject pointer-depth mismatches.
 LOCAL_CFLAGS += -Werror=incompatible-pointer-types
@@ -44,8 +42,6 @@ ifeq ($(SILK_DEBUG),1)
 	LOCAL_SRC_FILES += ../../src/platform/android/android_debug_log.c \
 		../../src/platform/android/android_debug_scope.c
 	LOCAL_CFLAGS += -DSILK_DEBUG=1
-	LOCAL_CFLAGS += -DSILK_BUILD_REVISION=\"$(SILK_BUILD_REVISION)\" \
-		-DSILK_BUILD_TREE_STATE=\"$(SILK_BUILD_TREE_STATE)\"
 else
 	LOCAL_CFLAGS += -DSILK_DEBUG=0 -DNDEBUG
 endif

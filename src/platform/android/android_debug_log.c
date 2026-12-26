@@ -1,5 +1,11 @@
 #include "android_debug_log.h"
 
+#if defined(__has_include)
+#if __has_include("silk_build_provenance.h")
+#include "silk_build_provenance.h"
+#endif
+#endif
+
 #if !defined(SILK_DEBUG) || !SILK_DEBUG
 #error "android_debug_log.c must only be compiled by the Debug build."
 #endif

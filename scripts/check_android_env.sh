@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=6
+CHECKER_SCHEMA=7
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -408,11 +408,20 @@ grep -q 'NDK_C_OPTIMIZATION=-O3' scripts/build.sh || fail "build.sh must record 
 grep -q 'NDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS' scripts/build.sh || fail "build.sh must identify the project-wide C optimization setting."
 grep -Fq "'HEAD^{commit}'" scripts/build.sh || fail "build.sh must capture the exact Git source revision."
 grep -Fq 'git -C "$repo_root" status --porcelain --untracked-files=all' scripts/build.sh || fail "build.sh must distinguish clean and dirty source trees."
-grep -Fq 'SILK_BUILD_REVISION=$source_revision' scripts/build.sh || fail "ndk-build must receive the captured source revision."
-grep -Fq 'SILK_BUILD_TREE_STATE=$source_tree_state' scripts/build.sh || fail "ndk-build must receive the working-tree state."
 grep -Fq 'source_revision=%s' scripts/build.sh || fail "build-config.txt must retain source revision provenance."
-grep -Fq 'SILK_BUILD_REVISION' android/jni/Android.mk || fail "Debug native compilation must receive the source revision macro."
-grep -Fq 'SILK_BUILD_TREE_STATE' android/jni/Android.mk || fail "Debug native compilation must receive the working-tree state macro."
+grep -Fq 'source_revision=%s' scripts/build.sh || fail "build-config.txt must retain source revision provenance."
+grep -Fq 'local generated_header="$generated_include_dir/silk_build_provenance.h"' scripts/build.sh || fail "build.sh must generate a provenance header under the variant NDK output directory."
+grep -Fq 'cmp -s "$generated_header_tmp" "$generated_header"' scripts/build.sh || fail "The generated provenance header must be compared before replacement."
+grep -Fq 'mv -f "$generated_header_tmp" "$generated_header"' scripts/build.sh || fail "The generated provenance header must be atomically replaced when changed."
+grep -Fq 'SILK_BUILD_REVISION "%s"' scripts/build.sh || fail "The generated header must contain the captured source revision."
+grep -Fq 'SILK_BUILD_TREE_STATE "%s"' scripts/build.sh || fail "The generated header must contain the working-tree state."
+grep -Fq '$(NDK_OUT)/generated' android/jni/Android.mk || fail "Android.mk must expose the generated provenance header directory."
+grep -Fq '__has_include("silk_build_provenance.h")' src/platform/android/android_debug_log.c || fail "The Debug logger must conditionally include the generated provenance header."
+grep -Fq '#include "silk_build_provenance.h"' src/platform/android/android_debug_log.c || fail "The Debug logger must include the generated provenance header."
+grep -Fq '#define SILK_BUILD_REVISION "unknown"' src/platform/android/android_debug_log.c || fail "Manual builds without the header must retain a revision fallback."
+grep -Fq '#define SILK_BUILD_TREE_STATE "unknown"' src/platform/android/android_debug_log.c || fail "Manual builds without the header must retain a tree-state fallback."
+if grep -Fq 'SILK_BUILD_REVISION=$source_revision' scripts/build.sh || grep -Fq 'SILK_BUILD_TREE_STATE=$source_tree_state' scripts/build.sh; then fail "Provenance must be supplied through the dependency-tracked generated header."; fi
+if grep -Fq 'SILK_BUILD_REVISION' android/jni/Android.mk || grep -Fq 'SILK_BUILD_TREE_STATE' android/jni/Android.mk; then fail "Android.mk must not inject provenance through CFLAGS."; fi
 grep -Fq 'Build revision=%s' src/platform/android/android_debug_log.c || fail "The app-owned Debug log must record its source revision."
 grep -Fq 'Build tree state=%s' src/platform/android/android_debug_log.c || fail "The app-owned Debug log must record whether the source tree was dirty."
 grep -q 'SILK_NDK_VERBOSE' scripts/build.sh || fail "build.sh must expose the optional NDK verbose command mode."
