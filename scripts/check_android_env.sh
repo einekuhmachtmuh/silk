@@ -269,7 +269,7 @@ expected_bgra = bytes(channel for pixel in rgb_pixels for channel in (pixel[2], 
 
 def source_fixture(name):
     match = re.search(
-        r"static const uint8_t\\s+" + re.escape(name) + r"\\[16\\]\\s*=\\s*\\{([^}]*)\\}",
+        r"static const uint8_t\s+" + re.escape(name) + r"\[16\]\s*=\s*\{([^}]*)\}",
         source,
         re.S,
     )
