@@ -1,6 +1,6 @@
-[android-build] source revision=b61a64cacaa68fb785a5f5ac1acbd6819da0770a; working tree=dirty
+[android-build] source revision=134eebb12b730ae1beeea6195fc7ea92ed62992e; working tree=dirty
 [android-build] phase=Android environment and project preflight
-[android-env] checker schema=9; mode=--build
+[android-env] checker schema=10; mode=--build
 [android-env] Host=windows
 [android-env] NDK revision=30.0.16248370
 [android-env] NDK clang: /e/android/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang
@@ -11,7 +11,7 @@
 [android-env] NDK shader tools=/e/android/ndk/shader-tools/windows-x86_64
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
-[android-build] source revision=b61a64cacaa68fb785a5f5ac1acbd6819da0770a; working tree=dirty
+[android-build] source revision=134eebb12b730ae1beeea6195fc7ea92ed62992e; working tree=dirty
 [android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)
 [android-build] NDK parallel jobs: 1 (serial default)
 [android-build] Full NDK stdout/stderr: /e/android/silk/build/android/debug/ndk/ndk-build.log
@@ -22,9 +22,7 @@
 [android-build] NDK build jobs=1
 [android-build] NDK build log=/e/android/silk/build/android/debug/ndk/ndk-build.log
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_image_decode.c
 [arm64-v8a] Compile        : silk_android <= android_vulkan_smoke.c
-[arm64-v8a] Compile        : silk_android <= scene_texture_upload.c
 [arm64-v8a] Compile        : silk_android <= android_debug_log.c
 [arm64-v8a] SharedLibrary  : libsilk_android.so
 [arm64-v8a] Install        : libsilk_android.so => E:/android/silk/build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so
@@ -52,8 +50,8 @@ Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
   380722 assets/shaders/scene.vert.spv (OK - compressed)
   381883 assets/textures/rgba8_upload_probe.png (OK - compressed)
   382002 META-INF/ANDROIDD.SF (OK - compressed)
-  382531 META-INF/ANDROIDD.RSA (OK - compressed)
-  383650 META-INF/MANIFEST.MF (OK - compressed)
+  382533 META-INF/ANDROIDD.RSA (OK - compressed)
+  383654 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
