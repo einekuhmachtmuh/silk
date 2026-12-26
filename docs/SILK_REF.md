@@ -1474,8 +1474,8 @@ Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
 | Semantic unit | Canonical HTML index | Target D3D12 branch |
 |---|---|---|
 | Periodic leg-opening height landmarks | `silk.html` L39352-L39363 | 36-row immutable `silk_geometry_leg_opening` table in `src/geometry.c` |
-| Angle normalization | `silk.html` L39365-L39368 | `atan2(sin(theta),cos(theta))` in double precision |
-| Periodic Hermite sampling | `silk.html` L39368-L39370 | `silk_geometry_sample_static_curve_with_endpoint_tangents()` with explicit zero endpoint tangents |
+| Angle normalization | `silk.html` L39365-L39369 | `atan2(sin(theta),cos(theta))` in double precision |
+| Periodic Hermite sampling | `silk.html` L39363-L39369 | `silk_geometry_sample_static_curve_with_endpoint_tangents()` with explicit zero endpoint tangents |
 | Public numeric API | HTML `cutHeight(theta)` | `silk_geometry_calculate_cut_height(float theta,float *height)` |
 | Function-oracle regression | 36 landmarks＋17 interpolation＋5 periodic＋4 seam＋4 invalid-input checks | 66 added checks; cumulative suite 232, Windows UCRT64 Run #839 |
 
