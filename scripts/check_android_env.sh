@@ -282,7 +282,7 @@ pending_texture_destroy_line="$(grep -nF '&silk_android_vulkan_smoke.pending_tex
 device_destroy_line="$(grep -nF 'vkDestroyDevice(silk_android_vulkan_smoke.device' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
 [[ -n "$pending_texture_destroy_line" && -n "$device_destroy_line" ]] || fail "Could not locate pending texture owner/device destruction."
 (( pending_texture_destroy_line < device_destroy_line )) || fail "Pending texture uploads must be resolved before destroying their Vulkan device."
-pending_cleanup_block="$(sed -n '/pending_texture_upload.device != VK_NULL_HANDLE/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+pending_cleanup_block="$(sed -n '/VkResult texture_cleanup_result = silk_vk_scene_texture_destroy(/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
 grep -Fq 'texture_cleanup_result != VK_SUCCESS' <<< "$pending_cleanup_block" || fail "Failed pending texture cleanup must block Vulkan device teardown."
 grep -Fq 'Vulkan device retained.' <<< "$pending_cleanup_block" || fail "A device with an unresolved upload owner must be retained for cleanup retry."
 grep -Fq 'Previous Vulkan device resources remain owned' src/renderer/vulkan/android_vulkan_smoke.c || fail "Renderer recreation must not overwrite a Vulkan device retained for cleanup."

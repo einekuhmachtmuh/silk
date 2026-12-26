@@ -20,17 +20,17 @@
 | Vulkan scene renderer | Vulkan 1.1 surface/swapchain、depth attachment、GLSL/SPIR-V shader modules、graphics pipeline、per-frame UBO/descriptors、frame slots、GPU geometry 與 indexed draw source |
 | HOSIERY rendering | opaque scene draws 及排序的 back/front transparent passes；目前仍屬未完成校準的 material/rendering implementation |
 | AImageDecoder | bounded AAsset-to-RGBA_8888 CPU decoder source；保存的 Debug build 已編譯此 module，但 device log 沒有實際 decode event |
-| Vulkan texture upload | RGBA8 image/staging upload helper 已加入 source 與 Android.mk；尚未納入保存的 APK build evidence，也沒有 runtime call site |
-| Texture/material integration | 尚未完成：textures 目錄沒有 runtime payload；尚無 decode-to-upload call path、sampler、material descriptor/binding 或 texture-backed material |
+| Vulkan texture upload | RGBA8 image/staging helper 已包含於保存的 Debug native build；目前 source 另加 Debug-only 2×2 in-memory upload/create/destroy smoke，但該呼叫端晚於保存 build/device logs，尚未編譯或實機執行 |
+| Texture/material integration | 尚未完成：textures 目錄沒有 runtime payload；仍無 AAsset→decode→upload 資產路徑、sampler、material descriptor/binding 或 texture-backed material。Debug smoke 只使用記憶體 fixture，不建立可見材質 |
 | Visual/physical acceptance | 尚未完成：完整色彩管理、skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準仍待處理 |
 
-**重要限制：**目前不是完整的 skin／brief／skirt／hosiery material system。現有 shader/material 控制值仍有未校準項目。CPU decode buffer 或未綁定的 VkImage 不會自行產生可見貼圖；source helper 存在也不等於該功能已經 build 或在手機上執行。
+**重要限制：**目前不是完整的 skin／brief／skirt／hosiery material system。現有 shader/material 控制值仍有未校準項目。Debug texture smoke 僅供檢查 uploader 的建立／同步／釋放路徑，不做 sampling、readback、sampler/descriptor 或 draw；不會改變畫面，也不等於 AAsset/decode/material 功能已接通。
 
 ### 已保存的 build/device evidence
 
-- tests/compile.log（101 行）記錄 source revision 545bc5f60db515b66e37078ff1ccf782d321bf51、checker schema 4、NDK r30 30.0.16248370、API 31、arm64-v8a、GLSL/SPIR-V 1.3 validation/reflection、native compile/link、APK alignment、v3 signing 與 ELF/package audit。編譯清單包含 android_image_decode.c 及既有 Vulkan renderer modules，但**不包含**後來新增的 scene_texture_upload.c。
-- tests/debug.log（183 行）同樣記錄 revision 545bc5f60db515b66e37078ff1ccf782d321bf51；裝置為 Xiaomi 22041219NY、Android 12／API 31、Mali-G57 MC2、Vulkan 1.1.177。記錄 renderer/swapchain 初始化與 resize、STOCKING／SKIRT owner events、雙指 camera takeover 及 cleanup 至 call_returned=vulkan_destroy。
-- 兩份 log 均早於目前的 texture-upload source addition。debug log 沒有 AImageDecoder decode／texture upload event，也沒有 SESSION_END；因此它不能證明本輪新增 uploader 已執行，也不能單憑缺少結束標記判定 crash 或正常完整關閉。
+- `tests/compile.log`（101 行）記錄 source revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`、working tree dirty、checker schema 5、NDK r30 `30.0.16248370`、API 31、arm64-v8a、GLSL/SPIR-V 1.3 validation/reflection、`android_image_decode.c` 與 `scene_texture_upload.c` compile、`libsilk_android.so` link、APK alignment、v3 signing 與 APK／ELF audit。這驗證 uploader translation unit 進入該 revision 的 Debug native build；不驗證本輪後加的 smoke caller。
+- `tests/debug.log`（370 行）同樣記錄 revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`；裝置為 Xiaomi 22041219NY、Android 12／API 31、Mali-G57 MC2、Vulkan 1.1.177。記錄 renderer/swapchain 初始化與 resize、STOCKING／SKIRT owner events、雙指 camera takeover，以及 `APP_CMD_DESTROY` 後的 cleanup markers 至 `returned=jobs_shutdown_block`。
+- 兩份 log 都早於本輪新增的 Debug-only `TEXTURE_UPLOAD_SMOKE` 呼叫端，因此沒有其執行證據。device log 未出現 `SESSION_END` 或 core-destroy marker；不由截斷推論 crash 或完整正常關閉。
 
 每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫未執行的結果。
 
@@ -159,7 +159,7 @@ bash scripts/check_android_env.sh --environment-only
 bash scripts/check_android_env.sh --build
 ~~~
 
-正式 build 會自動執行同一個嚴格的 --build preflight。此分支目前 checker schema 為 5；schema assertion 是 source contract check，不可取代實際 compiler 或 device test。
+正式 build 會自動執行同一個嚴格的 --build preflight。此分支目前 checker schema 為 6；schema assertion 是 source contract check，不可取代實際 compiler 或 device test。
 
 ---
 
@@ -319,7 +319,7 @@ Sanitizer 測試需要可用的 Clang compiler/runtime；需要時可用 SILK_SA
 | Android device test | 指定裝置／OS／GPU／driver 的實際記錄 | 未測裝置的相同結果 |
 | POSIX host regression | 對應 host fixture 的測試結果 | Android/Bionic 執行結果 |
 
-目前保存 logs 的 source revision 是 545bc5f60db515b66e37078ff1ccf782d321bf51，而目前分支後續已新增 Vulkan texture-upload source。不要把舊 compile/device logs 當成最新 HEAD 的完整驗收。每次修改後只記錄實際執行的命令與結果。
+目前保存 logs 對應 source revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`，其中 compile log 已包含 texture-upload helper，但早於目前 Debug-only smoke caller。不要把這些 logs 當成最新 HEAD 的完整驗收。每次修改後只記錄實際執行的命令與結果。
 
 ---
 

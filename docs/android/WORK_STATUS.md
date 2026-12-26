@@ -13,22 +13,22 @@
 
 ## 1. 狀態摘要
 
-> **最新視覺 checkpoint（2026-12-26）：**debug6 close/middle/far 的 knit-scale 細節足以形成柔軟表面感；不代表 individual-fiber rendering。本輪新增獨立 Vulkan RGBA8 image/staging upload source helper，尚未 build、接入資產或 device-verified。
+> **最新視覺 checkpoint（2026-12-26）：**debug6 close/middle/far 的 knit-scale 細節足以形成柔軟表面感；不代表 individual-fiber rendering。現有 source 新增 Debug-only 2×2 in-memory Vulkan image upload/create/destroy smoke，尚未納入目前保存的 build/device evidence；不代表 texture asset 或 material integration。
 
 目前保存的 build/runtime 證據：
-- `tests/compile.log`：101 行，blob `6ee76d3d004e40df6fd306684976ae15715c9e59`。記錄 source revision `545bc5f60db515b66e37078ff1ccf782d321bf51`、working tree dirty、checker schema 4、NDK r30 30.0.16248370、API 31、arm64-v8a、SPIR-V 1.3 validation/reflection、NDK compile/link、APK ZIP alignment、v3 signing 與 APK／ELF audit。編譯清單明確包含 `android_image_decode.c`，不包含本輪新增的 `scene_texture_upload.c`。
-- `tests/debug.log`：183 行，blob `b1acefc4667011f2d54e97ada47dea497313012e`。同樣記錄 source revision `545bc5f60db515b66e37078ff1ccf782d321bf51`；裝置為 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177，記錄 renderer/swapchain 初始化與 resize、HOSIERY／SKIRT drag、two-finger camera takeover 及 Activity cleanup。此 log 沒有 AImageDecoder decode 或 texture upload event。
-- 兩份 log 都是本輪新 uploader source 之前的既有證據；不能用來宣稱本輪 uploader 已編譯或執行。log 的末端是既有 cleanup marker；不依未記錄的後續事件推論 crash 或正常 session end。兩份 log 均保持原樣。
+- `tests/compile.log`：101 行，blob `b03dd6ab3c511f58332db658fd7d7130a5a86f9c`。記錄 source revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`、working tree dirty、checker schema 5、NDK r30 30.0.16248370、API 31、arm64-v8a、SPIR-V 1.3 validation/reflection、`android_image_decode.c`／`scene_texture_upload.c` compile、`libsilk_android.so` link、APK ZIP alignment、v3 signing 與 APK／ELF audit。它證明 upload helper translation unit 已編譯／連結，不包含本輪新增的 smoke caller。
+- `tests/debug.log`：370 行，blob `f3134b8bbb9b4a3d572f2c420a7a1a22a46062ad`。同樣記錄 source revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`；裝置為 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177，記錄 renderer/swapchain 初始化與 resize、HOSIERY／SKIRT drag、two-finger camera takeover，以及 cleanup 至 `returned=jobs_shutdown_block`。沒有 `TEXTURE_UPLOAD_SMOKE`、`SESSION_END` 或 core-destroy marker。
+- 上述 log 只驗證 revision `a6a2359` 的 build/device 行為；不能宣稱本輪新 smoke caller 已編譯或執行。debug log 未完整記錄最後 cleanup marker，不據此推斷 crash 或正常完整退出。兩份 log 均不修改。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取並遵守 source、log、build 與文件更新規定 |
 | 閱讀工作狀態／報告／Plan／Detail | 完成 | 核對目前 branch 文件、最新保存的 build/runtime logs 與 renderer/resource ownership |
-| 既有 Debug build／APK | 有既有成功紀錄 | NDK r30／API 31／arm64-v8a；compile log 記錄 native link、APK alignment、v3 signing 與 APK／ELF audit；不是本輪 uploader 的 build |
-| Android source preflight | 保存紀錄 schema 4；目前 source schema 5 未執行 | 既有 compile log 記錄 schema 4；本輪為 uploader source/link/API contract 增加 assertions 並升至 schema 5 |
+| 既有 Debug build／APK | 有既有成功紀錄 | revision `a6a2359` 的 NDK r30／API 31／arm64-v8a build 記錄 `scene_texture_upload.c` compile/link、APK alignment、v3 signing 與 APK／ELF audit；不包含本輪新增的 smoke caller |
+| Android source preflight | 保存紀錄 schema 5；目前 source schema 6 未執行 | 保存 compile log 為 schema 5；本輪新增 Debug upload smoke source/order/cleanup assertions 並升至 schema 6，尚未執行 |
 | Android AImageDecoder | 已出現在保存的 Debug build；runtime decode 未驗證 | compile log 包含 `android_image_decode.c`；debug log 沒有 decode event。沒有新增 asset 或 decode call site |
-| Vulkan texture upload | 本輪新增 source-only | `scene_texture_upload.c/.h` 提供 RGBA8 optimal-image + staging upload、format/usage query、layout transition、fence completion 與 image-view ownership；未進入保存的 APK，也沒有 runtime call site |
-| Android APK | 既有 package audit 成功；本輪未重新封裝 | 保存 APK 包含既有 AImageDecoder module；不包含本輪 uploader source |
+| Vulkan texture upload | helper 已編入保存 build；新增 Debug-only smoke caller，待驗證 | `scene_texture_upload.c/.h` 提供 RGBA8 optimal-image + staging upload；新 caller 用 2×2 padded-row in-memory fixture 執行 create/destroy，但晚於保存 build/device evidence |
+| Android APK | parent revision package audit 成功；本輪未重新封裝 | 保存 APK 包含 decoder 與 uploader helper；未包含本輪新增 smoke caller。沒有新 APK |
 | Vulkan renderer／實機互動 | 既有 log 有紀錄；本輪沒有新的 device run | 保存的 debug log 有 renderer、HOSIERY／SKIRT drag、camera takeover 與 Activity lifecycle；本輪沒有改動 frame loop 或互動 state machine |
 | Camera／garment touch input | 本輪不變更 | 不更改 picker、pointer ownership、gesture handoff 或 camera mapping |
 | CPU frame loop／simulation | 本輪不變更 | 不更改 frame scheduling、fixed-step simulation、scene ownership 或 dynamic geometry update |
@@ -2489,3 +2489,14 @@ Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，�
 ### Commit
 
 - README 使用者說明：6b423a1ecd6908ba6509fbae1f34d68a9b4f5353。
+
+
+## 71. 2026-12-26 Debug-only Vulkan texture upload smoke
+
+- Source/checker implementation commit: `769b4427977b2f039a19a01740121b614a1da3a4`。
+- 新增 Debug-only 2×2 RGBA8 UNORM in-memory upload/create/destroy smoke，使用 12-byte row stride 與 20-byte source buffer，測試 uploader 對 padded rows 的重排處理。
+- 呼叫點位於 graphics device/queue 建立後、scene geometry upload 前；使用既有 graphics queue，位於 frame loop 啟動前。成功時檢查 image view 與 shader-read-only layout 並立即銷毀；失敗不改變既有 renderer 啟動行為。
+- pending owner 若無法清除會留在 Debug renderer state，teardown 在 `vkDestroyDevice` 前重試；仍失敗時保留 device state，下一次 create 不可覆寫。此為 GPU resource lifetime 保護，不代表 device cleanup 已在實機驗證。
+- checker schema 5→6，新增 Debug-only source/guard/order/padded-row/cleanup assertions。同步更新 README、ASSETS、Plan、Detail；`WORK_PROMPT.txt`、Android.mk、build.sh、Application.mk、GLSL/SPIR-V、scene ABI、descriptor/pipeline layout、frame loop、simulation、input/lifecycle、Windows source 與兩份 logs 均未修改。
+- 保存的 build log revision `a6a2359` 已編譯/link uploader helper；device log 同 revision 尚無 smoke event，且不含 core-destroy／SESSION_END。新 smoke caller 是其後的 source change，尚未 build/device verified。
+- 由 GitHub read-back 做 source/document consistency inspection；沒有本地 NDK/Bash/adb，未執行 schema-6 checker、Bash syntax、host tests、NDK/Release build、APK audit 或 device smoke。Phase 4 保持未結案。
