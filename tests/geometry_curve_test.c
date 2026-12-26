@@ -764,6 +764,167 @@ static void silk_test_geometry_cut_height_rejected(const char *name, float theta
 	}
 }
 
+
+static void silk_test_geometry_saddle_floor_value(const char *name, float fraction, float expected, float tolerance)
+{
+	float height = 123.0f;
+	const int result = silk_geometry_calculate_saddle_floor(fraction, &height);
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(height) || fabsf(height - expected) > tolerance)
+	{
+		fprintf(stderr, "FAIL %s: expected %.9g, got %.9g, tolerance %.3g\n", name, expected, height, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_course_offset_value(const char *name, float theta, float expected, float tolerance)
+{
+	float offset = 123.0f;
+	const int result = silk_geometry_calculate_course_offset(theta, &offset);
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(offset) || fabsf(offset - expected) > tolerance)
+	{
+		fprintf(stderr, "FAIL %s: expected %.9g, got %.9g, tolerance %.3g\n", name, expected, offset, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_course_height_value(
+	const char *name, float height, float offset, float expected, float tolerance)
+{
+	float course_height = 123.0f;
+	const int result = silk_geometry_calculate_course_height(height, offset, &course_height);
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(course_height) || fabsf(course_height - expected) > tolerance)
+	{
+		fprintf(stderr, "FAIL %s: expected %.9g, got %.9g, tolerance %.3g\n",
+				name, expected, course_height, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_course_at_height_value(
+	const char *name, float y, float offset, float expected, float tolerance)
+{
+	float course = 123.0f;
+	const int result = silk_geometry_calculate_course_at_height(y, offset, &course);
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(course) || fabsf(course - expected) > tolerance)
+	{
+		fprintf(stderr, "FAIL %s: expected %.9g, got %.9g, tolerance %.3g\n",
+				name, expected, course, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_course_mapping_expect_rejected(
+	const char *name, int result, float output)
+{
+	silk_geometry_curve_test_count++;
+	if (result != 0 || output != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid input was not rejected with a cleared output\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_course_mapping_samples(void)
+{
+	const float tolerance = 1.5e-5f;
+	const float course_tolerance = 3.0e-6f;
+
+	silk_test_geometry_saddle_floor_value("saddle floor start", 0.0f, 3.211f, tolerance);
+	silk_test_geometry_saddle_floor_value("saddle floor quarter", 0.25f, 3.159504006f, tolerance);
+	silk_test_geometry_saddle_floor_value("saddle floor midpoint", 0.5f, 3.154f, tolerance);
+	silk_test_geometry_saddle_floor_value("saddle floor three-quarter", 0.75f, 3.161349774f, tolerance);
+	silk_test_geometry_saddle_floor_value("saddle floor end", 1.0f, 3.211f, tolerance);
+
+	silk_test_geometry_course_offset_value("course offset before fade", 2.05619449f, 0.0f, tolerance);
+	silk_test_geometry_course_offset_value("course offset half fade", 2.20619449f, 0.0095f, tolerance);
+	silk_test_geometry_course_offset_value("course offset full fade", 2.35619449f, 0.019f, tolerance);
+	silk_test_geometry_course_offset_value("course offset negative half fade", -2.20619449f, 0.0095f, tolerance);
+	silk_test_geometry_course_offset_value("course offset negative full fade", -2.35619449f, 0.019f, tolerance);
+	silk_test_geometry_course_offset_value("course offset front", 3.14159265f, -0.038f, tolerance);
+	silk_test_geometry_course_offset_value("course offset zero", 0.0f, 0.0f, tolerance);
+
+	silk_test_geometry_course_height_value("course height centre", 3.192f, 0.1f, 3.292f, course_tolerance);
+	silk_test_geometry_course_height_value("course height lower half fade", 3.097f, 0.1f, 3.147f, course_tolerance);
+	silk_test_geometry_course_height_value("course height upper half fade", 3.287f, 0.1f, 3.337f, course_tolerance);
+	silk_test_geometry_course_height_value("course height lower boundary", 3.002f, 0.1f, 3.002f, course_tolerance);
+	silk_test_geometry_course_height_value("course height upper boundary", 3.382f, 0.1f, 3.382f, course_tolerance);
+
+	silk_test_geometry_course_at_height_value("course at saddle centre", 3.192f, 0.1f, 0.794403343f, course_tolerance);
+	silk_test_geometry_course_at_height_value("course at lower half fade", 3.097f, 0.1f, 0.781458080f, course_tolerance);
+	silk_test_geometry_course_at_height_value("course at upper half fade", 3.287f, 0.1f, 0.813059162f, course_tolerance);
+	silk_test_geometry_course_at_height_value("course at lower boundary", 3.002f, 0.1f, 0.765816327f, course_tolerance);
+	silk_test_geometry_course_at_height_value("course at negative offset", 3.0f, -0.08f, 0.765306122f, course_tolerance);
+	silk_test_geometry_course_at_height_value("course at zero offset", 3.1f, 0.0f, 0.790816327f, course_tolerance);
+	silk_test_geometry_course_at_height_value("course at corrected height", 3.3f, 0.12f, 0.811527983f, course_tolerance);
+}
+
+static void silk_test_geometry_course_mapping_invalid_inputs(void)
+{
+	float output = 123.0f;
+	int result;
+
+	result = silk_geometry_calculate_saddle_floor(NAN, &output);
+	silk_test_geometry_course_mapping_expect_rejected("saddle floor NaN", result, output);
+	output = 123.0f;
+	result = silk_geometry_calculate_saddle_floor(INFINITY, &output);
+	silk_test_geometry_course_mapping_expect_rejected("saddle floor infinity", result, output);
+	output = 123.0f;
+	result = silk_geometry_calculate_saddle_floor(-0.001f, &output);
+	silk_test_geometry_course_mapping_expect_rejected("saddle floor below interval", result, output);
+	output = 123.0f;
+	result = silk_geometry_calculate_saddle_floor(1.001f, &output);
+	silk_test_geometry_course_mapping_expect_rejected("saddle floor above interval", result, output);
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_saddle_floor(0.5f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null saddle-floor output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	output = 123.0f;
+	result = silk_geometry_calculate_course_offset(NAN, &output);
+	silk_test_geometry_course_mapping_expect_rejected("course offset NaN", result, output);
+	output = 123.0f;
+	result = silk_geometry_calculate_course_offset(INFINITY, &output);
+	silk_test_geometry_course_mapping_expect_rejected("course offset infinity", result, output);
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_course_offset(0.0f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null course-offset output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	output = 123.0f;
+	result = silk_geometry_calculate_course_height(NAN, 0.1f, &output);
+	silk_test_geometry_course_mapping_expect_rejected("course height NaN", result, output);
+	output = 123.0f;
+	result = silk_geometry_calculate_course_height(3.192f, INFINITY, &output);
+	silk_test_geometry_course_mapping_expect_rejected("course height infinite offset", result, output);
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_course_height(3.192f, 0.1f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null course-height output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	output = 123.0f;
+	result = silk_geometry_calculate_course_at_height(NAN, 0.1f, &output);
+	silk_test_geometry_course_mapping_expect_rejected("course-at-height NaN", result, output);
+	output = 123.0f;
+	result = silk_geometry_calculate_course_at_height(3.192f, INFINITY, &output);
+	silk_test_geometry_course_mapping_expect_rejected("course-at-height infinite offset", result, output);
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_course_at_height(3.192f, 0.1f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null course-at-height output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
 static void silk_test_geometry_cut_height_samples(void)
 {
 	static const float landmarks[][2] = {
@@ -998,6 +1159,8 @@ int main(void)
 	silk_test_geometry_half_pelvis_samples();
 	silk_test_geometry_half_pelvis_invalid_inputs();
 	silk_test_geometry_cut_height_samples();
+	silk_test_geometry_course_mapping_samples();
+	silk_test_geometry_course_mapping_invalid_inputs();
 	silk_test_geometry_cut_height_invalid_inputs();
 	silk_test_geometry_thigh_surface_full_samples();
 	silk_test_geometry_thigh_surface_full_invalid_inputs();
