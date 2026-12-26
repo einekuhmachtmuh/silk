@@ -21,7 +21,7 @@
 
 | 檔案／樣本 | 尺寸／大小 | 已知條件與用途 | 來源 |
 |---|---:|---|---|
-| `Черные чулки.jpg` — 40D 黑色尼龍絲襪 | 7,035 × 4,690；5.79 MB | 2021-04-15；顯微鏡下 40D nylon stockings；黑白／低彩度顯微對比，優先作 loop 與 yarn bundle 結構參考。另有 7,035 × 4,690、約 188.82 MB 的原始 TIFF 版本。 | [JPEG 檔案頁](https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%87%D1%83%D0%BB%D0%BA%D0%B8.jpg) · [TIFF 檔案頁](https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%87%D1%83%D0%BB%D0%BA%D0%B8.tif) |
+| `Черные чулки.jpg` — 40D 黑色尼龍絲襪 | 7,035 × 4,690；5.79 MB | 2021-04-15；顯微鏡下 40D nylon stockings；黑白高反差 loop/yarn-bundle 參考。Commons metadata 顯示影像由 4 張照片以 Kolor stitching 拼接、LDR、sRGB；頁面未提供倍率校正／scale bar，拼接來源亦意味不能預設整幅無接縫或 tileable。另有 7,035 × 4,690、約 188.82 MB 的原始 TIFF 版本。 | [JPEG 檔案頁](https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%87%D1%83%D0%BB%D0%BA%D0%B8.jpg) · [TIFF 檔案頁](https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%87%D1%83%D0%BB%D0%BA%D0%B8.tif) |
 | `Плетение нейлоновых чулок.jpg` | 10,498 × 6,999；20.67 MB | 2021-04-13；偏光顯微圖。頁面英文 caption 原文：**“Weave nylon stockings. Polarization, crossed polarizers + retarder”**；譯：「尼龍長襪針織結構；使用交叉偏光片與補償片觀察。」 | [檔案頁](https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA.jpg) |
 | `Плетение нейлоновых чулок плотностью 12 ден.tif` — 12D | 5,429 × 3,620；149.97 MB | 偏光顯微圖；可作較細規格的 loop／束狀結構比較，不代表本專案目標布料。 | [檔案頁](https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_12_%D0%B4%D0%B5%D0%BD.tif) |
 | `Плетение нейлоновых чулок плотностью 20 ден.tif` — 20D | 6,448 × 4,298；158.61 MB | 偏光顯微圖；可作密度與 loop 外觀比較。 | [檔案頁](https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_20_%D0%B4%D0%B5%D0%BD.tif) |
@@ -126,3 +126,53 @@
 - `ref/FZKcu4DaMAg3ag6_M.png` 的內容本輪無法由 GitHub connector 直接取得，維持 unknown。
 - 本輪不修改 source/header、GLSL/SPIR-V、Android.mk、build scripts/checker、runtime assets、Windows/D3D11 code 或 tests logs；沒有執行 build、host tests、APK audit、install 或 device tests。
 - 每個 Commons 頁面上的當前 author/license/size 應在實際下載前再確認一次；大型影像若後續用於衍生資產，須另記 attribution、source URL、原始檔 hash、色彩轉換、裁切／修正歷程及衍生檔授權。
+
+
+## 10. 2026-12-26 second-pass texture search
+
+### 10.1 新增 hosiery 實物照片
+
+| 素材 | 作者／日期 | 尺寸／檔案大小 | 授權 | 內容與用途限制 | 來源 |
+|---|---|---:|---|---|---|
+| **Tights - opaque - sheer to waist style in white - cotton and nylon fabric mix.jpg** | Tobias ToMar Maier；2022-11-06 | 4,034 × 6,045；8.93 MB | CC BY-SA 3.0 | Wolford Style 111 22，Cotton Velvet Rib，54% polyamide/nylon、35% cotton、11% elastane；白色、穿著狀態。適合作 opaque/ribbed knit 外觀參考，與細密、平滑、黑色 hosiery 不同。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Tights_-_opaque_-_sheer_to_waist_style_in_white_-_cotton_and_nylon_fabric_mix.jpg) |
+| **Wolford Cotton Velvet Rib tights in white.jpg** | Tobias ToMar Maier；2022-11-06 | 4,655 × 6,975；10.98 MB | CC BY-SA 3.0 | 同一 Wolford Style 111 22；整體穿著外觀，非顯微／近攝 texture。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Wolford_Cotton_Velvet_Rib_tights_in_white.jpg) |
+| **Tights panty-section close-up** | Tobias ToMar Maier；2022-11-06 | 3,047 × 2,034；2.8 MB | CC BY-SA 3.0 | 同一 Cotton Velvet Rib 產品的 panty section close-up；適合作 garment zoning、ribbed knit 與 gusset/panty construction 參考，不代表腿部 knit。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Tights_-_opaque_-_sheer_to_waist_style_in_white_-_cotton_and_nylon_fabric_mix_-_panty_section_close_up_in_black_and_white_as_they_might_be_worn_on_the_skin.jpg) |
+| **Donna con collant di nylon trasparenti sulle gambe.jpg** | Dgs525；2025-05-22 | 1,600 × 1,160；342 KB | CC BY 4.0 | 透明 nylon tights 穿著狀態；可作整體透明度、skin/backing 與外觀比較，沒有控制光源、伸長或尺度，不能當作 BRDF/BTDF 量測。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Donna_con_collant_di_nylon_trasparenti_sulle_gambe.jpg) |
+| **Jana nylon stockings in packaging.jpg** | Bevaringstenestene / Museumssenteret i Hordaland；2015-10-02 | 1,200 × 947；611 KB | CC BY-SA 4.0 | 博物館資料所述的無縫 Jana nylon stockings，由挪威 Janusfabrikken 生產；包裝／產品史參考，沒有布面細節。 | [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Jana_nylon_stockings_in_packaging.jpg) |
+
+這些新增照片補足白色 opaque ribbed、透明穿著外觀、panty section 與歷史無縫產品的不同情境；沒有一張可取代 Klepnev 的 hosiery micrograph，也沒有一張能直接當作黑色腿部區域的 seamless albedo/normal/roughness map。
+
+### 10.2 新增的單纖維／非 hosiery 參考
+
+- **Nylon 40x.JPG** — Edward Dowlman；2005-10-12；1,024 × 768 px；約 532 KB；Wikimedia Commons 檔案頁標示 Public Domain。頁面說明為 40× microscope 下的 nylon fibre，取像地點為 University of Strathclyde Forensic Science Department。這是單纖維形貌參考，不是 hosiery knit；不能由它推斷實際 pantyhose 的 filament count、截面或紗線排列。  
+  [Commons 檔案頁](https://commons.wikimedia.org/wiki/File:Nylon_40x.JPG)
+- **Conductive Silver material.jpg** 是 silver-plated nylon conductive knit 的 SEM，雖然是 knit，但不是 hosiery，也不是純 polyamide hosiery；只供比較纖維束／loop 層級的形貌。
+
+### 10.3 Klepnev 40D 主圖的 metadata 補充
+
+Черные чулки.jpg 的 Commons metadata 記載 image title/user comments 為 **ASCII Kolor stitching | 4 pictures**，Color 為 LDR，Color space 為 sRGB；原始 JPEG 為 7,035 × 4,690 px、5.79 MB。這代表它是四張照片拼接的顯微圖；不能假定全幅沒有拼接接縫、曝光差或可直接 tile。來源頁沒有顯微倍率校正或實物 scale bar。原始 TIFF 另有版本，但本輪未下載檢查。
+
+透過 Commons 原圖顯示檢視可見 loop/yarn-bundle 結構；本地原始檔下載仍因網路 DNS 解析失敗，沒有取得 bytes 進行 ICC profile、pixel statistics、stitch seam、tileability 或 hash 驗證。
+
+### 10.4 新增的同儕審查 hosiery 結構研究
+
+1. **Miloš Lozo, Ivo Lovričević, Željka Pavlović, Zlatko Vrljičak (2021)**, “Designing compression of preventive compression stockings,” *Journal of Engineered Fibers and Fabrics*, 16, DOI [10.1177/15589250211060406](https://doi.org/10.1177/15589250211060406). SAGE 官方投稿指南確認期刊 peer-reviewed，採 double-anonymized review；文章採 CC BY 4.0。研究製作 E32 gauge hosiery tubular knit samples，使用 PA microfilament 40 dtex f 40、60 dtex f 60 與 elastane 22/17 dtex f 7；Figure 3 呈現 jersey structures，Figure 4 為 force–elongation curves。適合作 loop structure、yarn composition 與 deformation calibration 線索；樣本屬 preventive compression hosiery，不能直接當作一般薄型黑色 pantyhose。  
+   [Publisher article](https://journals.sagepub.com/doi/full/10.1177/15589250211060406) · [Peer-review policy](https://journals.sagepub.com/author-instructions/jef) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+2. **Miloš Lozo, Željko Penava, Ivo Lovričević, Zlatko Vrljičak (2022)**, “The Structure and Compression of Medical Compression Stockings,” *Materials*, 15(1), 353, DOI [10.3390/ma15010353](https://doi.org/10.3390/ma15010353). PubMed 確認作者、刊年及卷期；Materials 官方政策明示 peer review，本文為 CC BY 4.0。研究分析 medical compression stockings 的 yarn arrangement、knit structure、elongation 與 leg pressure；圖表可作 hosiery construction／yarn arrangement 參考。醫療壓力襪的紗線、結構與彈性設計不等於一般 pantyhose。  
+   [MDPI article](https://www.mdpi.com/1996-1944/15/1/353) · [PubMed record](https://pubmed.ncbi.nlm.nih.gov/35009499/) · [Materials peer-review policy](https://www.mdpi.com/journal/materials/instructions) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+### 10.5 影像候選的分級更新
+
+- **第一級（真實 hosiery microstructure）：**Klepnev 40D black hosiery microscopy 與其 12D/20D/30D/40D series。適合 stitch/yarn geometry；偏光圖不可當自然色彩資料。
+- **第二級（真實 hosiery，但非顯微貼圖）：**Vigorini、Tobias Maier/Wolford、Dgs525、Opaquetights99 與 Jana museum image。可用於外觀、stretch/backing、rib/garment zoning 對照；須注意產品結構不同。
+- **第三級（nylon fibre/knit 旁證）：**Nylon 40x 單纖維顯微圖、Conductive Silver SEM。不是 hosiery。
+- **第四級（實驗圖／模型校準資料）：**Lozo et al. 2021/2022 的 peer-reviewed hosiery structure studies。圖像和表格可作幾何／力學參數來源，不能代替目標黑色 pantyhose 的光譜量測。
+- 目前仍未找到可核實授權且真實符合 hosiery knit 的完整 seamless PBR pack。
+
+## 11. 物理顏色模型與多尺度外觀模型的區分
+
+- **Physical color / optical model** 的輸入應是光譜與角度相關的材料參數及幾何；輸出先是 spectral radiance，再由標準觀察者積分成 XYZ，最後才轉 display RGB。RGB base color 本身不是材料固有的完整物理描述。
+- **Knitted-fabric appearance model** 解決 stitch/yarn 幾何如何以低成本影響反射、透射、遮蔽、輪廓與 scale transition。Khattar et al. (2026) 屬此類，而不是已校準的 spectral color model。
+- Khattar et al. 的 “texture-free” 是不依賴大型預烘焙 2D knit maps／顯式 yarn/fiber geometry；論文仍使用 knit-pattern matrix 與約 0.02 MB 的 1D ply/fiber microgeometry textures。論文報告的 memory/speed improvement 是其測試場景與指定 baseline 的比較，不是本專案 Android GPU 的性能保證。
+- 建議的研究架構：parametric stitch geometry + deformation-dependent pore visibility + fiber/yarn spectral BSDF/BTDF + pixel-footprint multi-scale aggregation + small stochastic residual fields。這可能大幅降低高解析 2D maps 的需求，但不能消除目標樣本的幾何、光譜、伸長及 backing calibration。
+- 只有外觀照片時，illumination、exposure、fiber reflectance、yarn coverage、pore transmission 與 backing radiance 彼此混淆；這是 inverse problem 的 non-identifiability。要估計材料參數，需受控光源／角度、已知 stretch、已知 backing 與尺度校正的 microscopy/optical measurements。
