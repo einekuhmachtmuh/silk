@@ -25,7 +25,7 @@ Track progress with separate states:
 | VISUAL_PASS | Fixed camera／lighting／resolution image comparison accepted. |
 | PERF_ACCEPTED | Same workload measured before／after; total application performance improved without regression. |
 
-## 2. Target branch inventory (audited 2026-12-25)
+## 2. Target branch inventory (audited 2026-12-26)
 
 Target Makefile currently compiles src/debug.c, src/main.c, src/renderer.c and src/geometry.c. Renderer creates NVIDIA D3D12 device／queue／swapchain／RTV／fence and presents a clear-only frame. Geometry contains scalar evaluators and target tests, not a full scene.
 
