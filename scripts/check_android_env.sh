@@ -242,6 +242,7 @@ grep -Fq 'AImageDecoderHeaderInfo_getDataSpace' src/platform/android/android_ima
 grep -Fq 'AImageDecoder_getMinimumStride' src/platform/android/android_image_decode.c || fail "Image decoding must query the decoder's row stride."
 grep -Fq 'AImageDecoder_decodeImage' src/platform/android/android_image_decode.c || fail "Image decoding must decode into caller-independent CPU memory."
 grep -Fq 'AImageDecoder_delete' src/platform/android/android_image_decode.c || fail "Image decoding must release the decoder before returning."
+grep -Fq 'if (image->pixels != NULL)' src/platform/android/android_image_decode.c || fail "Image decoding must not overwrite an existing caller-owned pixel buffer."
 grep -B1 -F '#include <unistd.h>' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must exclude unistd.h from Windows CLANG64 host builds."
 grep -B3 -F 'sysconf(_SC_NPROCESSORS_ONLN)' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must retain POSIX CPU sizing only inside the non-Windows branch."
 grep -q -- '-D_POSIX_C_SOURCE=200809L' scripts/test_android_core.sh || fail "Core host runner must expose POSIX declarations on POSIX hosts."
