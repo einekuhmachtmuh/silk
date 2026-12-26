@@ -30,11 +30,17 @@ Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 - HTML L39372-L39394 的下一個 source slice：saddleFloor、courseOffset、courseHeight、courseAtHeight；後續才是 legAzimuth／archOffsets、legPoint／legSectionPoint。
 - stable geometry.c 對應功能包括 sample_saddle_floor、sample_leg_course_offset、sample_tights_course 的 course-height correction；target 應依 HTML 行為建立獨立純 C scalar API，不移植 D3D11 resource／API。
 
-本次待完成工作
-1. 實作 saddleFloor、courseOffset、courseHeight、courseAtHeight 的 target C scalar APIs。
-2. 新增 HTML-derived fixed fixtures、邊界／invalid-input tests，保留 cutHeight 現有行為。
-3. 遞迴檢查 API／header／tests／build workflow／source documentation。
-4. 精確更新 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、MIGRATION_MAP、SILK_REF、LAST_WORK_REPORT 的現況與驗證界線。
+本次已完成的程式切片
+- `src/geometry.c`：新增 double-intermediate smoothstep／course-height helper，以及 saddle-floor、course-offset、course-height、course-at-height 四個純 C scalar APIs。
+- `src/geometry.h`：公開上述四個 API；未引入 D3D11 resource 或 D3D12 renderer dependency。
+- `tests/geometry_curve_test.c`：新增 24 個固定輸出 fixtures、14 個 invalid-input／null-output checks；原有 cutHeight fixtures 保持不變。預期累計 270 checks，仍以 CI 原始輸出為準。
+- source commits：`bb5e9f7`（geometry）、`26945f3`（header）、`31fd4b7`（tests）。
+- Windows UCRT64 workflow #842（run ID `51909420243`，head `31fd4b795ea974b67bb5d638e4a19a779a31805d`）已觸發，目前尚在 MSYS2 setup；測試及 Release／Debug package 結果待確認。
+
+後續工作
+1. 取得並核對 workflow #842 的 test／Release／Debug 結果；失敗時先修正再重跑。
+2. 遞迴檢查 geometry API／header／tests／build workflow／source documentation。
+3. 更新 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、MIGRATION_MAP、SILK_REF、LAST_WORK_REPORT；下一個 geometry slice 為 `legAzimuth`／`archOffsets`，並把獨立 `inguinalRecess`、seat/fold dependencies 排在 `legPoint`／`legSectionPoint` 前。
 
 驗證界線
 - GitHub workflow 可驗證 Windows UCRT64 geometry tests、Release／Debug build、PE imports 與 package layout；CI 不啟動 application。
