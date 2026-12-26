@@ -2,9 +2,11 @@ SILK D3D12 工作狀態快取
 更新日期：2026-12-26（Asia/Taipei）
 Repository：einekuhmachtmuh/silk
 工作分支：native-d3d12-rtx4060-dev
-工作起始 HEAD：9296fbe4373070e2ad9e684c04090e694d026786\n最新程式碼／測試 commit：31fd4b795ea974b67bb5d638e4a19a779a31805d
+工作起始 HEAD：9296fbe4373070e2ad9e684c04090e694d026786
+程式碼／測試 HEAD：31fd4b795ea974b67bb5d638e4a19a779a31805d
 D3D11 移植來源：native-d3d11-stable-0.0
 Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
+Canonical HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 目前方向
 - 將 native-d3d11-stable-0.0 的純 C／D3D11.1 實作、測試及已驗證行為移植至 D3D12 target；silk.html 是行為基準，專案 overrides 依 WORK_PROMPT。
@@ -14,35 +16,31 @@ Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 已核對
 - 完整閱讀 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、D3D_12_RTX4060_OPT_GUIDE。
 - target tree、Makefile、scripts/build.sh、main.c、renderer.c、debug.c、geometry.c／h、geometry_curve_test.c、Windows UCRT64 workflow。
-- active stable source tree、geometry.c／h、HTML canonical blob 與 course／leg geometry 相關區段。
+- active stable source tree、geometry.c／h、canonical HTML 的 course／leg geometry 區段及相關 C implementation。
 - Stable rise graph 在 geometry.c；patch BFS／stocking CPU solver 在 stocking.c；skirt solver 在 skirt.c；無 stable stitch.c、renderer_draw.c 或 cloth_cs.hlsl。
 - Stable fixed-step order：clear transient contact → body swing → stocking CPU step（含 collision／moved-node contact deposit）→ skirt CPU step。
 - Stable tights-support finite differences：angular ±0.002、vertical ±0.001；body pose/reflex、camera-basis pan、CPU picking、per-leg 1024×1024 yarn shadow 已存在。
 - Stable compile.log：3,388,966 assertions、113 fixed-step serial/parallel matches、jobs/wool、17/17 Win32 input checks、SM5 VS/PS；全部是 D3D11-only evidence。
-- Target 目前只有 debug.c/main.c/renderer.c/geometry.c，geometry scalar API 尚未組成完整 mesh／scene；無 target tests/compile.log。
-- Target tests/debug.log 存在；記錄 RTX 4060 Laptop、FL12_2、SM6_5、process exit 0。QPC frame_loop scope 是 resize_if_any_plus_renderer_draw；renderer_draw scope 包含 fence wait、command recording／submission、clear、Present 與 queue Signal。它是 clear-only bootstrap 的 host wall-time，不是 GPU timestamp 或 scene timing。
-- workflow windows-ucrt.yml 的 test job 只編譯／執行 geometry_curve_test.exe，並建置 Release／Debug packages；不啟動 D3D12 application。
-
-本次工作起點
-- HEAD 9296fbe4373070e2ad9e684c04090e694d026786；該 commit 只將 IMPLEMENT_DETAIL §14 明確標示為 historical foundation branch mapping。
-- 前一份 LAST_WORK_REPORT 的起始 HEAD 及本 WORK_STATUS 記載的 6b2ccba 是過期快取；本次以 branch HEAD 和目前檔案為準。
-- Phase 1 已有 profile、leg cross-section、pelvic／half-pelvis、thighSurface、periodic cutHeight 與 232 checks。
-- HTML L39371-L39396 的 saddleFloor／course mapping slice 已完成；下一個依賴為 legAzimuth／archOffsets、獨立 inguinalRecess 與 seat/fold fields，再進入 legPoint／legSectionPoint。
-- stable geometry.c 對應功能包括 sample_saddle_floor、sample_leg_course_offset、sample_tights_course 的 course-height correction；target 應依 HTML 行為建立獨立純 C scalar API，不移植 D3D11 resource／API。
+- Target 有 debug.c／main.c／renderer.c／geometry.c；geometry 已有 scalar APIs，但仍未組成完整 mesh／scene。target tests/compile.log 不存在。
+- Target tests/debug.log 是人工實機紀錄：RTX 4060 Laptop、FL12_2、SM6_5、process exit 0。QPC frame_loop scope 為 resize-if-any＋renderer draw；renderer_draw scope 包含 fence wait、command recording／submission、clear、Present 與 queue Signal。它是 clear-only bootstrap host wall-time，不是 GPU timestamp 或 scene timing。
+- windows-ucrt.yml 的 CI 執行 geometry_curve_test.exe，建置 Release／Debug packages；不啟動 D3D12 application。
 
 本次已完成的程式切片
 - `src/geometry.c`：新增 double-intermediate smoothstep／course-height helper，以及 saddle-floor、course-offset、course-height、course-at-height 四個純 C scalar APIs。
 - `src/geometry.h`：公開上述四個 API；未引入 D3D11 resource 或 D3D12 renderer dependency。
-- `tests/geometry_curve_test.c`：新增 24 個固定輸出 fixtures、14 個 invalid-input／null-output checks；原有 cutHeight fixtures 保持不變。累計 270 checks，workflow #842 原始 log 已確認全數通過。
+- `tests/geometry_curve_test.c`：新增 24 個固定輸出 fixtures、14 個 invalid-input／null-output checks；原有 cutHeight fixtures 未修改。累計 270 checks。
 - source commits：`bb5e9f7`（geometry）、`26945f3`（header）、`31fd4b7`（tests）。
-- Windows UCRT64 workflow [#842](https://github.com/einekuhmachtmuh/silk/actions/runs/51909420243) 全部成功：270 geometry checks、Release／Debug build、PE subsystem／runtime import verification、兩個 artifact uploads。CI 不啟動 D3D12 application。
+- Windows UCRT64 workflow [#842](https://github.com/einekuhmachtmuh/silk/actions/runs/51909420243) 全部成功：raw log 確認 270 checks；Release／Debug build、PE subsystem／runtime import verification 及兩個 artifact uploads 均成功。CI 未啟動 D3D12 application。
 
-後續工作
-1. 取得並核對 workflow #842 的 test／Release／Debug 結果；失敗時先修正再重跑。
-2. 遞迴檢查 geometry API／header／tests／build workflow／source documentation。
-3. 更新 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、MIGRATION_MAP、SILK_REF、LAST_WORK_REPORT；下一個 geometry slice 為 `legAzimuth`／`archOffsets`，並把獨立 `inguinalRecess`、seat/fold dependencies 排在 `legPoint`／`legSectionPoint` 前。
+文件同步
+- 已更新 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、MIGRATION_MAP、SILK_REF；LAST_WORK_REPORT 於本次結束時重寫。
+- debug.log 的 QPC scope 已精確記載；未建立或偽造 tests/compile.log。
+
+下一個 geometry slice
+- 先做 `legAzimuth`／`archOffsets`，並獨立移植 `inguinalRecess` 與 seat／fold fields。
+- 再依 HTML source order 完成 `legPoint`／`legSectionPoint` 及固定數值 fixtures；不得用 placeholder mesh 取代原始幾何。
 
 驗證界線
-- GitHub workflow 可驗證 Windows UCRT64 geometry tests、Release／Debug build、PE imports 與 package layout；CI 不啟動 application。
-- tests/debug.log 是人工實機紀錄，僅代表其記載的 RTX 4060 clear-only bootstrap 執行範圍；不代表 scene、visual、numerical 或 GPU performance pass。
-- 本工作環境無 Windows UCRT64／RTX 4060 device，無法代替該實機完成 runtime／visual／GPU profiling 驗證。
+- workflow #842 只驗證 UCRT64 compile／link、270 個 geometry checks、Release／Debug package 及 PE imports。
+- CI 不啟動 application；本工作未在 RTX 4060 實機執行 runtime／visual／GPU profiling，也未驗證 scene、mesh、shader 或 GPU performance。
+- tests/debug.log 僅代表其自身記載的 clear-only bootstrap 執行範圍，不是本次 CI 產生的 log。
