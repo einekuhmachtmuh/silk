@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-> **最新狀態（2026-12-26）：**commit `9c590dd577388330cd2afe3b2465ef15424cf560` 進一步修正 HOSIERY 週期訊號的 screen-space footprint：以 UV chain-rule phase gradient 加入 half-pixel cosine-curvature allowance，逐 screen component 再受 base-plus-modulation amplitude bound 約束，最後使用 Euclidean norm 作 isotropic Gaussian footprint，避免舊版 unconditional L1 sum 過度濾除斜向 footprint。同步更新 shader checker、IMPLEMENT_DETAIL §22.24、IMPLEMENT_PLAN §33、Vulkan optimization guide 與 rendering checkpoint。**本環境只完成 source/read-back 與局部數值 sanity check；尚未對此 commit 執行 shader compile、SPIR-V validation、NDK build 或裝置測試。**最新工作紀錄見本文末尾 §60。
+> **最新 source checkpoint（2026-12-26）：**commit `9c590dd577388330cd2afe3b2465ef15424cf560` 修正 HOSIERY screen-space phase footprint；目前仍未對該 source 執行 shader compile、SPIR-V validation、NDK build 或裝置測試。**最新文件規則更新（2026-12-26）：**commit `27d7bb950a9cbd24adb67a7300244a242482cd84` 將 `ref/` 定義為可在任何開發階段依需求參考的褲襪物理模擬論文（PDF）與真實褲襪圖片（PNG/JPG）資料庫，並在核心工作提示、Android implementation plan、HOSIERY physics roadmap 及 rendering guide 加入使用與證據界線。此次僅修改文件，沒有 source/build/runtime 驗證。最新紀錄見本文末尾 §61。
 
 本輪 implementation commit 修改六個檔案：`shaders/vulkan/scene.frag`、`scripts/check_android_env.sh` 與四份 Android 實作／rendering 文件；未修改 C source、geometry、C／GLSL ABI、pipeline/resource ownership、simulation、input、lifecycle、assets、Android.mk 或 Windows/D3D11 source。當前 `tests/compile.log` 為 71 行、source revision=`301ca88a565b45601f5526a2bf7e1ddb8546219c`；`tests/debug.log` 為 249 行、device build revision=`fad39d3155ad9c80532730195438d096969b00de`。兩者 revision 不同，且均早於本次 implementation commit；不得視為本輪 source 的 matched build/device evidence。
 
@@ -2185,3 +2185,35 @@ Implementation commit: `9c590dd577388330cd2afe3b2465ef15424cf560`.
 - This environment has no checked-out worktree, pinned MSYS2 CLANG64/NDK/SDK, local GLSL/SPIR-V toolchain or adb-connected phone. Therefore `bash -n`, `scripts/check_android_env.sh`, host regression suites, `glslc`, `spirv-val`, SPIR-V reflection, Debug/Release NDK build, APK packaging/install, runtime interaction, GPU profiling and new captures were not executed against `9c590dd...`.
 - The logs and submitted images were not modified. No current-commit build/device PASS, visual acceptance or physical optical calibration is claimed.
 - Next gate: build/install from `9c590dd...`, run the complete checker and host regressions, and capture near/middle/far views with fixed pose, stretch, camera, light, exposure and background on the target Mali-G57 device.
+
+## 61. 2026-12-26 `ref/` 褲襪研究論文與實物圖片參考規則
+
+Documentation commit: `27d7bb950a9cbd24adb67a7300244a242482cd84`.
+
+### Reference inventory checked
+
+GitHub tree read-back at the branch head confirmed the current `ref/` directory contains three tracked files:
+
+- `ref/morooka1999.pdf`
+- `ref/FZKcu4DaMAg3ag6_M.png`
+- `ref/ashy_black_tights.jpg`
+
+The directory inventory confirms one PDF, one PNG and one JPG. This task did not inspect the PDF's pages or the image contents; the classification as hosiery physical-simulation literature and real hosiery photographs follows the user's stated repository convention. No claim is made here about the individual paper's conclusions or the photographs' calibration metadata.
+
+### Documentation changes
+
+- `docs/WORK_PROMPT.txt`: add `ref/` to the research/reference priority and state that the relevant papers/photos may be consulted at any development stage. Require recording exact paths and paper pages/figures; distinguish sample-dependent paper evidence from uncalibrated photo appearance; keep source assets unchanged and out of APK runtime assets unless separately designed.
+- `docs/android/IMPLEMENT_PLAN.md`: add the reference collection to the optical/appearance acceptance context.
+- `docs/android/HOSIERY_DENIER_AND_RENDERING.md`: add a `ref/` usage section under the material/rendering phases, including paper provenance, sample conditions and visual-only limits for uncontrolled photographs.
+- `docs/android/HOSIERY_PHYSICS_ROADMAP.md`: index the shared reference collection and clarify that papers do not replace project-specific measurements.
+- `docs/android/WORK_STATUS.md`: record this documentation-only update.
+- `docs/LAST_WORK_REPORT.md`: replace the previous report with this task's report.
+
+The Android copies under `docs/android/` are the authoritative files per `docs/android/DOCS_MIGRATION.md`; same-named root relocation notices were not edited.
+
+### Recursive impact and verification boundary
+
+- The rule affects research discovery, interpretation and reporting only. No shader/source code, C ABI, runtime asset, build script, APK packaging, simulation, input, renderer resource ownership or test code changed.
+- Confirmed the rule is present in the core work prompt and consistent with the material/rendering guide, physics roadmap and implementation plan. This is GitHub content/tree read-back, not a test or validation of the referenced papers/images themselves.
+- The original `ref/` files were not modified, copied or packaged. `tests/compile.log` and `tests/debug.log` were not modified.
+- No build, shader compile, automated test, APK install or device test was required or executed for this documentation-only task.
