@@ -13,9 +13,9 @@
 
 ## 1. 狀態摘要
 
-> **最新狀態（2026-12-26）：**目前 `tests/compile.log` 為 80 行（blob `6d3ae5139cca5fe15ae27377919b7eb28e000835`），記錄 NDK r30 `30.0.16248370`、API 31／arm64-v8a、shader manifest schema 6 的 SPIR-V 1.3 reflection、native compile/link、APK ZIP alignment、v3 signing 與 ELF／payload audit 成功；build source revision=`78a1e69708cd203079452e7a0a26e37dbde32ccc`。最新 `tests/debug.log` 為 303 行（blob `a1ed7b959a494367805360fbe2501206f7ec54b2`），但其 header 仍是 build revision `fad39d3155ad9c80532730195438d096969b00de`，故不能證明該 APK 的裝置執行。它記錄 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177、swapchain `format=43 color_space=0`、HOSIERY drag、camera takeover，以及退出時最後只到 `call_returned=vulkan_destroy`；使用者說明以返回鍵加工作列強制滑除 APK，故沒有 `SESSION_END` 不作 crash 判定。`tests/test_shader_debug2.jpg` 已讀取，但只有單張近距離截圖，不能作 near/mid/far acceptance。當前 schema-7 micro-normal source 尚未建置／上機；最新狀態以本文末尾 §57 為準。
+> **最新狀態（2026-12-26）：**`native-armv8-dev` 的 SPIR-V reflection preflight stale assertions 已於 commit `130e35ee05003e4a1116052632b58bc847768fd1` 修正：vertex output 與 fragment input 均要求 location 4 `float` stretch、location 5 `vec3` world position，與 schema-7 reflection checker 一致。此修正目前只有 GitHub source read-back 證據，尚未在 MSYS2 CLANG64／NDK 環境執行 checker 或 build。現存 `tests/compile.log` 仍為 80 行 schema-6 build，source revision=`78a1e69708cd203079452e7a0a26e37dbde32ccc`；`tests/debug.log` 仍為 303 行、header revision=`fad39d3155ad9c80532730195438d096969b00de`，兩者均不驗證 schema-7 或本次 preflight 修正。最新工作紀錄見本文末尾 §58。
 
-本 branch 由指定的 Windows stable branch 建立。下方歷史狀態表與日期化 checkpoint 需依各自驗證時間解讀；目前保存的兩份 log 對應 build revision `fad39d3155ad9c80532730195438d096969b00de`（working tree=dirty），並不覆蓋本輪 schema-6 source。現行實作缺口與本輪變更以本文末尾 §56 為準。
+本 branch 由指定的 Windows stable branch 建立。保存的兩份 log 對應舊 build/device snapshots，不能覆蓋目前 schema-7 source，也不能用來宣稱本次 preflight 修正已通過；本輪未修改 `tests/compile.log`、`tests/debug.log` 或實機圖片。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
@@ -25,6 +25,7 @@
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
 | source 平台相依盤點 | 完成 | 本輪新增 HOSIERY filtered periodic micro-normal；遞迴檢查 vertex/fragment varying、world-position transform、geometry UV、frame-slot geometry upload、shader reflection、Android build checker 與透明 draw path。C scene ABI、vertex stride、frame UBO、simulation、input、render order 與 frame synchronization 不變。新 shader schema-7 尚未建置 |
 | Android ndk-build target | schema-6 Debug build/link/package 成功；schema-7 source 尚待重建 | 80 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3 reflection、native compilation/link、APK alignment、v3 signing 與 ELF／payload audit；build revision=`78a1e69708cd203079452e7a0a26e37dbde32ccc`、working tree=`dirty`。這是使用者交付的實際建置紀錄；不是本輪 schema-7 或 Release evidence |
+| Android source preflight | 已修正 schema-7 SPIR-V varying 的 stale assertions；待實際執行 | `scripts/check_android_env.sh` 的兩個 reflection map 現在包含 location 4 scalar stretch 與 location 5 vec3 world position；只有 GitHub source read-back，尚未執行完整 checker／Bash syntax 或 NDK build |
 | NativeActivity glue warnings | parent source 有 compile/link success evidence；warning-free 未證實 | 保存 log 是摘要而非完整 compiler stdout/stderr；本輪沒有執行新 NDK build，不能宣稱 schema-6 source 無 warnings |
 | Android C source port | CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 已 source-integrated | 48-byte vertex auxiliary 的 HOSIERY `stretch.w` 由既有 CPU derived-data、geometry packer、frame-slot snapshot 傳入；本輪只更改 fragment material alpha 的預覽語意與 C 設定值，不改 struct 欄位、offset、stride 或 UBO |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
@@ -2091,3 +2092,29 @@ Implementation commit: `157f59e6029e537b650949ca46405a65a41b9f23`.
 - The 303-line `tests/debug.log` header reports `fad39d3155ad9c80532730195438d096969b00de`; it is not provenance-matched to that build. It records the Xiaomi Vulkan renderer, HOSIERY drag and camera takeover. It ends after `call_returned=vulkan_destroy`; the user states the APK is removed with Back plus task-switcher swipe, so missing `SESSION_END` is not independently classified as a crash.
 - `tests/test_shader_debug2.jpg` is a single close-up and does not supply controlled near/mid/far, fixed-light or matched-pose comparisons.
 - This execution environment has GitHub source access but no checked-out worktree, pinned MSYS2 CLANG64/NDK/SDK or adb device. No schema-7 GLSL compile, SPIR-V validation/reflection, environment checker, host regression, Debug/Release build, APK installation or device capture was executed. Existing logs/images are preserved unchanged.
+
+## 58. 2026-12-26 修正 schema-7 SPIR-V reflection preflight stale assertions
+
+### Root cause
+
+- Branch source commit `157f59e6029e537b650949ca46405a65a41b9f23` 將 shader-interface manifest 升至 schema 7，並新增 location-5 `vec3` world-position varying；location 4 的 HOSIERY stretch `float` 仍保留。
+- `scripts/check_vulkan_shader_abi.py` 的 vertex-output 與 fragment-input reflection calls 已分別要求 `{1: 3, 2: 3, 3: 2, 4: 1, 5: 3}`。
+- `scripts/check_android_env.sh` 卻仍以固定字串檢查舊集合 `{1: 3, 2: 3, 3: 2, 4: 1}`。因此第一個 `grep -Fq` 找不到已更新的 reflection call，觸發明確的 repository source consistency failure；錯誤發生於 GLSL compilation、SPIR-V binary validation/reflection 與 NDK compilation 之前。這不是 NDK／SDK／Java 安裝問題，也不是已觀察到的 shader compiler diagnostic。
+
+### Change
+
+- `scripts/check_android_env.sh`：vertex-output 與 fragment-input 兩項 expected-location assertions 均加入 location 5 `vec3`，同時保留 location 4 scalar stretch；兩項錯誤訊息改為明示 stretch 與 world-position varying。
+- 沒有刪除 assertion、放寬 location set、改動 `scripts/check_vulkan_shader_abi.py` 的 parser，或更改 GLSL shader／C ABI。
+- Source fix commit: `130e35ee05003e4a1116052632b58bc847768fd1`。
+
+### Recursive impact review
+
+- 已逐項對照 `scene.vert` 的 location 4 `float`／location 5 `vec3` outputs、`scene.frag` 的 matching inputs、schema-7 manifest labels，以及 `Module.locations()` 的 exact location-set 和 scalar/vector type checks。
+- C scene ABI v3、48-byte vertex stride、176-byte frame UBO、32-byte push constants、vertex-input locations 0–3、descriptor/pipeline layout、GPU buffers、frame-slot fences、draw ordering、blend/depth/cull state、CPU simulation、input/picking、NativeActivity lifecycle、assets、Android.mk 與 Windows/D3D11 source 均未修改。
+- `tests/compile.log`、`tests/debug.log` 與實機圖片保持原樣；不將舊 snapshots 當成本次驗證。
+
+### Verification boundary
+
+- GitHub read-back 確認兩個 stale patterns 不再存在，更新後的兩個 assertions 與 schema-7 reflection calls 的 location maps 相同。
+- 本環境沒有 checked-out working tree、MSYS2 CLANG64、pinned NDK／SDK 或 adb；未執行完整 `bash -n`、`scripts/check_android_env.sh --build`、host regressions、GLSL compilation、`spirv-val`、schema-7 binary reflection、Debug／Release NDK build、APK packaging/install 或實機測試。
+- 不宣稱 preflight、SPIR-V、NDK build 或 device runtime PASS。須在原 pinned Windows/MSYS2 CLANG64 環境重新執行 build，並以新產生的 log 驗證 schema 7；不得以舊的 schema-6 `tests/compile.log` 代替。
