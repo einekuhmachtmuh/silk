@@ -13,29 +13,29 @@
 
 ## 1. 狀態摘要
 
-> **最新狀態（2026-12-26）：**commit `9af886f50bbb2e24ea29cd4b4b371487f8716a53` 更新 HOSIERY 的週期紋理 filtering 與 micro-normal：以 UV screen derivatives 的 triangle-inequality L1 upper bound 計算受 cross-axis cosine modulation 影響的 footprint，改用 half-pixel Gaussian transfer attenuation，並以獨立、未校準的 height scale／slope limit 取代從 patterned legacy branch 誤套的係數。source 與相關實作文件已提交；**本次 source 尚未 build 或 device-tested**。最新工作紀錄見本文末尾 §59。
+> **最新狀態（2026-12-26）：**commit `9c590dd577388330cd2afe3b2465ef15424cf560` 進一步修正 HOSIERY 週期訊號的 screen-space footprint：以 UV chain-rule phase gradient 加入 half-pixel cosine-curvature allowance，逐 screen component 再受 base-plus-modulation amplitude bound 約束，最後使用 Euclidean norm 作 isotropic Gaussian footprint，避免舊版 unconditional L1 sum 過度濾除斜向 footprint。同步更新 shader checker、IMPLEMENT_DETAIL §22.24、IMPLEMENT_PLAN §33、Vulkan optimization guide 與 rendering checkpoint。**本環境只完成 source/read-back 與局部數值 sanity check；尚未對此 commit 執行 shader compile、SPIR-V validation、NDK build 或裝置測試。**最新工作紀錄見本文末尾 §60。
 
-本輪只修改 `shaders/vulkan/scene.frag`、`scripts/check_android_env.sh` 及五份 Android 實作／rendering guide 文件；不修改 geometry、C／GLSL ABI、pipeline／resource ownership、simulation、input、lifecycle、assets 或 Windows/D3D11 source。現有 `tests/compile.log` 為 71 行 schema-7 記錄，source revision=`327517eae1c146d5dde7918669283a77cdf46323`；`tests/debug.log` 為 211 行，header revision=`fad39d3155ad9c80532730195438d096969b00de`，與 compile log 不同，故不可視為同一 APK 的 matched build/device evidence。
+本輪 implementation commit 修改六個檔案：`shaders/vulkan/scene.frag`、`scripts/check_android_env.sh` 與四份 Android 實作／rendering 文件；未修改 C source、geometry、C／GLSL ABI、pipeline/resource ownership、simulation、input、lifecycle、assets、Android.mk 或 Windows/D3D11 source。當前 `tests/compile.log` 為 71 行、source revision=`301ca88a565b45601f5526a2bf7e1ddb8546219c`；`tests/debug.log` 為 249 行、device build revision=`fad39d3155ad9c80532730195438d096969b00de`。兩者 revision 不同，且均早於本次 implementation commit；不得視為本輪 source 的 matched build/device evidence。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取目前 `tests/compile.log`（80 行；blob SHA `6d3ae5139cca5fe15ae27377919b7eb28e000835`）與 `tests/debug.log`（303 行；blob SHA `a1ed7b959a494367805360fbe2501206f7ec54b2`）；本輪保留原始 log 不改寫 |
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取目前 `tests/compile.log`（71 行；blob SHA `51e4e3a9403ca8241dfdf79d8206cd437b5616e7`）與 `tests/debug.log`（249 行；blob SHA `52760f98cc2e50eb1fef15adf1f1a9c222712e4a`）；保留原始 log 不改寫。Build revision 分別為 `301ca88...` 與 `fad39d3...`，不可互相配對。
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成（source-only） | 本輪只更改 `scene.frag` 的 UV-derived conservative footprint、Gaussian periodic filtering 與 micro-normal controls，並同步 preflight assertions。已回查 UV／stretch producer、frame-slot geometry upload、location-5 varying、shader reflection 與 HOSIERY transparent draw path；C scene ABI v3、48-byte vertex、176-byte UBO、32-byte push constants、pipeline、render order、frame synchronization、simulation、input 與 lifecycle 不變。新 source 尚未 build |
-| Android ndk-build target | 最近保存的 schema-7 Debug build/package audit 有紀錄；本輪 source 尚待重建 | 71 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3/schema-7 preflight/reflection、native link、APK alignment、v3 signing 與 ELF／payload audit；source revision=`327517eae1c146d5dde7918669283a77cdf46323`、working tree=`dirty`。該 revision 早於本輪 commit，不能驗證新 filtering shader；沒有 Release evidence |
-| Android source preflight | 本輪已更新 filtering assertions；待實際執行 | `scripts/check_android_env.sh` 現在檢查 UV screen derivatives、conservative course/wale footprints、Gaussian exponent 與兩個 micro-normal controls，並保留 schema-7 location-5 reflection assertions；已做 GitHub source read-back／字串一致性檢查，尚未執行完整 Bash checker 或 NDK build |
-| NativeActivity glue warnings | parent source 有 compile/link success evidence；warning-free 未證實 | 保存 log 是摘要而非完整 compiler stdout/stderr；本輪沒有執行新 NDK build，不能宣稱 schema-6 source 無 warnings |
+| source 平台相依盤點 | 完成（source-only） | commit `9c590dd...` 更新 `scene.frag`：analytic UV chain-rule phase gradient、half-pixel cosine-curvature allowance、base-plus-modulation component cap 與 Euclidean footprint；同批更新 checker 與四份文件。回查 UV／stretch producer、frame-slot geometry upload、location-4／5 varying、SPIR-V reflection、HOSIERY pass 與 legacy shader input。C scene ABI v3、48-byte vertex、176-byte UBO、32-byte push constants、geometry、pipeline、render order、synchronization、simulation、input、lifecycle 均不變。
+| Android ndk-build target | 前一 source snapshot 有 Debug build/package evidence；本輪 commit 待重建 | 71 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3/schema-7 reflection、native link、APK ZIP alignment、v3 signing 與 ELF／payload audit；source revision=`301ca88a565b45601f5526a2bf7e1ddb8546219c`、working tree=`dirty`。該 log 不能驗證 `9c590dd...` 的 shader；沒有本輪 Debug／Release build evidence。
+| Android source preflight | assertions 已更新；待實際執行 | `scripts/check_android_env.sh` 新增 curvature allowance、base-plus-modulation component bounds 與 Euclidean footprint assertions，保留 schema-7 location-4／5 reflection checks。GitHub read-back 已確認 assertion 與 shader source 相符；未執行 `bash -n`、完整 checker、GLSL compiler 或 NDK build。
+| NativeActivity glue warnings | 舊 snapshot 有 native link evidence；warning-free 未證實 | `tests/compile.log` 是前一 source revision 的摘要，不是本輪 compiler stdout/stderr；本輪未執行 NDK build，不能宣稱本輪無 warnings。
 | Android C source port | 既有 CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 保持不變 | 本輪沒有 C source／struct／push-constant 設定變更；shader 繼續讀取既有 UV、stretch 與 world-position varying。Vertex stride、field offsets、frame UBO、push-constant size 均未變 |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
-| Vulkan renderer | 有舊 snapshot runtime 記錄；本輪 shader 尚未重建 | 211 行 `tests/debug.log` 記錄 Xiaomi Android 12／Mali-G57 MC2／Vulkan 1.1.177、兩代 swapchain output、HOSIERY drag、camera takeover 與 cleanup 至 `call_returned=vulkan_destroy`。其 build revision=`fad39d3155ad9c80532730195438d096969b00de`，不同於 compile.log 的 `327517e...`，不能當成該 build 或本輪 commit 的 matched device test |
-| Android APK | 最近有 schema-7 Debug package audit；本輪 source 尚未封裝 | 71 行 compile log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload checks 成功；source revision 為本輪之前的 `327517e...`，不能作為 `9af886f...` 的 APK evidence；沒有 Release build evidence |
-| Android 實機測試 | 已取得最新 close/middle/far 圖；新 source 尚未實測 | 三張圖為 `test_hosiery_debug1_close.jpg`、`test_hosiery_debug1_middle.jpg.jpg`、`test_hosiery_debug1_far.jpg`。可見 close 的規律細紋與 middle/far 的較大尺度起伏，僅作定性觀察；沒有固定光源／曝光／姿勢控制，也沒有可證明這些圖與 compile.log 同一 revision 的 provenance。211 行 debug.log header 為 `fad39d3...`，與 build log 不同；最後缺少 `SESSION_END` 依使用者的 Back＋task-switcher 強制滑除方式不判定為 crash |
+| Vulkan renderer | 舊 snapshot runtime log 存在；本輪 shader 未實測 | 249 行 `tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、swapchain 初始化／resize、HOSIERY drag、camera takeover 與 cleanup 至 `returned=jobs_shutdown_block`。Header build revision=`fad39d3155ad9c80532730195438d096969b00de`，與 compile log 的 `301ca88...` 不同，也早於本輪 source。
+| Android APK | 前一 snapshot 有 Debug package audit；本輪 source 未封裝 | 71 行 compile log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload audit 成功；但該 log 的 source revision 為 `301ca88...`，不能作為 `9c590dd...` 的 APK evidence；沒有本輪 Release evidence。
+| Android 實機測試 | 已收到新 close/middle/far 圖；本輪 source 尚未實測 | 圖檔為 `test_hosiery_debug2_close.jpg`、`test_hosuery_debug2_middle.jpg`（檔名實際拼法如此）及 `test_hosiery_debug2_far.jpg`。close 保留細週期，middle 可見集中彎曲波紋，far 可見較大尺度縱向條帶；僅為定性視覺觀察，沒有固定 pose／stretch／camera／light／exposure，也沒有 image-to-build provenance。debug.log header revision `fad39d3...` 與 compile.log 的 `301ca88...` 不同。
 | Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY drag 與 camera takeover | 最新 debug.log 記錄 `STOCKING_DRAG`、`BLOCKED` 與 `CAMERA_GESTURE_TAKEOVER`；本輪不修改 input state machine。SKIRT_DRAG 的本輪人工測試由使用者確認，未出現在這份 log 的事件紀錄中 |
 | Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
 | CPU frame loop | 本輪不變更 | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次不更改 schedule |
-| 視覺／物理驗收 | 尚未完成 | 新 footprint filter 與 micro-normal 是未校準的視覺候選，還沒有本輪 build 後的畫面或 matched A/B；close/middle/far 舊圖只提示多尺度週期圖樣問題。F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 均未校準；texture upload、skin/yarn shadows、實測透射／覆蓋及受控 near/mid/far comparison 仍未完成 |
+| 視覺／物理驗收 | 尚未完成 | 新 curvature-aware footprint 尚未在目標裝置 build／視覺驗證；debug2 三圖只是未受控觀察，不能證明條帶成因或改善。F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 均未校準；texture upload、skin/yarn shadows、實測透射／覆蓋及受控 near/mid/far comparison 仍未完成 |
 
 
 ## 2. 起始 source baseline
@@ -2149,3 +2149,39 @@ Implementation commit: `9af886f50bbb2e24ea29cd4b4b371487f8716a53`.
 - `tests/debug.log` was 211 lines; its header reports source revision `fad39d3155ad9c80532730195438d096969b00de`, not the compile-log revision. It records Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177, HOSIERY drag and cleanup returning from `vulkan_destroy`. It is not provenance-matched to the build log or this commit. It ends without `SESSION_END`; the user's documented Back-plus-task-switcher force-swipe exit means this absence is not classified as a crash.
 - No checked-out repository worktree, pinned MSYS2 CLANG64/NDK/SDK, shader tools or adb device is exposed in this execution environment. Therefore `bash -n`, `scripts/check_android_env.sh`, host regressions, `glslc`, `spirv-val`, SPIR-V reflection, Debug/Release NDK builds, APK packaging/installation, GPU profiling and new device captures were not run. No build or device PASS is claimed. Preserve the submitted logs and images unchanged.
 - Next acceptance requires a fresh build from this implementation commit and new near/middle/far captures under matched pose, stretch, camera, light, exposure and background. The current parameter values remain visual priors; physical optical calibration requires measured sample data.
+
+
+## 60. 2026-12-26 Curvature-aware HOSIERY phase-footprint refinement
+
+Implementation commit: `9c590dd577388330cd2afe3b2465ef15424cf560`.
+
+### Latest image review and evidence
+
+- Read the three current branch images: `tests/test_hosiery_debug2_close.jpg`, `tests/test_hosuery_debug2_middle.jpg`, and `tests/test_hosiery_debug2_far.jpg`. Close retains fine periodic detail; middle shows concentrated curved/wavy bands; far shows broad longitudinal banding. These are visual observations only, not controlled captures or proof of the new shader's output.
+- The filename in the repository is `test_hosuery_debug2_middle.jpg` (the spelling contains `hosuery`); do not silently normalize or rename it.
+- `tests/compile.log` is 71 lines (blob `51e4e3a9403ca8241dfdf79d8206cd437b5616e7`) and reports source revision `301ca88a565b45601f5526a2bf7e1ddb8546219c`, NDK r30 `30.0.16248370`, API 31, arm64-v8a, SPIR-V 1.3/schema-7 reflection, native link, APK alignment/signing and payload/ELF audit. It predates this implementation commit.
+- `tests/debug.log` is 249 lines (blob `52760f98cc2e50eb1fef15adf1f1a9c222712e4a`) and reports device build revision `fad39d3155ad9c80532730195438d096969b00de`, Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177. It records HOSIERY drag, camera takeover and cleanup through `returned=jobs_shutdown_block`. Its build revision differs from the compile log and is not matched to this source commit.
+- The device log has no `SESSION_END`. The user explicitly described Back/Enter followed by force-swiping the app from the task switcher; this absence is not treated as evidence of a crash. The user reports that existing screen interactions work normally; this report does not claim to have reproduced them on the phone.
+- The screenshot files do not provide verifiable build-revision provenance or matched pose, stretch, camera, light and exposure.
+
+### Source changes
+
+- `shaders/vulkan/scene.frag`: reuse analytic UV-chain-rule phase gradients, add a half-pixel second-derivative allowance for each cross-axis cosine modulation, cap each screen component by the global base-plus-modulation amplitude bound, and take the Euclidean norm as the isotropic Gaussian footprint. This replaces the previous unconditional L1 sum. The filtered attenuation remains fixed while the periodic signal gradient is evaluated; no derivative is taken of the footprint.
+- `scripts/check_android_env.sh`: replace prior footprint assertions with checks for curvature allowance, componentwise upper bounds and Euclidean footprint.
+- `docs/android/IMPLEMENT_DETAIL.md` §22.24: record the formulas, locally-affine UV assumption, limits and non-calibration status.
+- `docs/android/IMPLEMENT_PLAN.md` §33 and `docs/android/VULKAN_GL_OPT_GUIDE`: update the implementation/optimization contract.
+- `docs/android/HOSIERY_DENIER_AND_RENDERING.md`: record the new algorithm, exact screenshot filenames and evidence boundary.
+
+### Recursive impact review
+
+- UV producer, vertex UV stream, fragment locations 3/4/5, current stretch cue, world-position varying, periodic frequencies, Gaussian transfer exponent, micro-normal scale/limit and BRDF inputs remain as defined by the prior source. Only footprint estimation and reuse of the analytic phase gradients changed.
+- No C source, scene/vertex/frame ABI, 48-byte vertex stride, 176-byte frame UBO, 32-byte push constants, SPIR-V manifest schema 7, descriptor/pipeline layout, shader module count, geometry topology, render pass, blend/depth/cull state, leg ordering, GPU resource owner, frame-slot fence, simulation, contact, picker, touch, skirt interaction, NativeActivity lifecycle, asset packaging, Android.mk or Windows/D3D11 source changed.
+- The half-pixel curvature allowance is valid under the documented locally affine UV assumption. It does not bound perspective-induced variation of UV derivatives across a primitive and is not exact pixel integration. Device comparison remains mandatory.
+
+### Verification boundary
+
+- GitHub read-back confirms the committed shader contains the new local-gradient, curvature-allowance, component-bound and Euclidean-norm expressions; the old unconditional L1 expression is absent. Checker assertions and updated documentation match the source contract.
+- A separate deterministic numerical sanity check sampled five UV-derivative configurations for both course and wale phases (10 cases; 121×121 subpixel offsets per case). No sampled component exceeded the implemented bound. This validates only the local-affine mathematical estimate for those sampled inputs; it is not a repository automated test, shader compilation, proof for perspective-varying UV derivatives, or GPU validation.
+- This environment has no checked-out worktree, pinned MSYS2 CLANG64/NDK/SDK, local GLSL/SPIR-V toolchain or adb-connected phone. Therefore `bash -n`, `scripts/check_android_env.sh`, host regression suites, `glslc`, `spirv-val`, SPIR-V reflection, Debug/Release NDK build, APK packaging/install, runtime interaction, GPU profiling and new captures were not executed against `9c590dd...`.
+- The logs and submitted images were not modified. No current-commit build/device PASS, visual acceptance or physical optical calibration is claimed.
+- Next gate: build/install from `9c590dd...`, run the complete checker and host regressions, and capture near/middle/far views with fixed pose, stretch, camera, light, exposure and background on the target Mali-G57 device.
