@@ -50,7 +50,8 @@ typedef struct SilkAndroidDecodedImage
 /*
  * Decode one static, manifest-approved AAsset into caller-owned RGBA_8888
  * memory. The caller retains ownership of asset and must close it only after
- * this function returns. The output object must be empty before the call.
+ * this function returns. Initialize the output as {0} before first use;
+ * release it before reusing it for another decode.
  *
  * The decoder preserves its default ADataSpace and does not request color
  * conversion. Alpha-bearing images are returned unpremultiplied.
