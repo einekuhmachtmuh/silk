@@ -1484,15 +1484,15 @@ The original 36 `(degree,height)` table entries were verified against the canoni
 
 ## 15.8 Target D3D12 saddle floor／course mapping
 
-Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；HTML source range：`silk.html` L39371-L39396.
+Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；HTML source range：`silk.html` L39370-L39395.
 
 | Semantic unit | Canonical HTML index | Target D3D12 branch |
 |---|---|---|
-| U-shaped saddle floor | L39371-L39374, `saddleFloor(f)` | `silk_geometry_calculate_saddle_floor()` in `src/geometry.c` |
-| Shared saddle course | L39377, `saddleCourse` | Private scalar constants in `src/geometry.c`: row 114／140 × torso height 3.92 = 3.192 |
-| Leg-root angular offset | L39378-L39383, `courseOffset(theta)` | `silk_geometry_calculate_course_offset()` |
-| Height correction | L39384-L39387, `courseHeight(h,offset)` | `silk_geometry_calculate_course_height()` |
-| Inverse height-to-course mapping | L39388-L39396, `courseAtHeight(y,offset)` | `silk_geometry_calculate_course_at_height()` |
+| U-shaped saddle floor | L39370-L39373, `saddleFloor(f)` | `silk_geometry_calculate_saddle_floor()` in `src/geometry.c` |
+| Shared saddle course | L39376, `saddleCourse` | Private scalar constants in `src/geometry.c`: row 114／140 × torso height 3.92 = 3.192 |
+| Leg-root angular offset | L39377-L39382, `courseOffset(theta)` | `silk_geometry_calculate_course_offset()` |
+| Height correction | L39383-L39386, `courseHeight(h,offset)` | `silk_geometry_calculate_course_height()` |
+| Inverse height-to-course mapping | L39387-L39395, `courseAtHeight(y,offset)` | `silk_geometry_calculate_course_at_height()` |
 
 The target APIs preserve the HTML angle selection, 0.30-radian angular fade, 0.19-height correction window and exactly five fixed-point correction iterations. The inverse returns y／3.92 directly when offset is zero or y is outside the correction window. C inputs／outputs are float; mapping and iteration intermediates use double. All scalar APIs validate finite inputs and output pointers; invalid scalar output is cleared before returning failure. `saddleFloor` additionally requires fraction∈[0,1].
 
