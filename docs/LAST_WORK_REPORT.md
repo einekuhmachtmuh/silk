@@ -25,6 +25,12 @@
 - 已讀取 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、完整 tests/compile.log 與 tests/debug.log，以及 hosiery physics roadmap、denier/rendering 文件、Android Plan／Detail、legacy SILK_REF、現有 Vulkan fragment／vertex shader。
 - 本輪新增／更新：docs/android/HOSIERY_DENIER_AND_RENDERING.md（debug6 視覺 checkpoint）、docs/android/WORK_STATUS.md（狀態摘要與 §67）、本報告（完整覆寫）。
 
+### 本輪文件提交
+
+- Rendering checkpoint：1c34cc7b3b072938dfb193fb5cd3c0996af118ec
+- Work status：871e1109808c16ac36e777fde5f48fafeb1c16c5
+- LAST_WORK_REPORT 首次覆寫：0b0ae073a22d560215ff9fbd811fdd874aaeade2；本次補入提交紀錄後再提交一次，以最新 branch HEAD 為準。
+
 ## Build／device evidence
 
 - tests/compile.log：72 行，blob 0c29a8cdd5d3e5d2acaf149c4681e819591436f4。記錄 Windows host、NDK r30 30.0.16248370、Android API 31、arm64-v8a、Vulkan 1.1／SPIR-V 1.3、NDK native link、APK ZIP alignment、v3 signing、runtime assets presence 與 APK／ELF audit 成功。log 內 source revision 為 df1284a...、working tree dirty。
