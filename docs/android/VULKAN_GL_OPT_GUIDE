@@ -96,6 +96,10 @@ SILK Vulkan + GLSL 快速優化指引
 - 單筆 VK_FORMAT_UNDEFINED 是舊實作的歷史「應用程式自選格式」sentinel；Khronos 在 Vulkan 1.1.111 specification update 修正此規範，現在的 refpage 禁止它出現在回傳清單。舊裝置防禦性處理時仍須選 concrete format 並查詢 format features，不可直接選 UNORM。
 - Swapchain resize/recreate 可能重新回傳 format/colorSpace；每個 swapchain generation 都需重做 query，並確保 render pass、framebuffer 與 pipeline 使用相容 attachment format。
 
+HOSIERY 變形後 anisotropy tangent
+---------------------------------
+當 anisotropic BRDF 的材質方向沿著 mesh UV 的某一軸，且網格會局部變形時，rest-space tangent 不會自動隨 current surface 旋轉。若現有 varying 已提供 world position 與 UV，可由 fragment screen derivatives 反解局部 chart tangent。對 increasing UV.y 方向，sign(det) * (dU/dx * dP/dy - dU/dy * dP/dx) 與 dP/dV 平行，其中 det = dU/dx * dV/dy - dU/dy * dV/dx。投影至幾何切平面後正規化；UV Jacobian 或 tangent 退化、非有限時回退到既有 rest-space tangent。這可避免為此增加 vertex varying 或 C ABI，但 screen derivatives 的局部重建仍須在 target GPU 與變形狀態下量測、驗證，不能視為 exact pixel integration。
+
 [官方來源索引]
 ----------------
 Vulkan / Khronos：

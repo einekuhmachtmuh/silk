@@ -1733,3 +1733,20 @@ Construct the cotangent micro-normal from the original interpolated geometric no
 
 Only the HOSIERY shading normal changes. Periodic phase frequencies, base color, anisotropic GGX/Smith/Schlick inputs, F0, roughness defaults, preview coverage/transmission alpha, straight-alpha blend, per-leg far/near order, back/front passes and depth policy remain unchanged. The location-5 varying remains a shared shader interface and may be interpolated for opaque draws; Mali-G57 cost is still to be measured. C/GLSL ABI remains scene ABI v3, 48-byte vertex, 176-byte frame UBO and 32-byte push constants; the shader-interface manifest remains schema 7.
 
+
+
+## 22.25 Deformed wale tangent for anisotropic HOSIERY lighting
+
+The leg chart uses u = UV.x across columns and v = UV.y along rows. The stocking mesh generator writes UV.y from row_index / LEG_GRID_ROWS; it constructs each rest_wale vector from the difference between adjacent row positions. The packed Vulkan vertex carries that rest-space vector through the existing auxiliary stream and location-2 varying. It is therefore a rest-pose material direction, not a direction advected by the current stocking deformation.
+
+For screen derivatives, write P_x = dP/dx_s, P_y = dP/dy_s, u_x = du/dx_s, u_y = du/dy_s, v_x = dv/dx_s, and v_y = dv/dy_s. Locally,
+
+P_x = P_u u_x + P_v v_x, and P_y = P_u u_y + P_v v_y.
+
+Consequently,
+
+u_x P_y - u_y P_x = (u_x v_y - u_y v_x) P_v.
+
+The fragment shader multiplies this vector by the sign of the UV screen-Jacobian determinant, projects it onto the interpolated geometric tangent plane, and normalizes it. When the determinant or projected vector is non-finite or too small, it keeps in_world_wale as a fallback; the existing BRDF then projects and normalizes that fallback against the final shading normal. This is the same screen-derivative construction used by the legacy silk.html HOSIERY shader and shaders/hosiery.hlsl, but now the Android Vulkan BRDF receives the current deformed chart direction rather than always receiving the rest-pose direction.
+
+This only changes the anisotropic GGX/Smith tangent frame where the screen-space UV Jacobian is valid. The course axis remains cross(shading_normal, tangent_wale). Phase functions, footprint/filtering, micro-normal scale and limit, F0, roughness inputs, base color, alpha proxies, geometry, simulation, and lighting intensities are unchanged. No new varying, vertex attribute, descriptor, resource, C ABI field, UBO field, push constant or shader-manifest entry is introduced; the existing world-position and UV derivatives are reused. The derivative inversion is a local chart reconstruction, not exact pixel integration; it is explicitly guarded near degenerate UV projections and requires target-device verification after deformation.

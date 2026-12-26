@@ -234,6 +234,32 @@ void main()
 		vec3 shading_normal = normal;
 		vec3 position_dx = dFdx(in_world_position);
 		vec3 position_dy = dFdy(in_world_position);
+
+		/*
+		 * Recover the current tangent for increasing UV.y (the wale direction).
+		 * With P_x = P_u*u_x + P_v*v_x and P_y = P_u*u_y + P_v*v_y,
+		 * u_x*P_y - u_y*P_x = det(dUV/dscreen) * P_v.
+		 * Use the rest-space direction only when this local UV Jacobian is
+		 * degenerate or numerically invalid.
+		 */
+		vec3 anisotropy_wale = in_world_wale;
+		vec3 deformed_wale = uv_dx.x * position_dy - uv_dy.x * position_dx;
+		float uv_determinant = uv_dx.x * uv_dy.y - uv_dy.x * uv_dx.y;
+		if (abs(uv_determinant) > 1.0e-15 &&
+			!isnan(uv_determinant) && !isinf(uv_determinant))
+		{
+			deformed_wale *= sign(uv_determinant);
+			deformed_wale -= normal * dot(deformed_wale, normal);
+			float deformed_wale_length_squared = dot(deformed_wale, deformed_wale);
+			if (deformed_wale_length_squared > 1.0e-20 &&
+				!isnan(deformed_wale_length_squared) &&
+				!isinf(deformed_wale_length_squared))
+			{
+				anisotropy_wale =
+					deformed_wale * inversesqrt(deformed_wale_length_squared);
+			}
+		}
+
 		vec3 across = cross(position_dy, normal);
 		vec3 along = cross(normal, position_dx);
 		float area = dot(position_dx, across);
@@ -264,7 +290,7 @@ void main()
 		vec3 view_direction = normalize(-frame_data.camera_forward.xyz);
 		lit_color = silk_hosiery_dielectric_lighting(
 			shading_normal,
-			in_world_wale,
+			anisotropy_wale,
 			view_direction,
 			light_direction,
 			material_data.base_color.rgb,

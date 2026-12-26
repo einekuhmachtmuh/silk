@@ -2248,3 +2248,35 @@ Implementation commit: `ee37fc4f1f1f148696646b26390e746a432dd724`.
 - GitHub source read-back and formula inspection establish the source-level correction and its call ordering. The updated static checker assertion was authored but not executed as a repository script.
 - This environment has no checked-out working tree, pinned MSYS2 CLANG64/NDK/SDK, PowerShell or adb device. No `bash -n`, environment checker, host regression, `glslc`, `spirv-val`, SPIR-V reflection, Debug/Release NDK build, APK install or new device run was executed after this correction. Do not mark this commit build-PASS or device-PASS.
 - Next verification is a pinned build of the exact source commit, full checker and host tests, then a fresh target-device run that compares both face passes under matched near/middle/far conditions. Keep the user's force-swipe shutdown convention when interpreting a missing end marker.
+
+
+## 63. 2026-12-26 Deformation-following HOSIERY anisotropy tangent
+
+### Evidence reviewed
+
+- Read the three new user captures: tests/test_hosiery_debug4_close.jpg, tests/test_hosiery_debug4_middle.jpg, and tests/test_hosiery_debug4_far.jpg. The close image resolves fine periodic relief and several localized bright glints; the middle image retains lower-contrast knit detail with broad directional highlights; the far image suppresses the finest detail while preserving large-scale leg shading. The images face a light source as the user specified, so the highlights are not classified as rendering defects. These captures do not provide matched pose, light direction/size, camera, exposure or source-build metadata and are qualitative evidence only.
+- Inspected ref/ashy_black_tights.jpg as an appearance reference. Its visible knit texture is fine and relatively low contrast, but its scale, illumination, camera response and stretch state are not calibrated. No roughness, F0, yarn diameter, transmission or coverage parameter is inferred from it.
+- Audited the corresponding legacy implementation in silk.html and shaders/hosiery.hlsl: both reconstruct a current UV-chart tangent from screen derivatives of position and UV before building the anisotropic direction frame. The active Android Vulkan fragment shader previously passed only the interpolated rest-wale direction to its anisotropic BRDF.
+- Traced the source data: src/geometry.c writes UV.y from the stocking grid row and builds rest_wale from adjacent rest-position rows; src/renderer/vulkan/scene_geometry_pack.c packs that vector into the existing auxiliary stream. Stocking interaction changes current positions/normals but does not advect this rest-wale array.
+
+### Implementation
+
+- shaders/vulkan/scene.frag: reuse the existing dFdx/dFdy(in_world_position) and dFdx/dFdy(in_uv) values to recover the current tangent along increasing UV.y. The UV-Jacobian determinant supplies its orientation; the vector is projected against the interpolated geometric normal and normalized before use by the anisotropic GGX/Smith BRDF.
+- Keep in_world_wale as a guarded fallback when the UV determinant or tangent length is degenerate/non-finite. The existing BRDF still performs its normal projection. No new varying, vertex attribute, descriptor, C ABI, UBO, push constant or manifest schema is added.
+- scripts/check_android_env.sh: add static assertions for the derivative reconstruction, determinant sign, normalization and rest-wale fallback.
+- docs/android/IMPLEMENT_DETAIL.md §22.25, IMPLEMENT_PLAN.md §34 and VULKAN_GL_OPT_GUIDE: document the chart mapping, determinant identity, fallback, scope and validation gate.
+- This tangent update is a source-derived shading correction, not physical yarn/optical calibration. No material constants or light intensities were tuned.
+
+### Recursive impact review
+
+- Verified the chart mapping from the mesh generator: row progression is UV.y; the rest-wale stream is adjacent-row direction. For the screen Jacobian, let P_x = P_u u_x + P_v v_x and P_y = P_u u_y + P_v v_y. Then u_x P_y - u_y P_x = (u_x v_y - u_y v_x) P_v; multiplying by the determinant sign therefore recovers the direction of increasing v when the determinant is nonzero.
+- The new path runs only in the existing HOSIERY fragment-material branch and reuses derivatives already calculated for the micro-normal. The stage interface and SPIR-V manifest remain unchanged. Normal face-forward order, two-sided pipelines, leg far/near order, alpha/blend/depth policy, frame resources, synchronization, CPU mesh buffers, simulation, contact, picking, input ownership, skirt interaction and NativeActivity lifecycle are untouched.
+- The rest-wale fallback protects singular UV projections; the existing BRDF tangent projection remains the final guard. The derivative inversion is local, not exact pixel integration, and may need device-specific threshold tuning only if matched captures demonstrate a failure. No performance conclusion is made without Mali-G57 measurements.
+- The source images and tests/compile.log / tests/debug.log were not modified. Per the user's explicit clarification, the two logs are treated as records for the same APK; their embedded revision text is not used to infer two different APKs. The differing revision fields remain an unresolved metadata discrepancy, not evidence against the user's artifact identification.
+
+### Verification boundary
+
+- GitHub source inspection and the UV-Jacobian identity support the implementation. The checker assertions were updated but not executed as a script in this environment.
+- The existing compile log records a successful Debug build/package sequence and the existing device log records normal startup, tested UI interactions and lifecycle cleanup for the APK identified by the user. They predate this shader edit and do not validate this new tangent reconstruction.
+- This environment has no checked-out worktree, pinned MSYS2/NDK/SDK toolchain, PowerShell, Vulkan shader tools or connected Android device. No bash -n, environment checker, host tests, glslc, spirv-val, SPIR-V reflection, APK rebuild/install, target-device test or new capture was performed. Do not mark this change build-PASS or device-PASS.
+- Acceptance remains a fresh pinned Debug build with SPIR-V validation, full checker and host tests, then matched rest-pose/dragged and near/middle/far captures on the target Mali-G57 device, using the same pose, camera, light and exposure when comparing highlight orientation.

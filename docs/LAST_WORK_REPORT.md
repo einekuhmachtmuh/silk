@@ -1,51 +1,37 @@
-# Work Report
+# 工作報告：HOSIERY 變形後各向異性方向修正
 
-## 2026-12-26 — Correct two-sided HOSIERY micro-normal orientation
+日期：2026-12-26  
+分支：native-armv8-dev
 
-- Branch: `native-armv8-dev`
-- Implementation commit: `ee37fc4f1f1f148696646b26390e746a432dd724`
-- Scope: fix the sign of the filtered cotangent micro-normal on back-facing HOSIERY fragments without changing geometry, ABI, material parameters or render-pass behavior.
+## 結論
 
-## Work context and evidence reviewed
+已在 Android Vulkan fragment shader 中修正 HOSIERY anisotropic BRDF 的 wale tangent 來源。原實作直接使用 rest-pose 的 in_world_wale；襪面互動變形後，該方向不會隨 current surface 更新。新實作使用既有 world-position／UV screen derivatives 重建 increasing-UV.y 的當前切向方向，並在局部 UV Jacobian 退化或數值無效時回退至原有 rest-wale varying。
 
-- Read `docs/WORK_PROMPT.txt`, the preceding `docs/LAST_WORK_REPORT.md`, the complete `docs/android/WORK_STATUS.md`, and the complete current `tests/compile.log` / `tests/debug.log`.
-- Inspected the current `scene.frag`, `scene.vert`, environment checker, HOSIERY implementation detail/plan, rendering guide and Vulkan optimization guide.
-- Opened the three current branch images: `tests/test_hosiery_debug3_close.jpg`, `tests/test_hosiery_debug3_middle.jpg`, and `tests/test_hosiery_debug3_far.jpg`. Compared them qualitatively with the `debug2` images retained at implementation commit `9c590dd577388330cd2afe3b2465ef15424cf560`.
-- Inspected `ref/ashy_black_tights.jpg` as a qualitative material appearance reference. Its fine, low-contrast surface texture was used only for visual comparison; no physical or optical parameter was inferred. The paper PDF and other PNG reference were not needed for this normal-orientation correction.
+## 實作與文件
 
-## Image observations and evidence limits
+- shaders/vulkan/scene.frag：以 sign(det) * (dU/dx * dP/dy - dU/dy * dP/dx) 重建 UV.y tangent；投影至幾何切平面、檢查有限性與長度後正規化，傳入既有 anisotropic GGX/Smith BRDF。
+- scripts/check_android_env.sh：新增靜態檢查，要求 determinant、方向符號、正規化與 rest-wale fallback。
+- docs/android/IMPLEMENT_DETAIL.md §22.25、IMPLEMENT_PLAN.md §34、VULKAN_GL_OPT_GUIDE、WORK_STATUS.md §63：記錄 chart mapping、推導、退化處理、遞迴影響與驗收要求。
 
-The `debug3` close view retains clearly visible fine periodic relief; its middle view shows localized wavy patterning; its far view suppresses most fine detail. Compared with the stored `debug2` far view, broad vertical banding appears less conspicuous. The images do not share a verified matched pose, stretch, camera, light or exposure, so this is not a controlled A/B result and cannot isolate the curvature-footprint change as the cause.
+推導依據是目前網格的 UV.y 等於 row progression，而 rest_wale 由相鄰 rest-position rows 建立。令 P_x=P_u u_x+P_v v_x、P_y=P_u u_y+P_v v_y，則 u_xP_y-u_yP_x=(u_xv_y-u_yv_x)P_v。因此乘上 determinant sign 並正規化後，得到 increasing-UV.y 的方向。這與 legacy silk.html／shaders/hosiery.hlsl 的 screen-derivative tangent reconstruction 相符。
 
-The current branch filename is `tests/test_hosiery_debug3_middle.jpg`; the prompt's `test_hosuery_debug3_middle.jpg` spelling is not a tracked file.
+## 實機圖與材料判讀
 
-## Source diagnosis
+已檢視使用者提供的 debug4 close/middle/far 三張圖。近景可見細緻週期 relief 與局部亮點；中景仍有低對比細紋及較大尺度方向性高光；遠景的最細紋理收斂。因拍攝方向正對光源，亮點視為可能的反射現象，不據此判定材質不擬真。三張圖未控制 pose、光源、相機與曝光，不能用作定量 A/B。
 
-The shader previously flipped the geometric normal before evaluating the cotangent micro-normal. Its construction is:
+另檢視 ref/ashy_black_tights.jpg：可作低對比細針織外觀參考，但缺乏校準尺度、照明、相機響應及伸長狀態；未由此推定 roughness、F0、紗線直徑或 transmission。
 
-- `across = cross(position_dy, normal)`
-- `along = cross(normal, position_dx)`
-- `area = dot(position_dx, across)`
-- `micro_slope = (across * gradient.x + along * gradient.y) * sign(area) / abs(area)`
+## 遞迴影響
 
-Under `normal -> -normal`, `across`, `along` and `area` all change sign. The `sign(area)` factor cancels those sign changes, so the computed `micro_slope` is invariant. The former back-face result was therefore `normalize(-normal - micro_slope)`; the face-forward counterpart of the front result must instead be `-normalize(normal - micro_slope)` (equivalently `normalize(-normal + micro_slope)`).
+修改僅位於既有 HOSIERY fragment-material branch，重用已計算的 position／UV derivatives。沒有新增 stage varying、vertex attribute、descriptor、pipeline、render pass、C ABI、UBO、push constant 或 shader manifest 欄位；ABI v3 與 manifest schema 7 維持不變。geometry、mesh data、simulation、contact、picking、input、skirt interaction、透明排序、alpha/blend/depth、兩面 normal face-forward 順序及 NativeActivity lifecycle 均未改動。rest-wale 原資料仍保留作退化 fallback。
 
-## Changes
+這是變形後材質座標方向的 source-derived shading correction，不是 physical yarn/optical calibration。F0、roughness、light intensity、coverage、transmission 及 micro-normal 參數均未調整。
 
-- `shaders/vulkan/scene.frag`: remove the early back-face flip of the geometric normal. Construct the complete perturbed shading normal first, then negate that complete result for `!gl_FrontFacing` before evaluating HOSIERY dielectric lighting.
-- `scripts/check_android_env.sh`: reject the old early-flip form, require the complete shading-normal flip and verify source ordering: micro-normal construction → back-face flip → HOSIERY lighting.
-- `docs/android/IMPLEMENT_DETAIL.md` §22.24, `docs/android/IMPLEMENT_PLAN.md` §33, `docs/android/HOSIERY_DENIER_AND_RENDERING.md`, `docs/android/VULKAN_GL_OPT_GUIDE`, and `docs/android/WORK_STATUS.md`: document the sign derivation, qualitative image review and verification boundary.
+## 驗證狀態與限制
 
-## Recursive impact review
+- 已讀取指定 WORK_PROMPT.txt、目前工作報告／狀態文件、完整 compile.log／debug.log、Vulkan optimization guide、相關 shader、geometry／renderer／stocking 路徑與 legacy silk.html。
+- 使用者已明確說明 compile.log 與 debug.log 是同一版 APK；本次不以兩份檔案中不同的 revision 文字推定 APK 不同。差異成因未由現有檔案確定，兩份 log 均未修改。debug log 缺少 [END_SESSION] 亦依使用者所述強制滑掉方式，不視為 crash 證據。
+- 現有 compile log 顯示 Debug build/package 階段成功，debug log 顯示該 APK 在 Android 12／Mali-G57 MC2 上啟動、既有互動與生命週期清理記錄；但這些紀錄早於本次 shader 變更，不能驗證新 tangent code。
+- GitHub connector 環境沒有 checked-out worktree、MSYS2/NDK/SDK、PowerShell、glslc、spirv-val 或 adb 裝置。因此未執行 bash -n、完整 environment checker、host tests、SPIR-V compile/reflection、APK rebuild/install 或新實機測試。這次只能標記為 source-reviewed，不能標記 build-PASS/device-PASS。
+- 下一步驗收須以本次確切 commit 做 pinned Debug build、SPIR-V validation、完整 checker／host tests，然後在目標裝置以相同 pose、camera、light、exposure 比較未拖曳與拖曳狀態，以及 near/middle/far 的 highlight orientation。
 
-- Rechecked the vertex-to-fragment normal/UV/stretch/world-position varyings and the complete HOSIERY shading path. The change affects only the orientation of the final shading normal for back-facing fragments.
-- No change to phase functions, curvature footprint, Gaussian filtering, stretch weighting, micro-height/slope limits, BRDF/F0/roughness, preview alpha proxies, C/GLSL ABI, SPIR-V schema 7, descriptor/pipeline layouts, vertex/index buffers, frame-slot synchronization, leg sorting, alpha blending, depth/cull state, back/front pass order, simulation, contact, picking, touch ownership, skirt interaction, NativeActivity lifecycle, assets or Windows/D3D11 source.
-- The three user images, reference files, `tests/compile.log` and `tests/debug.log` were not modified. No physical yarn height, denier-derived coefficient, measured reflectance/transmission or optical calibration is claimed.
-
-## Verification and limitations
-
-- GitHub read-back confirms the source and checker edits. Source-order assertions were evaluated against the fetched files; a small algebraic sign example confirms that the previous and corrected back-face tangent components have opposite signs as derived.
-- The current 71-line `tests/compile.log` records build revision `f7c570b41098de0e69cb74275b1fe35ae7b2950b`, SPIR-V schema-7 verification, NDK link/install, APK alignment, v3 signing and package/ELF checks. Its NDK output contains an install line but no per-translation-unit compile listing; it does not verify this new shader commit.
-- The current 205-line `tests/debug.log` reports device revision `fad39d3155ad9c80532730195438d096969b00de`, different from the compile log. It records renderer/swapchain setup, stocking and skirt drag, camera takeover and lifecycle events, but does not verify this correction. The missing final session marker is not classified as a crash under the user's documented Back/Enter plus task-switcher force-swipe exit method.
-- This execution environment has no checked-out worktree, pinned MSYS2 CLANG64/NDK/SDK, PowerShell or adb device. `bash -n`, the full environment checker, host regression suites, `glslc`, `spirv-val`, SPIR-V reflection, Debug/Release rebuild, APK installation and a new target-device run were not executed. This implementation is source-reviewed, not build-PASS or device-PASS.
-- Next verification: build the exact implementation commit in the pinned environment, run the full checker and host tests, then compare both face passes and near/middle/far appearance on the target device under matched capture conditions.
