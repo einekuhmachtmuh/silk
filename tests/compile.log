@@ -1,5 +1,6 @@
-[android-build] source revision=6e93691bdd272a0856e78576c0822eaf85f2f2f0; working tree=dirty
+[android-build] source revision=064b875520345b4b4c8945bc371f3b7fdc0d375f; working tree=dirty
 [android-build] phase=Android environment and project preflight
+[android-env] checker schema=3; mode=--build
 [android-env] Host=windows
 [android-env] NDK revision=30.0.16248370
 [android-env] NDK clang: /e/android/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang
@@ -10,7 +11,7 @@
 [android-env] NDK shader tools=/e/android/ndk/shader-tools/windows-x86_64
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
-[android-build] source revision=6e93691bdd272a0856e78576c0822eaf85f2f2f0; working tree=dirty
+[android-build] source revision=064b875520345b4b4c8945bc371f3b7fdc0d375f; working tree=dirty
 [android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)
 [android-build] NDK parallel jobs: 1 (serial default)
 [android-build] Full NDK stdout/stderr: /e/android/silk/build/android/debug/ndk/ndk-build.log
@@ -32,7 +33,7 @@ Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.ap
   361625 assets/ (OK - directory)
   361698 assets/shaders/ (OK - directory)
   361785 assets/shaders/scene.frag.spv (OK - compressed)
-  369151 assets/shaders/scene.vert.spv (OK - compressed)
+  369684 assets/shaders/scene.vert.spv (OK - compressed)
 Verification successful
 [android-build] phase=APK signing
 [android-build] phase=APK signature, alignment, payload and ELF verification
@@ -41,10 +42,10 @@ Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
   361647 assets/shaders/scene.frag.spv (OK - compressed)
-  369013 assets/shaders/scene.vert.spv (OK - compressed)
-  370128 META-INF/ANDROIDD.SF (OK - compressed)
-  370598 META-INF/ANDROIDD.RSA (OK - compressed)
-  371717 META-INF/MANIFEST.MF (OK - compressed)
+  369546 assets/shaders/scene.vert.spv (OK - compressed)
+  370661 META-INF/ANDROIDD.SF (OK - compressed)
+  371133 META-INF/ANDROIDD.RSA (OK - compressed)
+  372254 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
