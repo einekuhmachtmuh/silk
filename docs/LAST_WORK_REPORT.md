@@ -63,21 +63,23 @@ Branch：native-armv8-dev
 
 對朝向正面 (+) 的觀察方向，最基本的兩側 spectral rendering equation 可寫為：
 
-[
-egin{aligned}
-L_o^+(lambda,omega_o)
+\[
+\begin{aligned}
+L_o^+(\lambda,\omega_o)
 ={}&
-int_{Omega_+}
-f_r^{++}(lambda,omega_i,omega_o)
-L_i^+(lambda,omega_i)
-|ncdotomega_i|,domega_i \
+\int_{\Omega_+}
+f_r^{++}(\lambda,\omega_i,\omega_o)
+L_i^+(\lambda,\omega_i)
+|\mathbf n\cdot\omega_i|\,d\omega_i\\
 &+
-int_{Omega_-}
-f_t^{-+}(lambda,omega_i,omega_o)
-L_i^-(lambda,omega_i)
-|ncdotomega_i|,domega_i .
-end{aligned}
-]
+\int_{\Omega_-}
+f_t^{-+}(\lambda,\omega_i,\omega_o)
+L_i^-(\lambda,\omega_i)
+|\mathbf n\cdot\omega_i|\,d\omega_i .
+\end{aligned}
+\]
+
+此處把 BTDF 的 radiance/importance transport convention 納入 \(f_t^{-+}\) 的定義；若採用不同的 BTDF 定義，折射率相關因子必須依該 convention 明確補入。
 
 其中：
 
@@ -107,13 +109,13 @@ phi_{mathrm{open}}L_{mathrm{behind}}
 
 ### 3.3 Fiber → yarn → knit → pixel 的層級
 
-**Fiber 層級：**對吸收性介電纖維，可用複數折射率 (	ilde n(lambda)=n(lambda)+ikappa(lambda)) 描述其折射與吸收。在均勻介質的簡化 Beer–Lambert 描述下，
+**Fiber 層級：**對吸收性介電纖維，可用複數折射率 (\tilde n(lambda)=n(lambda)+ikappa(lambda)) 描述其折射與吸收。在均勻介質的簡化 Beer–Lambert 描述下，
 
-[
-I(z,lambda)=I_0(lambda)e^{-mu_a(lambda)z},
-qquad
-mu_a(lambda)=rac{4pikappa(lambda)}{lambda}.
-]
+\[
+I(z,\lambda)=I_0(\lambda)e^{-\mu_a(\lambda)z},
+\qquad
+\mu_a(\lambda)=\frac{4\pi\kappa(\lambda)}{\lambda}.
+\]
 
 這裡 (mu_a) 是 intensity absorption coefficient。實際 nylon/polyamide fiber 還涉及橫截面、表面形貌、入射角、dye concentration、內部散射與界面 Fresnel reflection；單一 Beer–Lambert 指數不是完整 fiber scattering model。
 
@@ -127,15 +129,15 @@ mu_a(lambda)=rac{4pikappa(lambda)}{lambda}.
 
 若 (L_o(lambda)) 是到達觀察者的 spectral radiance，可透過標準觀察者 colour-matching functions 形成 CIE XYZ：
 
-[
-egin{aligned}
-X &= kint L_o(lambda)ar{x}(lambda),dlambda,\
-Y &= kint L_o(lambda)ar{y}(lambda),dlambda,\
-Z &= kint L_o(lambda)ar{z}(lambda),dlambda.
-end{aligned}
-]
+\[
+\begin{aligned}
+X &= k\int L_o(\lambda)\,\bar{x}(\lambda)\,d\lambda,\\
+Y &= k\int L_o(\lambda)\,\bar{y}(\lambda)\,d\lambda,\\
+Z &= k\int L_o(\lambda)\,\bar{z}(\lambda)\,d\lambda.
+\end{aligned}
+\]
 
-之後才轉換到選定 display RGB space、套用 display transform。CIE 官方 1931 2° observer dataset 提供 1 nm wavelength step 的 (ar x,ar y,ar z) 資料，來源為 CIE 018:2019 Table 6 與 ISO/CIE 11664-1:2019。
+之後才轉換到選定 display RGB space、套用 display transform。CIE 官方 1931 2° observer dataset 提供 1 nm wavelength step 的 (\ar x,\ar y,\ar z) 資料，來源為 CIE 018:2019 Table 6 與 ISO/CIE 11664-1:2019。
 
 實作時未必必須全光譜 path tracing；可評估 compact spectral basis／少量 wavelength bands／lookup tables，但前提是它們在指定 illuminant、material、viewing angle、stretch 與 backing 範圍內能重現測量。固定 RGB base color 不等同 spectral reflectance。
 
@@ -174,11 +176,11 @@ end{aligned}
 
 依 denier 定義：
 
-[
-120 mathrm{denier}
-=rac{120 mathrm{g}}{9000 mathrm{m}}
-=1.333ldots	imes10^{-5} mathrm{kg/m}.
-]
+\[
+120\ \mathrm{denier}
+=\frac{120\ \mathrm{g}}{9000\ \mathrm{m}}
+=1.333\ldots\times10^{-5}\ \mathrm{kg/m}.
+\]
 
 這是名目 yarn linear mass density，不等於 filament diameter、filament count、DPF、fabric areal density、thickness、course/wale density、stitch length、pore fraction、coverage、opacity 或 optical absorption。產品標示的 120D 也未必足以分辨 polyamide yarn、covered elastane core 等各組分。原有 `elastic=65` 目前仍是 legacy setting，不是已驗證的 elastane fraction、Young's modulus 或 constitutive coefficient。
 
@@ -220,3 +222,146 @@ end{aligned}
 - 尚無本專案目標 hosiery sample 的受控幾何及光譜 reflectance/transmittance measurements。
 - 尚未決定 fiber/yarn BSDF/BTDF 的具體模型與校準參數；不能把通用 textile paper 的數值直接移植到本專案 nylon hosiery。
 - 下一個研究 gate 是先取得可追溯實物樣本與受控影像／量測，再比較 procedural stitch geometry + hierarchical fiber/yarn scattering + pore/transmission model 與現有 shader。只有當 measured validation 支持時才選擇具體模型；本報告不授權直接修改 shader 或匯入素材。
+
+
+## 6. 第二輪搜尋與來源驗證補充
+
+### 6.1 新增圖片
+
+- **Tobias ToMar Maier** 的三張 Wolford Cotton Velvet Rib tights 圖：白色、ribbed、54% polyamide/nylon、35% cotton、11% elastane；兩張全身穿著照片分別為 4,034 × 6,045（8.93 MB）及 4,655 × 6,975（10.98 MB），另有 3,047 × 2,034（2.8 MB）的 panty-section close-up。均為 CC BY-SA 3.0。這是較厚、ribbed、含大量 cotton 的不同產品，僅作 knit/garment-zone 對照，不是目標黑色細密 hosiery texture。
+  - https://commons.wikimedia.org/wiki/File:Tights_-_opaque_-_sheer_to_waist_style_in_white_-_cotton_and_nylon_fabric_mix.jpg
+  - https://commons.wikimedia.org/wiki/File:Wolford_Cotton_Velvet_Rib_tights_in_white.jpg
+  - https://commons.wikimedia.org/wiki/File:Tights_-_opaque_-_sheer_to_waist_style_in_white_-_cotton_and_nylon_fabric_mix_-_panty_section_close_up_in_black_and_white_as_they_might_be_worn_on_the_skin.jpg
+- **Dgs525**, Donna con collant di nylon trasparenti sulle gambe.jpg：2025-05-22，1,600 × 1,160，342 KB，CC BY 4.0；作透明 hosiery 穿著狀態與 backing/skin 外觀參考，不是受控光學資料。
+  - https://commons.wikimedia.org/wiki/File:Donna_con_collant_di_nylon_trasparenti_sulle_gambe.jpg
+- **Bevaringstenestene / Museumssenteret i Hordaland**, Jana nylon stockings in packaging.jpg：2015-10-02，1,200 × 947，611 KB，CC BY-SA 4.0；博物館記錄的 Janusfabrikken seamless Jana nylon stockings，屬產品史，不是微紋理。
+  - https://commons.wikimedia.org/wiki/File:Jana_nylon_stockings_in_packaging.jpg
+- **Edward Dowlman**, Nylon 40x.JPG：2005-10-12，1,024 × 768，約 532 KB，Public Domain；40× nylon fibre microscopy，非 hosiery knit，只能作單纖維形貌旁證。
+  - https://commons.wikimedia.org/wiki/File:Nylon_40x.JPG
+
+### 6.2 40D 黑色顯微主圖的額外 metadata
+
+Commons Черные чулки.jpg 檔案頁記載原圖為 7,035 × 4,690、5.79 MB、作者 Alexander Klepnev、2021-04-15、CC BY 4.0。其 metadata 的 image title/user comments 說明來源為 ASCII Kolor stitching | 4 pictures，Color 為 LDR，Color space 為 sRGB。這代表它是四張照片拼接的顯微圖；因此不能假定全幅沒有拼接接縫、曝光差或可直接 tile。來源頁沒有顯微倍率校正或實物 scale bar。原始 TIFF 另有版本，但本輪未下載檢查。
+
+我透過 Commons 的原圖顯示檢視了可見 loop/yarn-bundle 結構；本地下載原始 JPEG 仍因網路 DNS 解析失敗而無法完成。因此只完成視覺結構判讀與頁面 metadata 核對，沒有完成 bytes/hash、ICC profile、pixel-level statistics、stitch seam 或 tileability QC。
+
+### 6.3 新增 peer-reviewed hosiery structure papers
+
+1. **Miloš Lozo, Ivo Lovričević, Željka Pavlović, Zlatko Vrljičak (2021)**, “Designing compression of preventive compression stockings,” *Journal of Engineered Fibers and Fabrics*, 16, DOI 10.1177/15589250211060406。SAGE 官方確認期刊 peer-reviewed，採 double-anonymized review；文章 CC BY 4.0。研究使用 E32 gauge hosiery machine，PA microfilament 40 dtex f 40／60 dtex f 60 及 elastane 22/17 dtex f 7；Figure 3 為 jersey structure，Figure 4 為 force–elongation diagrams。可提供結構、紗線規格與伸長行為的實驗線索；研究對象是 preventive compression stockings，不可把數值直接套用一般 pantyhose。
+   - Article: https://journals.sagepub.com/doi/full/10.1177/15589250211060406
+   - Peer review policy: https://journals.sagepub.com/author-instructions/jef
+2. **Miloš Lozo, Željko Penava, Ivo Lovričević, Zlatko Vrljičak (2022)**, “The Structure and Compression of Medical Compression Stockings,” *Materials*, 15(1), 353, DOI 10.3390/ma15010353。PubMed 核實作者、刊年及卷期；Materials 官方政策明示 peer review；文章 CC BY 4.0。
+   - Article: https://www.mdpi.com/1996-1944/15/1/353
+   - PubMed: https://pubmed.ncbi.nlm.nih.gov/35009499/
+   - Peer review: https://www.mdpi.com/journal/materials/instructions
+
+### 6.4 對「texture-free」研究主張的精確化
+
+Khattar et al. (2026) 的全文頁面明示：方法以 parametric stitch curves／pattern representation、curvature-aware parallax mapping 與 multi-scale geometry/visibility aggregation 避免大型預先計算的 knit surface maps，且避免明確建立完整 yarn/fiber geometry。其 Figure 1 的比較報告 0.02 MB 的 1D yarn microgeometry textures，並相對於該文所比較的 Zhu et al. surface-based method 報告約 99.5% memory reduction、1.2–1.4× rendering speed。這些數值只適用該論文測試場景與 baseline，不能推定 Android/Mali 的效能。
+
+因此 “texture-free” 應理解為沒有傳統大型 2D surface textures，而非絕對零 texture data：模型仍保留 knit-pattern representation 與少量 1D ply/fiber/yarn microgeometry lookup。該論文沒有提供本專案黑色 pantyhose 的光譜校準參數，也不是 spectral color model。
+
+## 7. 物理顏色模型：更嚴謹的數學架構
+
+### 7.1 先區分材料顏色與觀察顏色
+
+材料本身不具有獨立於光源、方向與觀察條件的單一 RGB 值。對 hosiery，材料應提供光譜反射與透射的方向函數；在指定入射光與背面環境下，先得到 outgoing spectral radiance \(L_o(\lambda,\omega_o)\)，再用標準觀察者的 colour-matching functions 積分為 XYZ，最後轉換至 display RGB。
+
+因此這裡的「物理顏色模型」應由兩層構成：
+- **Optical/material model**：預測 \(f_r(\lambda,\omega_i,\omega_o)\) 與 \(f_t(\lambda,\omega_i,\omega_o)\)，以及其對材料變形和 microgeometry 的依賴。
+- **Colorimetric observation model**：將指定照明、背面 radiance、觀察方向及 spectral radiance 轉為 XYZ/RGB。
+
+Khattar et al. (2026) 主要處理 knit geometry、visibility、parallax 與 scale-dependent appearance；它不等於完整的 spectral material/color model。應把它視為幾何／多尺度層的先例，再與 fiber/yarn optical scattering 組合。
+
+### 7.2 參數化的材料與幾何狀態
+
+可將目標材料狀態寫成參數向量：
+\[
+\Theta =
+(\Theta_f,\Theta_y,\Theta_k,\Theta_d,\Theta_o),
+\]
+其中：
+- \(\Theta_f\)：fiber polymer、複數折射率 \(n(\lambda)+i\kappa(\lambda)\)、吸收／散射、截面與 filament fineness；
+- \(\Theta_y\)：filament count、DPF、twist、ply/covering/core 結構、yarn radius 與方向；
+- \(\Theta_k\)：course/wale pitch、loop curve、loop height/width、stitch length、yarn contact/overlap；
+- \(\Theta_d\)：deformation gradient \(\mathbf F\)、伸長方向、loop rearrangement 與接觸狀態；
+- \(\Theta_o\)：纖維／紗線層級的光譜反射、吸收與透射參數。
+
+目標不是把每根 filament 都建成 mesh，而是用參數化 stitch/yarn geometry 與經量測或高精度離線模擬得到的 fiber/yarn BSDF/BTDF，聚合其光學效果。
+
+### 7.3 薄型 hosiery 的兩條透光路徑
+
+在最簡化的 area-mixture approximation 中：
+\[
+L_o \approx
+\phi_{\mathrm{pore}}L_{\mathrm{behind}}
++
+(1-\phi_{\mathrm{pore}})L_{\mathrm{yarn}}.
+\]
+
+\(\phi_{\mathrm{pore}}\) 是指定 view/light/deformation/pixel footprint 下的有效投影開孔比例，不是固定 alpha；\(L_{\mathrm{behind}}\) 是由孔隙直接看到的 skin/backing radiance；\(L_{\mathrm{yarn}}\) 是紗線覆蓋區域內的反射與纖維本體透射結果。此式忽略 yarn self-shadowing、multiple scattering、overlap 與方向性，只適合作為低階 reduced model。
+
+完整模型需將孔隙直通 transmission 與穿過 yarn/fiber 的 transmission 分開，再由 knit geometry 求 visibility。這也說明為何單一 alpha channel 不能同時代表 coverage、pore fraction 與 yarn transmission。
+
+### 7.4 Pixel footprint 的多尺度平均
+
+令 pixel footprint 為 \(\mathcal A_p\)，filter \(w_p(\mathbf x)\ge0\)，且
+\(\int_{\mathcal A_p}w_p(\mathbf x)\,d\mathbf x=1\)。則像素接收的 spectral radiance 可寫成：
+\[
+\bar L_{o,p}(\lambda,\omega_o)
+=
+\int_{\mathcal A_p}
+w_p(\mathbf x)
+L_o(\mathbf x,\lambda,\omega_o)\,d\mathbf x.
+\]
+
+- 當 footprint 小於 loop pitch，應解析 stitch/yarn geometry。
+- 當 footprint 覆蓋很多 loops，應聚合 geometry、visibility、normal distribution、roughness 與 transmitted fraction。
+- 中間尺度應對 footprint 內的結構作一致的 integration，而非只靠一般 mipmap 對 albedo/normal 做平均。
+
+這是減少高解析 texture 的核心：可解析的週期結構由程序化幾何生成；不可解析的高頻結構由經推導或量測的統計量聚合。只有無規則、局部、樣本特有的變化才保留為低頻 map 或 stochastic residual field。
+
+### 7.5 光譜顏色的最後一步
+
+對標準觀察者：
+\[
+\begin{aligned}
+X &= k\int \bar L_{o,p}(\lambda)\bar x(\lambda)\,d\lambda,\\
+Y &= k\int \bar L_{o,p}(\lambda)\bar y(\lambda)\,d\lambda,\\
+Z &= k\int \bar L_{o,p}(\lambda)\bar z(\lambda)\,d\lambda.
+\end{aligned}
+\]
+再依選定 RGB primaries、white point、transfer function 轉換至 display RGB。可用少量 spectral basis/bands 近似完整光譜，但要用目標樣本在不同照明與方向下的量測驗證；不能把某一張照片的 RGB 直接當成 wavelength-independent reflectance。
+
+### 7.6 參數可識別性與實驗需求
+
+單張照片無法唯一決定 \(\phi_{\mathrm{pore}}\)、yarn reflectance、yarn transmission、illumination spectrum、exposure、skin/backing radiance 及 camera response。這是 inverse problem 的 non-identifiability，而非單純缺少更高解析圖片。
+
+至少要把幾何與光學校準分開：
+1. 校準倍率的 microscopy/SEM 與已知尺度，取得 relaxed/stretch 下 loop geometry、course/wale density、yarn/filament structure。
+2. 取得實際目標樣本的 fiber/yarn composition、filament count/DPF、covered elastane construction；120D 只代表名目線密度，不能決定上述微結構。
+3. 在已知光譜與入射/觀察角下測 spectral reflectance/transmittance；用 black/white/skin-like backing 分離 pore transmission 與 yarn-body transmission。
+4. 固定伸長、光源、相機響應、曝光、view/light geometry 做 hold-out validation；以不同角度、不同 stretch 和不同 backing 驗證，而非只 fit 一張 beauty shot。
+
+**結論：**物理光學模型與程序化 knit geometry 有望大幅降低高解析 2D texture 的需求，但它降低的是儲存與解析細節的方式，不是對材料資料與實驗校準的需求。對目前 branch，研究方向可行；但目前 shader 的 anisotropic microfacet、procedural course/wale signal 與 alpha preview proxy 仍是近似，尚未成為經實物校準的 hosiery spectral BSDF/BTDF。
+
+## 8. 本輪操作與驗證界線
+
+- 修改僅限 ref/TEXTURES_SEARCH.md、docs/android/WORK_STATUS.md、docs/LAST_WORK_REPORT.md。
+- 未修改 C/header、GLSL/SPIR-V、Android.mk、build scripts/checker、runtime assets、既有 binary reference images、tests source/log 或 Windows/D3D11 code。
+- 沒有把任何新增照片下載進 repository 或 APK。原始 Черные чулки.jpg 本地下載因 DNS 解析失敗；web renderer 可顯示原圖，但不能代替本地 bytes/ICC/pixel QC。
+- 沒有執行 build、checker、host tests、APK audit、install、device test 或 rendering A/B。
+- 既有 tests/compile.log／tests/debug.log 仍是 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的舊 evidence，不是本輪測試。
+
+## 9. 下一步研究 gate
+
+1. 先取得 Klepnev 40D 原圖及 TIFF、MUSE SEM 原始 bytes；完成 ICC、scale calibration、stitch seam、pixel statistics 與 tileability QC。
+2. 優先尋找能取得實物的黑色 smooth/matte polyamide hosiery 樣本，記錄 denier 以外的 filament count、DPF、yarn construction、knit gauge、stitch length、course/wale density 與 elastane construction。
+3. 依照上述分層模型先建立可識別的量測 protocol，再決定用 analytic fiber/yarn BSDF/BTDF、small lookup tables 或 reduced spectral basis；不先以任意 RGB/roughness 數值替代量測。
+4. 只有在幾何、光學參數與多尺度 validation 都有證據後，才進入 shader design；本輪不授權實作。
+
+
+### 8.1 Documentation commit references
+
+- ref/TEXTURES_SEARCH.md: undefined
+- docs/android/WORK_STATUS.md: undefined
