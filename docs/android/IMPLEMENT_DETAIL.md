@@ -64,7 +64,7 @@
 - `android/assets/{shaders,textures,data}/`：APK runtime asset root；scripts 將一般檔案保留相對路徑封裝至 APK `assets/`，略過 `.gitkeep`。
 - `android/ASSETS.md`：定義 source/runtime asset 分層與 AAssetManager path contract。
 - `android/jni/Android.mk`、`android/jni/Application.mk`：ndk-build shared-library target 與 arm64-v8a/API 31 設定。
-- src/platform/android/android_entry.c：android_main／android_native_app_glue entry；註冊 onInputEvent，並在 focus/pause/window/resize/config lifecycle 中 cancel 手勢；Vulkan 仍為 one-shot smoke。
+- src/platform/android/android_entry.c：android_main／android_native_app_glue entry；註冊 onInputEvent，並在 focus/pause/window/resize/config lifecycle 中 cancel 手勢；INIT_WINDOW 會初始化目前的 Vulkan scene renderer，包含 depth-tested scene draw 與透明 HOSIERY pipelines；完整 asset/material renderer 與所有 lifecycle failure paths 仍待完成。
 - src/platform/android/android_input.c/.h：NativeActivity AInputEvent finger-event adapter；以 ANativeWindow pixel dimensions 呼叫 portable gesture core。
 - src/touch_gesture.c/.h：平台中立 pointer-ID gesture state machine；單指 yaw/pitch，雙指 Centroid pan、angle roll、distance-ratio zoom，處理第三指／pointer loss／cancel。
 - src/camera.c/.h：新增 camera roll、roll-at-centroid 與 ratio-based anchor zoom API；保留原 yaw/pitch、pan、wheel zoom API。
@@ -75,11 +75,11 @@
 後續仍待新增／擴充：
 
 
-- 後續仍需新增／擴充 `android_assets.c`、`android_clock.c` 與 neutral diagnostics backend；input adapter 已建立，但 picker/drag owner integration 尚待實作。
-- `src/renderer/vulkan/`：已包含 `android_vulkan_smoke.c/.h`，負責 Vulkan 1.1 surface/swapchain one-shot clear/present；後續放正式 device/resource/pipeline/draw/profile modules。
-- `shaders/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；放 GLSL source，編譯後 SPIR-V 輸出至 android/assets/shaders/。
-- `android/assets/textures/` 與 `android/assets/data/` 放經選定及版本化的 runtime payload。
-- `tests/android/`：含 `android_jobs_test.c` 與 `android_touch_gesture_test.c`；分別由 `scripts/test_android_jobs.sh`、`scripts/test_android_touch.sh` 在 POSIX host 編譯及執行。兩者皆非 Android NDK/Bionic test target；本輪 touch runner 尚待實際執行。後續仍需加入 picker/drag/lifecycle/Vulkan/asset/device regression fixtures。
+- 後續仍需新增／擴充 `android_assets.c`、`android_clock.c` 與更完整的 neutral diagnostics backend；目前 AAssetManager 已用於 SPIR-V runtime loader，texture decode/upload 尚未實作。input adapter、CPU picker、stocking/skirt drag owner 與 camera takeover 已進入 source 並有既有實機 event log。
+- `src/renderer/vulkan/`：`android_vulkan_smoke.c/.h` 保留歷史命名，但目前已負責 Vulkan 1.1 surface/swapchain、depth-tested scene render pass、GPU geometry/frame resources 與 opaque／transparent HOSIERY draw path；完整 texture/shadow/material renderer 仍待完成。
+- `shaders/vulkan/`：已包含 scene.vert/scene.frag；由 NDK glslc 編譯成 SPIR-V 1.3，build stage 執行 spirv-val 與 schema-5 reflection。
+- `android/assets/textures/` 與 `android/assets/data/` 保留經選定及版本化的 runtime payload；目前尚無完整 HOSIERY/skin/skirt texture decode/upload pipeline。
+- `tests/android/`：含 core/jobs/touch host fixtures，分別由 scripts/test_android_core.sh、scripts/test_android_jobs.sh、scripts/test_android_touch.sh 執行；它們不是 Android NDK/Bionic tests。當前保存的 Debug build/device logs 已涵蓋 Vulkan scene renderer init 與部分互動，但 POSIX runners、Release build、完整 lifecycle／asset／visual regression 仍待執行。
 
 本 branch 不預建 Gradle Wrapper、AGP project、CMakeLists 或 Ninja dependency。目前 NativeActivity/no-Dex skeleton 不需要 Java/Dex tooling。若未來因明確 UI/text-input 需求改用 GameActivity 或自訂 Java/Kotlin Activity，必須先實作 AAR／Java／DEX 與 dependency packaging；是否採 Gradle/AGP 另按實際依賴決定，native compiler/build graph 仍可由 ndk-build 控制。
 
@@ -127,7 +127,7 @@ Android.mk source list 由 source dependency/owner audit 逐步擴充；不複�
 
 目前 bootstrap Manifest 宣告 `android.app.NativeActivity`，meta-data `android.app.lib_name=silk_android`。NDK `android_native_app_glue` 提供 `ANativeActivity_onCreate` glue，將 native event loop 交給 `android_main(struct android_app *)`。`android_main` 設置 `onAppCmd` handler，消費 `ALooper_pollOnce` events；啟動時由 platform owner 建立一個 POSIX worker，再初始化 `SilkCoreApp` CPU scene。Input adapter 將 gesture camera 更新至 core-owned camera；callback 不直接呼叫 Vulkan。
 
-`src/platform/android/android_entry.c` 目前處理 INIT_WINDOW、TERM_WINDOW、WINDOW_RESIZED、CONFIG_CHANGED、GAINED/LOST_FOCUS、PAUSE、RESUME、STOP、DESTROY。INIT_WINDOW 會呼叫 `silk_android_vulkan_smoke_create()`；TERM_WINDOW／DESTROY／event-loop exit 會 destroy；resize/config 會完整 teardown/recreate。此 smoke backend 目前是 one-shot clear/present，尚非正式持續 renderer，也不代表完整 lifecycle state machine、touch input／owner routing、input cancellation、surface epoch 或 frame orchestration 已完成；SilkCoreApp CPU scene owner 目前只是 source-level integration。
+`src/platform/android/android_entry.c` 目前處理 INIT_WINDOW、TERM_WINDOW、WINDOW_RESIZED、CONFIG_CHANGED、GAINED/LOST_FOCUS、PAUSE、RESUME、STOP、DESTROY。INIT_WINDOW 會呼叫歷史命名的 `silk_android_vulkan_smoke_create()`；TERM_WINDOW／DESTROY／event-loop exit 會 destroy；resize/config 會完整 teardown/recreate。目前該 owner 已建立 surface/swapchain、depth-tested render pass、scene pipeline、frame-slot resources 並執行 scene draw；CPU SilkCoreApp、picker、stocking/skirt drag owner 與 gesture takeover 已進入 runtime path。這不代表所有 surface/device-loss error path、texture/material/shadow pipeline、long-run frame orchestration 或視覺校準已完成。
 
 NativeActivity 不需要專案自有 Java/Kotlin Activity source；Manifest 設 `android:hasCode="false"`，所以這個 skeleton 不需要 javac/d8/DEX。此 Activity 選擇依目前 scope 暫行採用；不啟動 GameActivity migration。官方文件比較、優缺點與未來重新評估條件見 `docs/android/ACTIVITY_DECISION.md`。
 
@@ -408,7 +408,7 @@ Surface:
 - Require valid acquired ANativeWindow.
 - Use Android surface extension; verify queue can present.
 - Select VkSurfaceFormatKHR and VkColorSpaceKHR from enumerated options.
-- Prefer an explicitly validated sRGB attachment/output strategy; do not assume Android display color space equals Windows backbuffer behavior.
+- Prefer an explicitly validated sRGB attachment/output strategy. For the current transparent HOSIERY pipeline, require a surface pair with VK_COLOR_SPACE_SRGB_NONLINEAR_KHR and an sRGB format whose optimal tiling supports both color attachment and color-attachment blending; do not assume Android display color space equals Windows backbuffer behavior.
 
 Swapchain:
 - Query min/max image counts and extents; clamp to legal range.
@@ -878,6 +878,8 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 
 ## 19. Android Vulkan surface/swapchain smoke source
+
+本節描述早期 clear/present bootstrap 的歷史設計，不再代表目前 renderer 的完整狀態；後續場景 draw、ABI、pipeline、HOSIERY 與 swapchain output contract 依 §22.11 起的增量章節為準。
 
 - `src/renderer/vulkan/android_vulkan_smoke.c` is a renderer-owned, isolated platform smoke path; it does not read or modify SilkCoreApp/simulation state and does not include legacy D3D11 renderer code.
 - Requires Vulkan loader/physical-device API >= 1.1, `VK_KHR_surface`, `VK_KHR_android_surface`, `VK_KHR_swapchain`, a graphics queue and a present-capable queue. Graphics and present families may differ; swapchain images use concurrent sharing in that case. No optional Vulkan 1.2/1.3 features are enabled.
@@ -1531,3 +1533,47 @@ pipeline state, lifecycle, touch/picking, build flags, APK assets or Vulkan
 feature requirements. No new derivative or resource synchronization was
 introduced. This is a source-only review; no compiler, SPIR-V, host fixture,
 APK or device test was run after the edit.
+
+
+## 22.20 Vulkan WSI sRGB output and transparent-blend format selection (2026-12-26)
+
+### Surface-pair selection
+
+silk_android_vulkan_choose_surface_format receives the selected VkPhysicalDevice and queried surface pairs. The accepted presentation colorspace is exactly VK_COLOR_SPACE_SRGB_NONLINEAR_KHR. Candidate priority is:
+
+1. VK_FORMAT_B8G8R8A8_SRGB.
+2. VK_FORMAT_R8G8B8A8_SRGB.
+
+A candidate must appear as a compatible surface pair (or the sole historical VK_FORMAT_UNDEFINED wildcard described below). The renderer then calls vkGetPhysicalDeviceFormatProperties and checks optimalTilingFeatures for both VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT and VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT. It does not infer feature support from Android version, GPU vendor, surface format names or a previous device's result.
+
+The VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT flag identifies a format feature for use as a framebuffer color attachment; VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT specifically identifies color-attachment blending support. The query uses optimalTilingFeatures because swapchain images use the platform's optimal tiling. The existing HOSIERY pipelines enable straight-alpha blending, so a format without the blend feature cannot be silently accepted.
+
+### Legacy undefined sentinel
+
+Vulkan-Docs issue #207 records the old ambiguity around a single VK_FORMAT_UNDEFINED surface-format result and notes that the specification was corrected in version 1.1.111. Current vkGetPhysicalDeviceSurfaceFormatsKHR reference text states that returned pSurfaceFormats must not contain VK_FORMAT_UNDEFINED. The source nevertheless handles the historical one-entry sentinel defensively for older implementations: only when it is the sole pair and its colorSpace is sRGB nonlinear may it act as an unspecified-format wildcard. The code still selects a concrete sRGB format and queries its color-attachment/blending features. It never maps that sentinel to UNORM.
+
+### Blend and output semantics
+
+VkSwapchainCreateInfoKHR::imageFormat receives the selected concrete sRGB format and imageColorSpace receives VK_COLOR_SPACE_SRGB_NONLINEAR_KHR. The renderer state retains both values; Debug logging prints the chosen format and colorspace after successful swapchain creation.
+
+For an sRGB-encoded color attachment, Vulkan blending treats destination RGB values as sRGB-encoded, linearizes them before the blend operation, and converts the resulting RGB values back to nonlinear sRGB before writing the attachment. Alpha is not sRGB encoded and remains linear. This matters for the existing transparent HOSIERY source-over blend; a UNORM attachment paired with an sRGB presentation colorspace does not perform the format-driven attachment conversion.
+
+This is an explicitly bounded output/blending baseline, not full color management. Source texture decode/profile handling, tone mapping, HDR, display calibration, physically calibrated fabric reflectance and transmission remain separate work.
+
+### Failure and lifecycle behavior
+
+If no advertised/legacy-wildcard candidate is both sRGB nonlinear and format-feature capable, selection logs a specific error and returns failure before swapchain images, views, render pass, framebuffers or dependent pipelines are created. The existing bounded renderer-initialization retry/failure path owns recovery. No new Vulkan extension, feature enable, allocation, synchronization primitive, queue operation or resource lifetime was introduced.
+
+The selected surface format/colorSpace pair is fixed for one swapchain generation. Existing resize/configuration recreation repeats the query and selection; if the new surface reports a different supported pair, the corresponding render pass and pipelines are rebuilt by the existing teardown/recreate path.
+
+### Verification boundary and official references
+
+The previous parent logs validate the prior source snapshot, not this new selector. tests/compile.log records Vulkan 1.1 GLSL/SPIR-V 1.3 and schema-5 shader-interface reflection, NDK Debug build/link and APK audit; tests/debug.log records the Mali-G57 device session, renderer initialization, resize and input/lifecycle events ending in SESSION_END status=normal. Neither log records the selected swapchain format/colorSpace. The selector change still needs a fresh NDK build and device log; the saved artifacts must not be rewritten by source edits.
+
+Normative/primary references:
+
+- Khronos Vulkan Specification, vkGetPhysicalDeviceSurfaceFormatsKHR: https://docs.vulkan.org/refpages/latest/refpages/source/vkGetPhysicalDeviceSurfaceFormatsKHR.html
+- Khronos Vulkan Specification, VkColorSpaceKHR: https://docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
+- Khronos Vulkan Specification, Formats chapter (VkFormatProperties / color attachment format features): https://docs.vulkan.org/spec/latest/chapters/formats.html
+- Khronos Vulkan Specification, Framebuffer chapter (sRGB conversion for blending): https://docs.vulkan.org/spec/latest/chapters/framebuffer.html
+- KhronosGroup/Vulkan-Docs issue #207, "Can the supported formats of a surface be VK_FORMAT_UNDEFINED?" (opened by tomaka; specification-maintainer comment by oddhack, 2019-06-11): https://github.com/KhronosGroup/Vulkan-Docs/issues/207
