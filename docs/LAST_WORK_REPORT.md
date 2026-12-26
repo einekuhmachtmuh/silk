@@ -47,3 +47,4 @@ Source correction commit: e874c416a57cae70b6b1b8f745015b916741be0b
 - Android Developers, Bitmap — Android NDK: https://developer.android.com/ndk/reference/group/bitmap
 - Android Open Source Project, native/graphics/jni/imagedecoder.cpp: https://android.googlesource.com/platform/frameworks/base/+/adb9ce4ffe87c91cd0cc35ac1d30bc17ce316661/native/graphics/jni/imagedecoder.cpp
 - Skia, SkColorType.h: https://android.googlesource.com/platform/external/skia/+/5f5b6196c31388392f62f99d20eaf1f7a83c9a17/include/core/SkColorType.h
+- Khronos Vulkan Documentation Project, Formats: https://docs.vulkan.org/spec/latest/chapters/formats.html
