@@ -7,7 +7,7 @@ This directory is the source tree for files that must be available through Andro
 | Path | Contents | Status |
 |---|---|---|
 | `android/assets/shaders/` | Vulkan runtime SPIR-V modules | Initial `scene.vert.spv` and `scene.frag.spv` are staged from `build/android/{debug,release}/shaders/` and loaded at Vulkan device startup |
-| `android/assets/textures/` | Android runtime texture payloads selected for the Vulkan renderer | Directory reserved; no Android texture payload is present yet. The bounded AImageDecoder CPU helper is implemented, but no texture is staged or uploaded to Vulkan. |
+| `android/assets/textures/` | Android runtime texture payloads selected for the Vulkan renderer | Directory reserved and still empty. The bounded AImageDecoder CPU helper and a static Vulkan RGBA8 image/staging upload source helper exist, but there is no payload or live decode/upload call site. |
 | `android/assets/data/` | Versioned static scene/material/configuration payloads read at runtime | Directory reserved; no runtime data payload is present yet |
 
 ## Source and runtime separation
@@ -19,8 +19,9 @@ This directory is the source tree for files that must be available through Andro
 - The C layout contract is in `src/renderer/vulkan/scene_abi.h`; SPIR-V reflection checks actual binary decorations against those layouts.
 - Legacy HLSL and D3D11 DXBC are not Android runtime assets.
 - Runtime asset paths are relative to the APK asset root. For example, `shaders/scene.vert.spv` maps to APK entry `assets/shaders/scene.vert.spv`.
-- `src/platform/android/android_image_decode.c/.h` provides bounded AAsset-to-RGBA_8888 CPU decoding through the API 30+ AImageDecoder interface; the caller owns the AAsset and decoded pixel buffer, zero-initializes the output object, and releases it before reuse. It preserves the decoder's default ADataSpace and requests straight-alpha pixels. `ADATASPACE_UNKNOWN` remains unknown; the API does not expose arbitrary embedded ICC-profile bytes, so full color management is not yet complete. The Android target links public `libjnigraphics.so` for this API.
-- Texture source selection/manifest validation, actual texture payloads, Vulkan VkImage/staging upload, image views, samplers and material descriptors remain separate, unimplemented stages. Decoded CPU memory is not a Vulkan resource.
+- `src/platform/android/android_image_decode.c/.h` provides bounded AAsset-to-RGBA_8888 CPU decoding through the API 30+ AImageDecoder interface; the caller owns the AAsset and decoded pixel buffer, zero-initializes the output object, and releases it before reuse. It preserves the decoder's default ADataSpace and requests straight-alpha pixels. `ADATASPACE_UNKNOWN` remains unknown; the API does not expose arbitrary embedded ICC-profile bytes, so full color management is not yet complete. The saved Debug build log records compilation of this module and native linking; the saved device log contains no image-decode event, so runtime decoding remains unverified. The Android target links public `libjnigraphics.so` for this API.
+- `src/renderer/vulkan/scene_texture_upload.c/.h` provides a source-only static RGBA8 VkImage/staging upload owner. It queries optimal sampled/transfer-destination support, performs explicit image layout transitions and waits for a one-time upload submission; the caller selects UNORM versus sRGB from known color-space semantics. It is included in `Android.mk` but is not present in the saved APK and has no runtime call site.
+- No texture payload is currently packaged. Sampler creation, asset-manifest integration, descriptors, material binding and draw submission remain unimplemented. Decoded CPU memory and an unbound VkImage do not make a visible material.
 - Only regular files are staged from `android/assets/`. Symlinks and placeholder `.gitkeep` files are not copied.
 
 The bounded image decoder does not imply a complete asset manager or material system. The shader pair and packaged modules do not imply that a complete Vulkan renderer or visible scene draw pass has been implemented. The current code creates two `VkShaderModule` objects but still uses the one-shot clear/present smoke.

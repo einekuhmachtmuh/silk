@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=4
+CHECKER_SCHEMA=5
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -243,6 +243,21 @@ grep -Fq 'AImageDecoder_getMinimumStride' src/platform/android/android_image_dec
 grep -Fq 'AImageDecoder_decodeImage' src/platform/android/android_image_decode.c || fail "Image decoding must decode into caller-independent CPU memory."
 grep -Fq 'AImageDecoder_delete' src/platform/android/android_image_decode.c || fail "Image decoding must release the decoder before returning."
 grep -Fq 'if (image->pixels != NULL)' src/platform/android/android_image_decode.c || fail "Image decoding must not overwrite an existing caller-owned pixel buffer."
+
+[[ -f src/renderer/vulkan/scene_texture_upload.c && -f src/renderer/vulkan/scene_texture_upload.h ]] || fail "Vulkan scene texture upload source/header is missing."
+grep -Fq 'scene_texture_upload.c' android/jni/Android.mk || fail "Android.mk must compile the Vulkan scene texture upload module."
+grep -Fq 'VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must query sampled-image format support."
+grep -Fq 'VK_FORMAT_FEATURE_TRANSFER_DST_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must query transfer-destination format support."
+grep -Fq 'vkGetPhysicalDeviceImageFormatProperties' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must query optimal image usage/extent support."
+grep -Fq 'VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload image usage must match the queried sampled transfer-destination contract."
+grep -Fq 'vkCmdCopyBufferToImage' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must copy staging-buffer pixels into the image."
+grep -Fq 'VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must transition the image to transfer-destination layout."
+grep -Fq 'VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must leave the image shader-readable."
+grep -Fq 'vkFlushMappedMemoryRanges' src/renderer/vulkan/scene_texture_upload.c || fail "Non-coherent texture staging memory must be flushed."
+grep -Fq 'VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must make transfer writes visible to fragment shader reads."
+grep -Fq 'vkWaitForFences' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must wait for its one-time submission before releasing staging resources."
+grep -Fq 'upload_pending = VK_TRUE' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must preserve resources when completion cannot be established."
+grep -Fq 'vkQueueWaitIdle(texture destroy recovery)' src/renderer/vulkan/scene_texture_upload.c || fail "Pending texture upload cleanup must retry queue completion before releasing resources."
 grep -B1 -F '#include <unistd.h>' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must exclude unistd.h from Windows CLANG64 host builds."
 grep -B3 -F 'sysconf(_SC_NPROCESSORS_ONLN)' src/platform/android/android_jobs.c | grep -q '#if !defined(_WIN32)' || fail "Android jobs must retain POSIX CPU sizing only inside the non-Windows branch."
 grep -q -- '-D_POSIX_C_SOURCE=200809L' scripts/test_android_core.sh || fail "Core host runner must expose POSIX declarations on POSIX hosts."
