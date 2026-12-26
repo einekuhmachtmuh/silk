@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-> **最新 source checkpoint（2026-12-26）：**修正提交 720eb9427631c3862b20cec8e891dd3cf43d5faa 已修復 deformed-wale normalization 的 preflight false negative，並將 shader/build-script consistency 加入核心規則。前置 source implementation 為 4ef69eb649b5bf56558d34721c49d8b33e9c290f；兩者均尚未由新一輪 build/device test 驗證。詳見本文末 §64。
+> **最新 source checkpoint（2026-12-26）：**commit 98752d01f6756e51ae4d63db5518cf66acd563c3 的文件記錄指出，上一輪 whitespace normalizer 仍有逐行分隔重複空格的缺陷；本輪修正為先串接完整 GLSL source 再全域 collapse，checker schema 升至 3。source/build/device 尚待實際驗收，詳見本文末 §65。
 
 本次重新讀取完整 tests/compile.log（71 行；blob 99302a37d6f0f4104e36d980a3da96fba20663cd）與 tests/debug.log（157 行；blob 62154de234f1036c1a91f1cddbaba253289a51e9）。前者記錄 Windows host、NDK r30、API 31、arm64-v8a 的 Debug APK package；後者記錄 Android 12／Mali-G57 MC2 的 runtime events。依使用者先前明確說明，兩份 log 是同一版 APK；revision 欄位不同不單獨作為 APK 不同的證據。兩份既有 log 都沒有本輪 preflight 失敗輸出，也不能驗證本輪 checker 修正或更新後 source；log 保持原樣。
 
@@ -25,7 +25,7 @@
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
 | source 平台相依盤點 | 完成（source-only） | commit 4ef69eb... 更新 scene.frag 的 deformation-following anisotropy tangent；commit 720eb94... 修正 check_android_env.sh 的跨行 expression assertion 並加入核心 build-graph 規則。回查 geometry UV/wale producer、packed auxiliary stream、shader stage interface、build scripts、SPIR-V ABI reflection 與 package staging；本次未更動 C/GLSL ABI、pipeline 或 runtime resource layout。
 | Android ndk-build target | 前一 APK 有 Debug build/package evidence；目前 source 尚待重建 | tests/compile.log 顯示 NDK r30、API 31、arm64-v8a、SPIR-V 1.3/schema-7、native link、APK alignment/signing 與 ELF/payload audit；它是使用者確認的同一 APK 證據，不是 commit 4ef69eb／720eb94 的 build evidence。沒有本次 Debug／Release build evidence。
-| Android source preflight | source correction 已提交；待實際執行 | 根因是 checker line 442 使用 grep -Fq 搜尋跨兩行的完整 assignment。現已改用 POSIX awk 正規化 shader whitespace 後再比對。GitHub read-back／source simulation 確認比對字串命中；未執行 bash -n、完整 checker 或 shader compiler。
+| Android source preflight | checker schema 3 source fix 已提交；待實際執行 | 第二次根因確認為上一版逐行 collapse 後另加 delimiter，跨行縮排再次形成雙空格。現改為先串接完整 source records，再全域 collapse，並輸出 checker schema=3；測試 fixture 已在 Linux awk/Bash 環境驗證，MSYS2 CLANG64 full preflight 尚未執行。
 | NativeActivity glue warnings | 舊 snapshot 有 native link evidence；warning-free 未證實 | `tests/compile.log` 是前一 source revision 的摘要，不是本輪 compiler stdout/stderr；本輪未執行 NDK build，不能宣稱本輪無 warnings。
 | Android C source port | 既有 CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 保持不變 | 本輪沒有 C source／struct／push-constant 設定變更；shader 繼續讀取既有 UV、stretch 與 world-position varying。Vertex stride、field offsets、frame UBO、push-constant size 均未變 |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
@@ -2322,3 +2322,33 @@ scripts/build.sh 第 62 行先執行 check_android_env.sh --build，第 272 行�
 - 此環境沒有 repository worktree、Bash execution、NDK、pinned shader tools 或 adb。沒有執行 bash -n、scripts/check_android_env.sh --build、glslc、spirv-val、SPIR-V reflection、APK rebuild/install 或 device test；不得標記為 PASS。
 - tests/compile.log 與 tests/debug.log 均未修改；它們是既有同一版 APK 的證據紀錄，但不包含本次修正的執行結果。
 - 完成驗收需在 pinned MSYS2 CLANG64／NDK r30 環境，依序執行 shell syntax check、完整 Android preflight、GLSL/SPIR-V build、ABI reflection、Debug APK package；之後才可安裝並進行 target-device 驗證。
+
+## 65. 2026-12-26 修正 whitespace normalizer 的重複分隔空格
+
+### 根因
+
+使用者再次回報相同的 normalization assertion。逐字檢查 branch HEAD 的 checker 發現，上一版 AWK 在每筆 record 內執行 gsub(/[[:space:]]+/, " ")，隨後 printf "%s ", $0 額外追加一個分隔空格。跨行 assignment 的下一筆 record 本身又以縮排空白開頭，兩者合併後形成兩個空格；grep -Fq 搜尋的字串只有一個空格，因此上一版修正仍會 false-negative。
+
+此缺陷已以最小 fixture 重現：舊算法不匹配；新算法將 records 先串接，再對整個 source buffer 執行一次 whitespace collapse，能匹配跨行 assignment。測試包含換行與 tab indentation。
+
+### 修正
+
+- scripts/check_android_env.sh：以 AWK 累積完整 source buffer，於 END 階段全域 collapse whitespace，再使用 POSIX index() 比對預期 expression；不再透過逐行輸出及 here-string grep。Checker schema 升至 3，啟動時印出 schema 與 mode，失敗訊息帶 schema 編號，方便識別實際執行版本。
+- docs/WORK_PROMPT.txt：補充 normalization 順序與 newline/tab/blank-line/CRLF checker regression fixtures 規則。
+- docs/android/IMPLEMENT_DETAIL.md §9.6：記錄全檔正規化方式、per-line delimiter 的失敗模式及必要 fixtures。
+- docs/android/IMPLEMENT_PLAN.md 與 docs/android/VULKAN_GL_OPT_GUIDE：同步加入同一約束。
+- docs/LAST_WORK_REPORT.md：完整更新本輪結果與限制。
+
+### Build graph 與影響
+
+- scripts/build.sh：仍由 line 62 呼叫 preflight，line 272 才進入 shader build；流程無需修改。其來源 revision 已會在 preflight 前輸出；checker 另印 schema=3 以辨識實際執行檔。
+- scripts/build_vulkan_shaders.sh：NDK-pinned glslc、vulkan1.1 target、兩個 spirv-val 與 ABI checker 呼叫不變。
+- scripts/check_vulkan_shader_abi.py、SPIR-V manifest、shader stage interface、C ABI、runtime asset staging、APK package graph：本輪 shader source 與 binary interface 不變，無需修改。
+- tests/compile.log 與 tests/debug.log：只讀，未覆寫或補寫測試結果。
+
+### 驗證狀態
+
+- 已在本機 Linux Bash/AWK fixture 重現舊 algorithm 的 false negative，並確認全檔正規化的新 algorithm 可通過跨行 assignment 比對。
+- 已以 GitHub read-back 確認 checker schema、AWK 邏輯與文件內容已提交。這不是 MSYS2 CLANG64 實際執行結果。
+- 沒有可用的目標 MSYS2/NDK/PowerShell/adb 環境；未執行完整 check_android_env.sh、glslc、spirv-val、SPIR-V reflection、APK rebuild/install 或手機測試。不得標記 preflight/build/device PASS。
+- 本輪尚須在使用者的 MSYS2 CLANG64 環境確認輸出包含 `checker schema=3`。若仍出現 schema 2 前一版的原錯誤文字，即可證明本機執行的不是最新 checker；若 schema 3 仍失敗，新的錯誤訊息會明確指出全域正規化後 expression 未找到，應再檢查該 checkout 的 shader source 與工作目錄。

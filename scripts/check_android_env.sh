@@ -36,6 +36,8 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
+CHECKER_SCHEMA=3
+info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
 host_os="$(uname -s)"
@@ -439,18 +441,21 @@ grep -Fq 'vec3 anisotropy_wale = in_world_wale;' shaders/vulkan/scene.frag || fa
 grep -Fq 'vec3 deformed_wale = uv_dx.x * position_dy - uv_dy.x * position_dx;' shaders/vulkan/scene.frag || fail "HOSIERY anisotropy must reconstruct the deformed UV.y wale tangent."
 grep -Fq 'float uv_determinant = uv_dx.x * uv_dy.y - uv_dy.x * uv_dx.y;' shaders/vulkan/scene.frag || fail "HOSIERY tangent reconstruction must use the UV screen-Jacobian determinant."
 grep -Fq 'deformed_wale *= sign(uv_determinant);' shaders/vulkan/scene.frag || fail "HOSIERY tangent reconstruction must orient the recovered axis toward increasing UV.y."
-# Normalize source whitespace before checking a GLSL expression that spans lines.
-scene_fragment_shader_flat="$(
-	awk '
+# Join records first, then collapse whitespace once across the complete source.
+# Normalizing each record and appending a delimiter separately duplicates spaces at line breaks.
+if ! awk -v expected='anisotropy_wale = deformed_wale * inversesqrt(deformed_wale_length_squared);' '
 	{
-		gsub(/[[:space:]]+/, " ")
-		printf "%s ", $0
+		source = source " " $0
 	}
-	' shaders/vulkan/scene.frag
-)"
-grep -Fq 'anisotropy_wale = deformed_wale * inversesqrt(deformed_wale_length_squared);' <<< "$scene_fragment_shader_flat" ||
-	fail "HOSIERY anisotropy must normalize the finite deformed wale tangent."
-unset scene_fragment_shader_flat
+	END {
+		gsub(/[[:space:]]+/, " ", source)
+		if (index(source, expected) == 0) {
+			exit 1
+		}
+	}
+' shaders/vulkan/scene.frag; then
+	fail "HOSIERY anisotropy normalization assertion failed (checker schema=$CHECKER_SCHEMA; whitespace-normalized expression not found)."
+fi
 grep -Fq 'anisotropy_wale,' shaders/vulkan/scene.frag || fail "HOSIERY dielectric lighting must use the deformed wale tangent when valid."
 grep -q 'frame_uniform=set:0;binding:0;std140;size:176;offsets:0,64,128,144,160' scripts/check_vulkan_shader_abi.py || fail "SPIR-V manifest must describe the ABI-v3 176-byte frame UBO."
 grep -q 'frame_camera_forward=world_direction;homogeneous_w=0;orthographic_view_direction=-camera_forward' scripts/check_vulkan_shader_abi.py || fail "SPIR-V manifest must record the orthographic view-vector contract."

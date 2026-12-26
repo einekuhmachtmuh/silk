@@ -1,33 +1,31 @@
-# 工作報告：修正 HOSIERY shader preflight assertion
+# 工作報告：修正 GLSL preflight whitespace normalization
 
 日期：2026-12-26  
 分支：native-armv8-dev  
-修正 commit：720eb9427631c3862b20cec8e891dd3cf43d5faa  
-基礎 source commit：4ef69eb649b5bf56558d34721c49d8b33e9c290f
+本輪基礎 commit：98752d01f6756e51ae4d63db5518cf66acd563c3
 
 ## 結論
 
-已定位並修正建置前檢查 false negative。shader 的 normalization assignment 合法地跨兩行書寫，但 scripts/check_android_env.sh 以單行 grep -Fq 搜尋完整 assignment，造成誤報。修正後由 POSIX awk 將 GLSL source 的空白／換行正規化，再比對完整 expression；不需改動 shader 本身。
+再次發現前一輪修正仍有缺陷。AWK 逐行 collapse whitespace 後，另外在每行尾端 printf 一個空格；跨行 statement 的下一行又帶有縮排空白，兩者合併成雙空格，造成 grep -Fq 繼續 false-negative。
 
-## Build graph 檢查
+本輪改為先將整份 GLSL records 串接，再於 AWK END 階段對整個 source buffer collapse whitespace，並以 index() 比對 expression。Checker schema 升為 3，啟動訊息及 failure message 都會顯示 schema，便於辨認實際執行版本。
 
-- scripts/build.sh：確認 line 62 preflight 先於 line 272 shader compilation；流程正確，未修改。
-- scripts/check_android_env.sh：修正跨行 expression assertion；其餘 scene.frag checks 已逐條核對。唯一其他未命中是刻意禁止舊錯誤 back-face form 的 negative assertion。
-- scripts/build_vulkan_shaders.sh：已檢查 NDK-pinned glslc --target-env=vulkan1.1、兩個 stage 的 spirv-val 與 ABI reflection 呼叫；此次 toolchain／stage／binary ABI 沒有變更，未修改。
-- scripts/check_vulkan_shader_abi.py：確認只負責 SPIR-V ABI reflection／manifest，與此次 source whitespace false negative 無關，未修改。
-- APK shader asset staging：確認封裝 build-generated SPIR-V，路徑與輸出不變。
+## Build graph 審查
+
+- scripts/build.sh：確認 preflight 位於 line 62、shader compilation 位於 line 272；順序正確，無需修改。
+- scripts/check_android_env.sh：修正 whitespace normalizer，新增 checker schema=3 診斷。
+- scripts/build_vulkan_shaders.sh：確認 pinned NDK glslc、Vulkan 1.1 target、spirv-val 及 ABI reflection 流程未變。
+- scripts/check_vulkan_shader_abi.py：只負責 SPIR-V binary ABI reflection／manifest；本次 stage interface／ABI 未變，無需修改。
+- APK runtime shader assets：仍由 build-generated SPIR-V 封裝；未修改 packaging flow。
 
 ## 文件
 
-已將「修改 shader 時必須同步檢查建置 scripts」加入：
-- docs/WORK_PROMPT.txt（核心工作規則）
-- docs/android/IMPLEMENT_DETAIL.md §9.6（build graph 與檢查契約）
-- docs/android/IMPLEMENT_PLAN.md（硬性 gate）
-- docs/android/VULKAN_GL_OPT_GUIDE（shader workflow 索引）
-- docs/android/WORK_STATUS.md §64（根因與驗證紀錄）
+更新 docs/WORK_PROMPT.txt、docs/android/IMPLEMENT_DETAIL.md §9.6、docs/android/IMPLEMENT_PLAN.md、docs/android/VULKAN_GL_OPT_GUIDE、docs/android/WORK_STATUS.md §65 與 docs/LAST_WORK_REPORT.md。規則明定全檔 normalization 順序及 newline/tab/blank-line/CRLF regression fixtures。
 
-## 驗證限制
+## 驗證與限制
 
-已由 GitHub read-back 對照 shader source、checker 與 build scripts。45 條 scene.frag grep checks 中，43 條正向 assertion 命中；跨行 normalization assertion 是唯一正向 mismatch；另一條未命中是預期的 negative regression check。新 whitespace-normalization 的 source logic 與 shader 實際多行 assignment 相符。
+已在本機 Linux Bash/AWK fixture 重現舊算法錯誤並驗證新算法對跨行 assignment 能正確比對。GitHub read-back 確認新 checker 和文件提交內容。未能在 MSYS2 CLANG64 執行完整 preflight；也未執行 glslc、spirv-val、SPIR-V reflection、APK rebuild/install 或手機測試。因此只能標記為 source-reviewed／Linux fixture-tested，不能標記 preflight/build/device PASS。
 
-目前環境無 repository worktree、Bash execution、NDK、glslc、spirv-val 或 adb。未執行 bash -n、preflight、GLSL compilation、SPIR-V validation/reflection、APK rebuild/install 或手機測試。因此本次僅能標記為 source-reviewed，不能標記 preflight/build/device PASS。原有 tests/compile.log、tests/debug.log 保持未修改；依使用者澄清，兩者是同一 APK 的既有紀錄，不以 revision 欄位差異推定 APK 不同，但也不構成本次修正的測試證據。
+tests/compile.log 與 tests/debug.log 已完整讀取並保持不變。依使用者明確說明，兩份 log 是同一版 APK；它們不能驗證此次 checker 變更。
+
+請在下一次 MSYS2 build output 確認出現 checker schema=3。若仍是前一版原錯誤訊息且沒有 schema=3，應先確認本機 checkout 已更新至本輪 commit，而不是再改 shader。

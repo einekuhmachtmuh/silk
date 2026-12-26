@@ -357,7 +357,7 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 ## 12. Implementation phases 與完成閘門
 
 新增硬性 gate：renderer phase 前完成 GLSL/SPIR-V toolchain reproducibility；pipeline phase 前完成 C/GLSL descriptor、push constant、vertex input 與 storage layout ABI manifest；GPU optimization phase 前完成 baseline frame capture、GPU timestamp scope、CPU trace 與 thermal protocol。每個 gate 都須由自動測試或可重現實機紀錄驗證。
-Shader source/build-script consistency 也是同一個硬性 gate：每次 shader source 變更，必須在同一 implementation chunk 檢查 build.sh → check_android_env.sh → build_vulkan_shaders.sh → glslc → spirv-val → check_vulkan_shader_abi.py → APK shader asset staging，並檢查受影響的 tests。逐一記錄各 scripts 是否需要修改；source checker 的表達式檢查必須容忍合法換行／空白，不得因格式差異誤報缺少 shader logic。
+Shader source/build-script consistency 也是同一個硬性 gate：每次 shader source 變更，必須在同一 implementation chunk 檢查 build.sh → check_android_env.sh → build_vulkan_shaders.sh → glslc → spirv-val → check_vulkan_shader_abi.py → APK shader asset staging，並檢查受影響的 tests。逐一記錄各 scripts 是否需要修改；source checker 的表達式檢查必須容忍合法換行／空白，不得因格式差異誤報缺少 shader logic；whitespace normalizer 必須先串接 records 再全域 collapse，並用換行、tab、空白行及 CRLF fixtures 回歸測試。
 
 本計畫按風險分層：先把 platform skeleton 跑通，再建立 Vulkan renderer，然後接回 core scene，最後優化。不得同時搬動整個 solver 與 GPU ownership。
 
