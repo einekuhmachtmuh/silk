@@ -374,3 +374,8 @@ Z &= k\int \bar L_{o,p}(\lambda)\bar z(\lambda)\,d\lambda.
 - ref/TEXTURES_SEARCH.md author-metadata qualification: 808886015693129840ca73111c86fad0ce31fd04
 - docs/LAST_WORK_REPORT.md author-metadata qualification: d5c63424ec685a0987223a770c81d6aa0159bd04
 - docs/android/WORK_STATUS.md author-metadata qualification: fabe8930609b2be120c3720bf36e5adc1b1c0ca5
+
+
+### 8.3 最後的來源政策連結更新
+
+- ref/TEXTURES_SEARCH.md 新增 Computer Graphics Forum 官方 review/decision policy 連結：8b5a546c18f878de8fe8c14dd80e28a263d6dad3
