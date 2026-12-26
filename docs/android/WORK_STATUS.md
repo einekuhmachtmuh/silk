@@ -13,15 +13,15 @@
 
 ## 1. 狀態摘要
 
-> **最新 visual checkpoint（2026-12-26）：**已審查 debug5 close/middle/far；現有 knit-scale 紋理在近／中景足以形成柔軟的褲襪視感，遠景細節衰減合理。未有證據支持更改 shader 參數；詳見本文末 §66。
+> **最新 visual checkpoint（2026-12-26）：**已審查 debug6 close/middle/far。近景 knit-scale 紋理細密，足以形成柔軟的褲襪表面感；中景沒有粗糙的孤立格紋，遠景細節衰減合理。紋路仍是週期性針織 relief，不是逐根 filament。因拍攝倍率、pose、stretch、light 與 exposure 未匹配，沒有足夠證據調整 UV frequency、roughness／F0 或 micro-normal；詳見本文末 §67。
 
-本次重新讀取完整 tests/compile.log（71 行；blob 1bf5b98d65b6b78e9f828b43914ede470401b5d5）與 tests/debug.log（252 行；blob b9a60842350697a6245a63cf8f3b9bbca13cfd13）。前者記錄 Windows host、NDK r30、API 31、arm64-v8a 的 Debug APK build/package 及最終 alignment／signature／payload／ELF audit；後者記錄 Android 12／Mali-G57 MC2 的 runtime events。依使用者本輪明確說明，兩份 log 是同一版 APK；revision 欄位差異不作為不同 APK 的判據。debug.log 結尾沒有 SESSION_END；使用者說明本輪以 Enter／返回鍵加工作列強制滑除 APK，故不據此判定 crash。兩份 log 均保持原樣。
+本次重新讀取完整 tests/compile.log（72 行；blob 0c29a8cdd5d3e5d2acaf149c4681e819591436f4）與 tests/debug.log（169 行；blob f727f1501f8545b79f2690c09089b385c9004ba7）。前者記錄 Windows host、NDK r30 30.0.16248370、API 31、arm64-v8a、Vulkan 1.1／SPIR-V 1.3、native link、APK alignment、v3 signing 及 payload／ELF audit；後者記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177 的 renderer、drag、camera takeover 與 lifecycle events。依使用者本輪明確說明，兩份 log 視為同一版 APK；compile.log 的 df1284... 與 debug.log 的 fad39... revision 欄位差異不作為不同 APK 的判據。debug.log 結尾為 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy，沒有 SESSION_END；依使用者說明的 Enter／工作列強制滑除退出方式，不判定為 crash。兩份 log 均保持原樣。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（71 行；blob SHA 1bf5b98d65b6b78e9f828b43914ede470401b5d5）與 tests/debug.log（252 行；blob SHA b9a60842350697a6245a63cf8f3b9bbca13cfd13）；依使用者本輪明確說明視為同一 APK。兩份 log 均保留未改寫；debug.log 缺少 SESSION_END 的情況依使用者強制滑除的退出方式解讀，不作 crash 判定。
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（72 行；blob SHA 0c29a8cdd5d3e5d2acaf149c4681e819591436f4）與 tests/debug.log（169 行；blob SHA f727f1501f8545b79f2690c09089b385c9004ba7）；依使用者本輪明確說明視為同一 APK。兩份 log 均保留未改寫；debug.log 缺少 SESSION_END 的情況依使用者強制滑除的退出方式解讀，不作 crash 判定。
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
 | source 平台相依盤點 | 完成（source-only） | commit 4ef69eb... 更新 scene.frag 的 deformation-following anisotropy tangent；commit 720eb94... 修正 check_android_env.sh 的跨行 expression assertion 並加入核心 build-graph 規則。回查 geometry UV/wale producer、packed auxiliary stream、shader stage interface、build scripts、SPIR-V ABI reflection 與 package staging；本次未更動 C/GLSL ABI、pipeline 或 runtime resource layout。
 | Android ndk-build target | 既有 Debug APK build/package 有紀錄；本輪文件更新未重建 | tests/compile.log 顯示 NDK r30、API 31、arm64-v8a、SPIR-V 1.3、native link、APK alignment/signing 與 ELF/payload audit 成功。依使用者確認，與 tests/debug.log 為同一 APK；該 build log 不代表本輪文件 commit 的新 build。
@@ -29,13 +29,13 @@
 | NativeActivity glue warnings | 舊 snapshot 有 native link evidence；warning-free 未證實 | `tests/compile.log` 是前一 source revision 的摘要，不是本輪 compiler stdout/stderr；本輪未執行 NDK build，不能宣稱本輪無 warnings。
 | Android C source port | 既有 CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 保持不變 | 本輪沒有 C source／struct／push-constant 設定變更；shader 繼續讀取既有 UV、stretch 與 world-position varying。Vertex stride、field offsets、frame UBO、push-constant size 均未變 |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
-| Vulkan renderer | 既有 APK 有實機 renderer 與互動紀錄；本輪未更動 renderer | 252 行 tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、swapchain、HOSIERY／SKIRT drag、camera takeover 與 lifecycle events。依使用者說明與 compile.log 為同一 APK；結尾缺少 SESSION_END 依強制滑除退出方式處理，不判為 crash。本輪僅更新文件，沒有新 device run。
+| Vulkan renderer | 既有 APK 有實機 renderer 與互動紀錄；本輪未更動 renderer | 169 行 tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、surface／swapchain 建立與 resize、HOSIERY／SKIRT drag、camera takeover 及 lifecycle cleanup。依使用者說明與 compile.log 為同一 APK；log 最後記錄 vulkan_destroy 呼叫返回，沒有 SESSION_END，不據此判定 crash。本輪僅更新文件，沒有新 device run。
 | Android APK | 既有 Debug APK package audit 成功；本輪未重新封裝 | tests/compile.log 記錄 arm64-v8a native library、SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF/payload audit 成功。這是使用者確認的同一 APK build 證據，不是本輪新 build。
-| Android 實機測試 | 已審查 debug5 close/middle/far；本輪為定性視覺評估 | close／middle 的 knit-scale 細節足以形成柔軟視感，far 細節衰減合理；正面光源的局部高光不直接判為紋理缺陷。沒有 matched pose／stretch／camera／light／exposure A/B，本輪不調 shader 參數，也不宣稱物理校準。
-| Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY drag 與 camera takeover | 最新 debug.log 記錄 `STOCKING_DRAG`、`BLOCKED` 與 `CAMERA_GESTURE_TAKEOVER`；本輪不修改 input state machine。SKIRT_DRAG 的本輪人工測試由使用者確認，未出現在這份 log 的事件紀錄中 |
+| Android 實機測試 | 已審查 debug6 close/middle/far；本輪為定性視覺評估 | 近景 knit-scale 細節細密，足以形成柔軟的褲襪表面感；中景對比受曲率／光照自然降低，遠景細節衰減合理。規律性仍屬 knit relief，非 individual filaments。正面光源造成的反射亮帶與紋理幾何分開判讀；因 pose／stretch／camera／light／exposure／scale 未匹配，不調 shader 參數，也不宣稱物理校準。
+| Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY／SKIRT drag 與 camera takeover | 最新 debug.log 記錄 STOCKING_DRAG、SKIRT_DRAG、DRAG_END 及 CAMERA_GESTURE_TAKEOVER；此 log 未記錄 BLOCKED event。本輪不修改 input state machine。
 | Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
 | CPU frame loop | 本輪不變更 | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次不更改 schedule |
-| 視覺／物理驗收 | 仍未完成 | debug5 close/middle/far 是定性視覺證據；F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 仍未校準。缺少受控實物／裝置比較、透射／覆蓋測量及 skin/yarn shadow 驗收。
+| 視覺／物理驗收 | 仍未完成 | debug6 close/middle/far 是定性視覺證據；目前 knit-scale 紋理可形成柔軟視感，但不代表 individual-fiber model。F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 仍未校準；仍缺少相同拍攝條件的 A/B、受控實物比較、透射／覆蓋測量及 skin/yarn shadow 驗收。
 
 
 ## 2. 起始 source baseline
@@ -2380,3 +2380,31 @@ scripts/build.sh 第 62 行先執行 check_android_env.sh --build，第 272 行�
 ### 影響與驗證界線
 
 本輪未修改 GLSL、C source、shader ABI、SPIR-V manifest、render pipeline、assets、simulation、input、lifecycle 或 Windows/D3D11 source。故不需改變 shader-to-APK build graph；`scripts/check_android_env.sh` 的 schema-3 assertion 仍與目前 `scene.frag` 的 0.00035 micro-height constant 一致。沒有重新執行 environment checker、GLSL compiler、spirv-val、host regression、APK rebuild/install 或手機測試；本輪是影像審查與文件更新，不標記新增 build/device PASS。原始 log、debug5 captures 與 reference assets 均未修改。
+
+
+## 67. 2026-12-26 HOSIERY debug6 近／中／遠景紋理審查
+
+### 證據與影像觀察
+
+- tests/test_hosiery_debug6_close.jpg（blob 72b138cb409bca5b685ebbaa402a0e243c09dc31）：近景可辨識密集、細小且連續的週期性針織 relief；局部反射使 wale／course 紋路更清楚，但不能將亮帶直接視為表面粗糙度缺陷。它不是逐根建模的 filament。
+- tests/test_hosiery_debug6_middle.jpg（blob 2b869fc3eb87d0de6055898751d771a742c9c93e）：中景大部分表面仍平順，紋路主要在局部受光／反射區顯現；沒有看到需要單靠提高頻率補救的粗大格紋。
+- tests/test_hosiery_debug6_far.jpg（blob 8e80787a94c190b65240891ff53bb97b97bf7dfa）：近距離 micro-pattern 隨距離衰減，遠景保留較大尺度的表面明暗。此圖不適合推斷單根纖維尺度。
+- 定性對照 ref/ashy_black_tights.jpg（blob a67af612f561345dd45d1bf97254f09739378e63）：實物照片呈現細且低對比的 grain。圖片與實機截圖沒有共同的尺度、camera、pose、stretch、light size／direction、exposure 或 color response；不由其推導 yarn／fiber 直徑、roughness、F0、micro-height 或 transmission。
+
+### 決策
+
+近景細節已足夠細密，能形成柔軟、細緻的 hosiery 表面感；中景沒有呈現粗糙的孤立網格，遠景 footprint filtering 的細節衰減亦合理。可將本輪視覺 gate 記為「現有 knit-scale signal 的定性外觀可接受」，但不可稱為 individual-fiber rendering 或物理光學驗證。
+
+維持 SILK_HOSIERY_MICRO_HEIGHT_SCALE=0.00035、SILK_HOSIERY_MICRO_SLOPE_LIMIT=0.20、現有 UV phase、Gaussian footprint filtering、anisotropic BRDF、F0／roughness defaults。沒有證據支持增加 UV frequency、加第二層未校準 fiber noise、或改 roughness／F0／micro-normal。之後若要處理纖維尺度，須先形成獨立的 footprint-filtered model，再用固定 pose／stretch／camera／light／exposure 的 matched captures 驗證，不可只用未配對圖片調參。
+
+### Build／device evidence
+
+- tests/compile.log：72 行，blob 0c29a8cdd5d3e5d2acaf149c4681e819591436f4；記錄 Windows host、NDK r30 30.0.16248370、API 31、arm64-v8a、Vulkan 1.1／SPIR-V 1.3、native link、APK ZIP alignment、v3 signing、兩項 runtime assets 及 APK／ELF audit 成功。
+- tests/debug.log：169 行，blob f727f1501f8545b79f2690c09089b385c9004ba7；記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、surface／swapchain／scene renderer 初始化、HOSIERY／SKIRT drag、雙指 camera takeover 與 Activity cleanup。依使用者明確說明，與 compile.log 視為同一 APK；log 的 revision 欄位差異不作為 APK 不同的判據。末尾沒有 SESSION_END，而是 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy；依使用者說明的退出方式，不判定為 crash。
+- 使用者回報 Debug build 成功且既有畫面功能正常；本輪沒有重新 build、install 或操作手機。
+
+### 影響與驗證界線
+
+從 df1284a62839a8867c8ca17cfeec31e7585d1d44 比較至本輪 HEAD 53518528574aa2507db67a0d9c1eb57d5bdf76ee，唯一提交只變更兩份 log 並以 debug6 三張圖取代 debug5 三張圖；沒有 C／GLSL／ABI／pipeline／asset source 變更。已讀取目前 shaders/vulkan/scene.frag，其 micro-normal 與 filtering 設定保持上述值。故本輪不改 source，也沒有 shader-to-APK build graph 變更。
+
+本輪在 GitHub 上完成文件與影像檢視，沒有可用的本地 repository worktree、pinned NDK／SDK／MSYS2 toolchain、Bash／GLSL／SPIR-V toolchain 或連線 Android device；沒有執行 checker、host regression、GLSL compile、spirv-val、APK rebuild/install 或新的 device test。compile.log／debug.log 是使用者提供的既有同一版 APK 證據，不是本輪文件更新後的新測試結果。沒有實物樣本校準、matched capture A/B、fiber geometry 或 yarn/fiber multiple-scattering 實作。
