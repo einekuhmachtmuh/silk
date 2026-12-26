@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=8
+CHECKER_SCHEMA=9
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -295,6 +295,8 @@ grep -Fq 'if (image->pixels != NULL)' src/platform/android/android_image_decode.
 grep -Fq 'scene_texture_upload.c' android/jni/Android.mk || fail "Android.mk must compile the Vulkan scene texture upload module."
 grep -Fq 'VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must query sampled-image format support."
 grep -Fq 'VK_FORMAT_FEATURE_TRANSFER_DST_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must query transfer-destination format support."
+grep -Fq 'source->format != VK_FORMAT_B8G8R8A8_UNORM' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must accept BGRA8 UNORM when the source bytes use BGRA order."
+grep -Fq 'source->format != VK_FORMAT_B8G8R8A8_SRGB' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must accept BGRA8 sRGB when the source bytes use BGRA order."
 grep -Fq 'vkGetPhysicalDeviceImageFormatProperties' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must query optimal image usage/extent support."
 grep -Fq 'VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload image usage must match the queried sampled transfer-destination contract."
 grep -Fq 'vkCmdCopyBufferToImage' src/renderer/vulkan/scene_texture_upload.c || fail "Texture upload must copy staging-buffer pixels into the image."
@@ -334,7 +336,14 @@ grep -Fq '.max_decoded_size_bytes = 64u' <<< "$texture_asset_smoke_source" || fa
 grep -Fq 'silk_android_image_decode_asset(' <<< "$texture_asset_smoke_source" || fail "The AAsset smoke must exercise AImageDecoder through the bounded helper."
 grep -Fq 'decoded.has_alpha' <<< "$texture_asset_smoke_source" || fail "The diagnostic RGB fixture alpha contract must be checked."
 grep -Fq 'decoded.pixels_are_unpremultiplied' <<< "$texture_asset_smoke_source" || fail "The decoder straight-alpha contract must be checked."
-grep -Fq 'memcmp(decoded.pixels, expected_pixels, 8u)' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must validate decoded pixel content."
+grep -Fq 'expected_rgba[16]' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must retain the expected RGBA byte fixture."
+grep -Fq 'expected_bgra[16]' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must retain the expected BGRA byte fixture."
+grep -Fq 'rgba_match' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must identify RGBA output bytes."
+grep -Fq 'bgra_match' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must identify BGRA output bytes."
+grep -Fq 'decoded_format = VK_FORMAT_R8G8B8A8_UNORM' <<< "$texture_asset_smoke_source" || fail "RGBA bytes must select R8G8B8A8_UNORM."
+grep -Fq 'decoded_format = VK_FORMAT_B8G8R8A8_UNORM' <<< "$texture_asset_smoke_source" || fail "BGRA bytes must select B8G8R8A8_UNORM."
+grep -Fq 'source.format = decoded_format' <<< "$texture_asset_smoke_source" || fail "The uploader format must match the decoded bytes."
+grep -Fq 'pixel0=%02x%02x%02x%02x' <<< "$texture_asset_smoke_source" || fail "Unknown channel order must preserve the first pixel bytes for diagnostics."
 grep -Fq 'silk_android_image_release(&decoded)' <<< "$texture_asset_smoke_source" || fail "The decoded CPU buffer must be released after synchronous upload returns."
 grep -Fq 'source.format = VK_FORMAT_R8G8B8A8_UNORM' <<< "$texture_asset_smoke_source" || fail "The diagnostic texture must use explicit raw-byte UNORM format."
 grep -Fq 'silk_vk_scene_texture_create(' <<< "$texture_asset_smoke_source" || fail "Decoded AAsset pixels must flow into the Vulkan texture upload owner."

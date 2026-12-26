@@ -48,16 +48,19 @@ typedef struct SilkAndroidDecodedImage
 } SilkAndroidDecodedImage;
 
 /*
- * Decode one static, manifest-approved AAsset into caller-owned RGBA_8888
- * memory. The caller retains ownership of asset and must close it only after
- * this function returns. Initialize the output as {0} before first use;
- * release it before reusing it for another decode.
+ * Decode one static, manifest-approved AAsset using the Android
+ * ANDROID_BITMAP_FORMAT_RGBA_8888 output request. The Android framework maps
+ * that request to its native 32-bit N32 color type; its byte order may be
+ * RGBA or BGRA depending on the platform build. This helper does not swizzle
+ * the returned bytes into a canonical RGBA order. Callers must identify or
+ * normalize the channel order and select a matching consumer format.
+ *
+ * The caller owns the AAsset and must close it only after this function
+ * returns. Initialize the output as {0} before first use; release it before
+ * reusing it for another decode.
  *
  * The decoder preserves its default ADataSpace and does not request color
  * conversion. Alpha-bearing images are returned unpremultiplied.
- *
- * decoder_status, when non-NULL, receives an AImageDecoder result code for
- * decoder API failures; it is ANDROID_IMAGE_DECODER_SUCCESS otherwise.
  */
 SilkAndroidImageDecodeResult silk_android_image_decode_asset(
 	AAsset *asset,

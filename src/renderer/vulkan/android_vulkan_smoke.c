@@ -236,10 +236,16 @@ static void silk_android_vulkan_texture_upload_smoke(void)
 static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager *asset_manager)
 {
 	static const char asset_path[] = "textures/rgba8_upload_probe.png";
-	static const uint8_t expected_pixels[16] = {
+	static const uint8_t expected_rgba[16] = {
 		0xffu, 0x00u, 0x00u, 0xffu,
 		0x00u, 0xffu, 0x00u, 0xffu,
 		0x00u, 0x00u, 0xffu, 0xffu,
+		0xffu, 0xffu, 0xffu, 0xffu
+	};
+	static const uint8_t expected_bgra[16] = {
+		0x00u, 0x00u, 0xffu, 0xffu,
+		0x00u, 0xffu, 0x00u, 0xffu,
+		0xffu, 0x00u, 0x00u, 0xffu,
 		0xffu, 0xffu, 0xffu, 0xffu
 	};
 	const SilkAndroidImageDecodeLimits limits = {
@@ -258,8 +264,14 @@ static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager *asset_
 	int decoder_status = 0;
 	int upload_attempted = 0;
 	int pending_cleanup = 0;
+	int rgba_match = 0;
+	int bgra_match = 0;
+	int pixel_bytes_observed = 0;
 	int32_t decoded_data_space = 0;
 	size_t decoded_row_stride = 0u;
+	VkFormat decoded_format = VK_FORMAT_UNDEFINED;
+	uint8_t observed_pixel[4] = {0u, 0u, 0u, 0u};
+	const char *decoded_channel_order = "unknown";
 	const char *failure_stage = "asset-manager";
 	char message[224];
 	int written;
@@ -308,9 +320,27 @@ static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager *asset_
 	}
 
 	failure_stage = "decoded-pixel-values";
-	if (memcmp(decoded.pixels, expected_pixels, 8u) != 0 ||
-		memcmp(decoded.pixels + decoded.row_stride_bytes, expected_pixels + 8u, 8u) != 0)
+	rgba_match =
+		memcmp(decoded.pixels, expected_rgba, 8u) == 0 &&
+		memcmp(decoded.pixels + decoded.row_stride_bytes, expected_rgba + 8u, 8u) == 0;
+	bgra_match =
+		memcmp(decoded.pixels, expected_bgra, 8u) == 0 &&
+		memcmp(decoded.pixels + decoded.row_stride_bytes, expected_bgra + 8u, 8u) == 0;
+	if (rgba_match && !bgra_match)
 	{
+		decoded_format = VK_FORMAT_R8G8B8A8_UNORM;
+		decoded_channel_order = "rgba";
+	}
+	else if (bgra_match && !rgba_match)
+	{
+		decoded_format = VK_FORMAT_B8G8R8A8_UNORM;
+		decoded_channel_order = "bgra";
+	}
+	else
+	{
+		memcpy(observed_pixel, decoded.pixels, sizeof(observed_pixel));
+		pixel_bytes_observed = 1;
+		decoded_channel_order = "unrecognized";
 		goto cleanup;
 	}
 
@@ -321,7 +351,7 @@ static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager *asset_
 	source.row_stride_bytes = decoded.row_stride_bytes;
 	source.width = decoded.width;
 	source.height = decoded.height;
-	source.format = VK_FORMAT_R8G8B8A8_UNORM;
+	source.format = decoded_format;
 
 	failure_stage = "vulkan-upload";
 	upload_attempted = 1;
@@ -371,8 +401,9 @@ cleanup:
 		written = snprintf(
 			message,
 			sizeof(message),
-			"TEXTURE_ASSET_UPLOAD_SMOKE status=success extent=2x2 format=%d dataspace=%d row_stride=%zu",
+			"TEXTURE_ASSET_UPLOAD_SMOKE status=success extent=2x2 format=%d channel_order=%s dataspace=%d row_stride=%zu",
 			(int)source.format,
+			decoded_channel_order,
 			(int)decoded_data_space,
 			decoded_row_stride);
 	}
@@ -391,13 +422,19 @@ cleanup:
 		written = snprintf(
 			message,
 			sizeof(message),
-			"TEXTURE_ASSET_UPLOAD_SMOKE status=failed stage=%s decode=%d decoder=%d upload_attempted=%d vk=%d pending_cleanup=%d",
+			"TEXTURE_ASSET_UPLOAD_SMOKE status=failed stage=%s decode=%d decoder=%d upload_attempted=%d vk=%d pending_cleanup=%d channel_order=%s pixel_bytes_observed=%d pixel0=%02x%02x%02x%02x",
 			failure_stage != NULL ? failure_stage : "unknown",
 			(int)decode_result,
 			decoder_status,
 			upload_attempted,
 			(int)upload_result,
-			pending_cleanup);
+			pending_cleanup,
+			decoded_channel_order,
+			pixel_bytes_observed,
+			(unsigned int)observed_pixel[0],
+			(unsigned int)observed_pixel[1],
+			(unsigned int)observed_pixel[2],
+			(unsigned int)observed_pixel[3]);
 	}
 
 	if (written > 0 && (size_t)written < sizeof(message))

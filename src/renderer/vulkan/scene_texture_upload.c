@@ -56,7 +56,9 @@ static int silk_vk_scene_texture_validate_source(
 		source->width == 0u ||
 		source->height == 0u ||
 		(source->format != VK_FORMAT_R8G8B8A8_UNORM &&
-		 source->format != VK_FORMAT_R8G8B8A8_SRGB))
+		 source->format != VK_FORMAT_R8G8B8A8_SRGB &&
+		 source->format != VK_FORMAT_B8G8R8A8_UNORM &&
+		 source->format != VK_FORMAT_B8G8R8A8_SRGB))
 	{
 		return 0;
 	}
@@ -238,7 +240,7 @@ VkResult silk_vk_scene_texture_create(
 		__android_log_write(
 			ANDROID_LOG_ERROR,
 			SILK_VK_SCENE_TEXTURE_LOG_TAG,
-			"Requested RGBA8 format does not support optimal sampled-image and transfer-destination use.");
+			"Requested four-channel 8-bit format does not support optimal sampled-image and transfer-destination use.");
 		return VK_ERROR_FORMAT_NOT_SUPPORTED;
 	}
 
