@@ -1892,3 +1892,16 @@ The source arrays are corrected to red/green/black/white in both RGBA and BGRA m
 Recursive impact: only the Debug smoke's expected diagnostic bytes, the static Android preflight, and the current-state documentation change. AImageDecoder's output contract and ownership, AAsset closure, decoded CPU lifetime, uploader formats and feature queries, staging/copy/barriers/fence/pending-owner cleanup, Android.mk, Release exclusion, shader/SPIR-V, scene ABI, draw pipeline, frame loop, simulation, input, lifecycle and Windows/WIC/D3D11 code remain unchanged. The diagnostic remains Debug-only, creates no sampler/descriptor, samples/readbacks no pixels and issues no draw; it cannot change visible output.
 
 Verification boundary: GitHub source read-back confirms the source arrays and checker edit. No schema-10 checker, Bash syntax check, host regression, NDK build, APK audit, install or physical-device test was run after this correction. The schema-9 build log and its four failed device events predate this change. Phase 4 remains open.
+
+
+## 22.34 AAsset-to-Vulkan upload smoke device success (2026-12-26)
+
+The latest supplied `tests/compile.log` (78 lines) and `tests/debug.log` (429 lines) both identify source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`. The build log records checker schema 10, SPIR-V 1.3 ABI validation, NDK r30/API 31/arm64-v8a native compile/link, Debug APK packaging, ZIP alignment, v3 signing and APK/ELF audit success.
+
+The device log identifies Xiaomi 22041219NY, Android 12/API 31, Mali-G57 MC2 and Vulkan 1.1.177. It contains two successful in-memory padded-row upload events and two successful `TEXTURE_ASSET_UPLOAD_SMOKE` events. The asset path reports `channel_order=rgba`, `row_stride=8`, extent 2×2 and Vulkan format 37. The selected swapchain output is logged twice as format 43 / color space 0. The log also contains renderer/swapchain initialization and resize recreation, HOSIERY and SKIRT drag events, and two-finger camera takeover events.
+
+This establishes the Debug diagnostic path through AAsset open, bounded AImageDecoder decode, full fixture pixel-layout classification, synchronous Vulkan image upload, image-view/layout validation and temporary texture cleanup for the observed RGBA path on this device. It does not establish the BGRA device path, Release packaging, a production asset manifest, sampler/descriptor binding, shader sampling, readback, material draw, color management, shadows or calibrated optical behavior. The 2×2 red/green/black/white image remains a synthetic diagnostic fixture, not a hosiery texture.
+
+The device log ends after `EXIT_CLEANUP_STAGE returned=jobs_shutdown_block`; it has no subsequent core-destroy marker or `SESSION_END`. The user reports closing the app with Enter and the taskbar swipe. Preserve the log as supplied; absence of `SESSION_END` alone does not establish a crash, force-stop, LMK event or complete teardown.
+
+No source code or runtime behavior is changed by this evidence update. The next Phase 4 implementation must add the production texture/material path in separately reviewable ownership and ABI slices; it must not reuse the diagnostic PNG as product material or infer physical parameters from it.
