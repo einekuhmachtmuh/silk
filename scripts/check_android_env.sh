@@ -409,7 +409,6 @@ grep -q 'NDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS' scripts/build.
 grep -Fq "'HEAD^{commit}'" scripts/build.sh || fail "build.sh must capture the exact Git source revision."
 grep -Fq 'git -C "$repo_root" status --porcelain --untracked-files=all' scripts/build.sh || fail "build.sh must distinguish clean and dirty source trees."
 grep -Fq 'source_revision=%s' scripts/build.sh || fail "build-config.txt must retain source revision provenance."
-grep -Fq 'source_revision=%s' scripts/build.sh || fail "build-config.txt must retain source revision provenance."
 grep -Fq 'local generated_header="$generated_include_dir/silk_build_provenance.h"' scripts/build.sh || fail "build.sh must generate a provenance header under the variant NDK output directory."
 grep -Fq 'cmp -s "$generated_header_tmp" "$generated_header"' scripts/build.sh || fail "The generated provenance header must be compared before replacement."
 grep -Fq 'mv -f "$generated_header_tmp" "$generated_header"' scripts/build.sh || fail "The generated provenance header must be atomically replaced when changed."

@@ -1677,31 +1677,32 @@ logs until new build and device runs actually produce replacement evidence.
 
 ## 22.22 Debug build source provenance
 
-### Build capture and propagation
+### Build capture and dependency propagation
 
-`scripts/build.sh` performs the following before Android environment validation:
+scripts/build.sh performs the following before Android environment validation:
 
-1. Require `git` and obtain `git rev-parse --verify 'HEAD^{commit}'`; accept only a 40-character lowercase hexadecimal commit ID.
-2. Read `git status --porcelain --untracked-files=all`; retain only `clean` or `dirty`, not the status output itself.
-3. Write `source_revision` and `source_tree_state` into the per-variant `build-config.txt`.
-4. Pass `SILK_BUILD_REVISION` and `SILK_BUILD_TREE_STATE` to the platform-specific `ndk-build` invocation.
+1. Require git and obtain git rev-parse --verify 'HEAD^{commit}'; accept only a 40-character lowercase hexadecimal commit ID.
+2. Read git status --porcelain --untracked-files=all; retain only clean or dirty, not the status output itself.
+3. Write source_revision and source_tree_state into the per-variant build-config.txt.
+4. Before invoking ndk-build, write silk_build_provenance.h under that variant's NDK_OUT/generated/ directory. The header contains the exact revision and clean|dirty state. Write to a temporary file, compare with the existing header, and atomically replace it only when contents differ; this avoids needlessly changing the dependency timestamp.
+5. Android.mk adds $(NDK_OUT)/generated to LOCAL_C_INCLUDES. The Debug-only android_debug_log.c conditionally includes the generated header. Its compiler-generated dependency file should therefore record the header, so a changed revision/tree-state header causes that translation unit to rebuild during an incremental NDK build.
 
-`Android.mk` supplies `unknown` defaults for direct invocation. The `SILK_DEBUG=1` branch quotes both values as C string macros. The Release branch does not compile `android_debug_log.c` and does not need the metadata.
+The logger retains unknown fallback macros when the header is absent, for direct/manual ndk-build invocations that bypass scripts/build.sh. Such invocations do not have reproducible Git provenance and must not be reported as equivalent to the scripted build. Release does not compile android_debug_log.c and has no runtime logger dependency.
 
 ### Device log contract
 
 The Debug logger adds the following header fields:
 
-- `Build revision=<40-hex Git commit>`
-- `Build tree state=clean|dirty|unknown`
+- Build revision=<40-hex Git commit>
+- Build tree state=clean|dirty|unknown
 
-They are written by `silk_android_debug_write_system_info` before the existing `SESSION_BEGIN` event. No local diff, changed-path list, secret or credential is written. A `dirty` marker warns that the commit alone is insufficient to reproduce the exact source; it is not a substitute for preserving the user's working tree.
+They are written by silk_android_debug_write_system_info before the existing SESSION_BEGIN event. No local diff, changed-path list, secret or credential is written. A dirty marker warns that the commit alone is insufficient to reproduce the exact source; it is not a substitute for preserving the user's working tree.
 
 ### Failure and test contract
 
-A missing Git executable, unresolved `HEAD`, malformed commit ID, or failed `git status` aborts the build with a phase-specific error before compilation. The environment checker requires the propagation and logger fields. This static check cannot validate make／Clang quoting; the actual NDK Debug build must confirm that the recorded fields contain the intended string values. Release build must also be rerun to ensure the Debug-only source remains excluded.
+A missing Git executable, unresolved HEAD, malformed commit ID, or failed git status aborts the build with a phase-specific error before compilation. The environment checker verifies header generation/replacement, include wiring, logger include and fallback macros. Static assertions cannot validate make/Clang dependency behavior: the next NDK incremental build must demonstrate that changing the generated header recompiles android_debug_log.c, and the device log must report the same revision/tree-state pair as build-config.txt and compile.log. Release build must also be checked to ensure the Debug-only source remains excluded.
 
-This revision does not alter NativeActivity lifecycle, event-loop teardown, Vulkan ownership／synchronization, scene ABI, GLSL／SPIR-V interfaces, CPU simulation, touch ownership, assets or renderer execution. Saved device/build logs from the parent revision are not verification for these new source changes.
+This provenance correction does not alter NativeActivity lifecycle, event-loop teardown, Vulkan ownership/synchronization, scene ABI, GLSL/SPIR-V interfaces, CPU simulation, touch ownership, assets or renderer execution. The saved device/build logs from before the correction are not verification for it.
 
 ## 22.23 HOSIERY preview coverage／transmission parameter separation (2026-12-26)
 
@@ -1827,3 +1828,13 @@ Ownership failure is not discarded. If creation/destruction returns an object th
 `tests/debug.log` receives one of `TEXTURE_UPLOAD_SMOKE status=success`, `status=failed ...`, `status=blocked ...`, and pending-cleanup events. These are uploader lifecycle events, not proof of texel sampling or visible output. The saved parent `tests/compile.log` at revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3` includes compilation/linking of `scene_texture_upload.c`, but predates this new smoke caller; the saved parent `tests/debug.log` has no such event. A fresh schema-6 Debug build and device run are still required to establish that this caller compiles and executes.
 
 Recursive impact: only Debug Vulkan initialization/teardown diagnostics and static source preflight are changed. Release compiles no smoke caller/state; no additional per-frame work, queue operation, image asset, file I/O, Android permission, shader/descriptor/scene ABI change, frame-loop change, simulation/input change, Windows/D3D11 change or screenshot requirement is introduced. Phase 4 remains open.
+
+## 22.30 NDK incremental build provenance dependency correction (2026-12-26)
+
+The latest supplied build log reports source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa, while the latest device log's embedded logger header reports a6a23595d0d4d3ef7804e8ea397db3a05bead1e3. The same device log contains two successful Debug texture-upload smoke events. Because the build output lists only android_vulkan_smoke.c as newly compiled before relinking, the stale revision is consistent with the logger object not being rebuilt after the old CFLAGS macro values changed. This does not invalidate the recorded smoke events, but it prevents trusting the device header as a source fingerprint.
+
+The build now materializes a per-variant generated header before ndk-build, and the Debug logger includes it through the generated include directory. Unchanged contents preserve the existing timestamp; changed revision/tree-state contents replace the header so the compiler's generated dependency should rebuild the logger object. Manual ndk-build retains an explicit unknown fallback. The source checker advances to schema 7 and statically checks the contract.
+
+Recursive impact: this changes only build metadata propagation and Debug logging compilation dependencies. It does not change Android runtime APIs, public shared-library linkage, APK payload, Release compilation path, C/GLSL ABI, shader source/SPIR-V, Vulkan objects, descriptor/pipeline layouts, frame loop, simulation, input, lifecycle, Windows/D3D11 target or visible rendering. The generated header lives under the per-variant NDK output tree and is not an APK asset.
+
+Verification boundary: the current saved compile/device logs predate this correction. GitHub source read-back does not prove the NDK make dependency file includes the generated header. A fresh incremental build must show android_debug_log.c recompilation when the header changes, and the resulting device log must match the same revision/tree-state pair. No such build/device test was run in this work.

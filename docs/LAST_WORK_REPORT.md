@@ -1,36 +1,44 @@
-## 工作報告：Debug-only Vulkan texture upload smoke
+## 工作報告：修正 Android Debug build provenance 的 incremental dependency
 
-日期：2026-12-26  
-分支：`native-armv8-dev`  
-Source/checker commit：`769b4427977b2f039a19a01740121b614a1da3a4`
+日期：2026-12-26
+分支：native-armv8-dev
+Source correction commit：fcb16afadb09498c9e49a787756101b01dcafe4b
 
 ### 結論
 
-依 Plan Phase 4 與 Detail §10.2.1／§22.28，為已加入 Android.mk 的 Vulkan RGBA8 uploader 增加一個 Debug-only、初始化階段 in-memory smoke。它呼叫既有 upload owner，執行 padded-row staging copy、image layout transition、fence completion、image-view creation 與 owner destruction；沒有接通實際 texture asset、AImageDecoder 或 material path。
+核對最新 tests/compile.log 與 tests/debug.log 後，確認 texture upload smoke 已有 incremental compile／link／APK audit 與兩次實機成功事件；但兩份 log 的 revision 欄位不一致。根因與 revision/tree-state 只透過 LOCAL_CFLAGS 傳遞相符：NDK incremental build 重新編譯 smoke caller，卻未重新編譯保留舊巨集值的 Debug logger object。
 
-### Source／checker changes
+已將 provenance 改為 variant-specific generated header dependency，讓 Debug logger 在 header 內容變動時成為 NDK 增量重編的明確依賴；並同步更新 checker 與對應文件。這是 build reliability correction，不是 texture/material integration。
 
-- `src/renderer/vulkan/android_vulkan_smoke.c`：新增 2×2 RGBA8 UNORM in-memory fixture，第一列含 4-byte row padding；在 graphics device/queue 建立後、scene geometry upload 前呼叫 `silk_vk_scene_texture_create`，檢查 view/layout 並立即 destroy。只在 `SILK_DEBUG` 編譯，失敗不阻止原 renderer 啟動。
-- 同檔新增 Debug-only pending-owner retention。若 create/destroy 不能證明安全釋放，保留 texture owner，先於 `vkDestroyDevice` 重試；仍失敗時停止 teardown，並在下一次 create 前阻止覆寫未釋放的 device state。
-- `scripts/check_android_env.sh` checker schema 5→6：新增 Debug guard、2×2 padded-row fixture、實際 create/destroy 呼叫、device/geometry ordering、pending-owner cleanup-before-device-destroy 的 source contract assertions。
-- 沒有改 `Android.mk`（uploader 已在 build graph）、`Application.mk`、`scripts/build.sh`、GLSL/SPIR-V、scene ABI、descriptor/pipeline layout、frame loop、simulation、touch state machine、assets payload、Windows/D3D11 source 或 `tests/compile.log`／`tests/debug.log`。
+### Source changes
+
+- scripts/build.sh：在執行 ndk-build 前，於該 variant 的 NDK_OUT/generated/silk_build_provenance.h 產生 source revision 與 working-tree state。先寫 temporary file，僅在內容不同時才以同目錄 rename 替換，避免每次 build 無條件觸發重編。
+- android/jni/Android.mk：將 $(NDK_OUT)/generated 加入 LOCAL_C_INCLUDES；移除原本透過 CFLAGS 傳遞 revision/tree-state 的方式。
+- src/platform/android/android_debug_log.c：Debug logger conditional include generated header；若直接執行未經 scripts/build.sh 的 ndk-build，保留 unknown fallback，避免來源標記被誤稱為有效 provenance。
+- scripts/check_android_env.sh：checker schema 6→7，檢查 generated-header path、內容比較／原子替換、Android.mk include path、logger include 與 fallback macros。
+- 未修改 tests logs、Android asset payload、AImageDecoder/uploader implementation、Vulkan renderer、shader/SPIR-V、C/GLSL ABI、descriptor/pipeline layout、simulation、input、lifecycle 或 Windows/D3D11 source。
 
 ### Recursive impact review
 
-- Smoke 位於 `vkCreateDevice` 與 graphics queue 建立後，使用 renderer 已取得的 graphics queue/family，且在 frame loop 啟動前、沒有 frame submission 與它競爭 queue host access。helper 的 one-time command pool/fence 與 frame-slot command pools 分離；沒有 queue-family ownership transfer。
-- fixture 長度 20 bytes，寬高 2×2、RGBA row payload 8 bytes、source stride 12 bytes；required source range 為 `(2−1)×12+8=20` bytes。upload helper 將兩列緊密重排為 16-byte staging data，避免把 padding 傳入 `vkCmdCopyBufferToImage`。這是對 source-level copy path 的檢查，不是 texel readback/equality assertion。
-- 成功路徑等待 upload fence，檢查 `VkImageView` 與 `SHADER_READ_ONLY_OPTIMAL` layout，最後釋放 view/image/memory。沒有 sampler/descriptor、shader sampling、readback 或 draw，因此不產生可見畫面變更。
-- uploader 失敗若留下有效 device-owned texture object，不丟棄 handles；保留於 Debug renderer state。teardown 先嘗試 `vkDeviceWaitIdle`，再處理 pending owner；cleanup 仍失敗就保留整個 Vulkan device 及其依賴，避免釋放仍可能被 GPU 使用的物件。create path 也檢查上一代狀態確實清除，避免覆寫 owner。
-- 新 smoke/owner 欄位/呼叫均受 `SILK_DEBUG` 限制；Release 沒有 fixture、diagnostic call 或額外 per-frame work。沒有改動 frame loop、shader ABI、descriptor count/layout、AAssetManager ownership、camera/input/lifecycle mapping。
-- `check_android_env.sh` assertions 是靜態 source contract，不是 C 編譯或 Vulkan correctness 證據。
+- Build order：source revision/tree state 仍在 preflight 階段擷取；generated header 在 ndk-build 前完成，且位於 Debug/Release 各自的 NDK output tree，沒有污染 tracked source 或 APK asset staging。
+- Incremental dependency：Debug logger 的 include 讓 compiler dependency generation 能追蹤 header；只有 header 內容變動才更新其 timestamp，預期可觸發 android_debug_log.c 重編。這個 make/Clang 行為仍需由目標 NDK 實測確認。
+- Release：android_debug_log.c 仍只在 SILK_DEBUG=1 source list 中編譯；Release 不依賴 logger/header內容，也沒有新增 runtime work。
+- Portability：header 只有受 Git SHA regex 驗證的 40 位 hex commit 與由 porcelain status 導出的 clean|dirty token；沒有把任意 working-tree text 注入 C string。直接 ndk-build 缺少 header 時保留明確 unknown 值。
+- Runtime/rendering：本次不改 renderer、frame loop、GPU resource lifetime、scene ABI、asset path、shader 或互動狀態，因此不新增 per-frame 或可見畫面行為。
 
-### 文件更新
+### Current build/device evidence (before this correction)
 
-已更新 `README.md`、`android/ASSETS.md`、`docs/android/IMPLEMENT_PLAN.md`、`docs/android/IMPLEMENT_DETAIL.md`、`docs/android/WORK_STATUS.md`，說明 smoke 限制、目前 build/device evidence 與 Phase 4 尚未結案。完整覆寫本 `docs/LAST_WORK_REPORT.md`。未修改 `WORK_PROMPT.txt`、shader guides、Android.mk、asset payload 或測試 logs。
+- tests/compile.log（74 行，blob abb0935efa65c8d0899ce77f3a8f67b1b1cc8f0b）記錄 source revision 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa、working tree dirty、checker schema 6、NDK r30／API 31／arm64-v8a。NDK incremental output 列出 android_vulkan_smoke.c compile、libsilk_android.so link、APK ZIP alignment、v3 signing 與 APK／ELF audit 成功。這不是 clean/full rebuild。
+- tests/debug.log（181 行，blob 1bf668d5a55c7733b54dbd33c96a0b97d3bbb280）記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177，含兩次 TEXTURE_UPLOAD_SMOKE status=success extent=2x2 format=37 row_stride=12，以及 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 和 Activity lifecycle events。
+- device log header 的 Build revision 是 a6a23595d0d4d3ef7804e8ea397db3a05bead1e3，與 compile log 的 2abb8ce22a45e3cbe21d6a3e5500303a907c84aa 不同。故 smoke 的 device success events 有保存，但不可用該 logger header 證明 APK 的完整 source revision。最後只有 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy，沒有 SESSION_END 或 core-destroy marker；不推斷 crash 或完整正常退出。
+- 使用者另回報本次安裝後既有實機畫面功能正常；本次沒有新增實機圖片。此使用者回報與 log 中可觀察事件分開記錄。
 
-### Evidence／verification boundary
+### Files / documents updated
 
-- 保存的 `tests/compile.log`（101 行，blob `b03dd6ab3c511f58332db658fd7d7130a5a86f9c`）記錄 parent revision `a6a23595d0d4d3ef7804e8ea397db3a05bead1e3`、checker schema 5、NDK r30／API 31／arm64-v8a、`scene_texture_upload.c` compile、`libsilk_android.so` link、APK ZIP alignment、v3 signing 及 ELF/package audit 成功。它不包含本輪修改後的 smoke caller。
-- 保存的 `tests/debug.log`（370 行，blob `f3134b8bbb9b4a3d572f2c420a7a1a22a46062ad`）同樣記錄 parent revision；有 renderer/swapchain、touch/camera takeover 與 Activity cleanup 事件，但沒有 `TEXTURE_UPLOAD_SMOKE`，亦沒有 core-destroy marker／`SESSION_END`。不對最後 cleanup 狀態作超出 log 的推論。
-- 本機環境有通用 Bash／Clang／git，但沒有 checked-out repository、MSYS2 CLANG64、已配置的 Android NDK／SDK 或連線 adb device；通用 host Bash／Clang 不能替代此分支要求的目標建置環境。因此本輪沒有執行 `bash -n`、checker schema 6、host regressions、GLSL/SPIR-V、NDK Debug/Release build、APK packaging/install、Vulkan validation 或實機 run。沒有新增截圖。
-- 以上 build/device logs 是 parent commit evidence，不得標成此次 smoke PASS。下一個驗收 gate 是在既定 MSYS2 CLANG64／NDK 環境跑 schema-6 preflight 與 Debug APK build，安裝後確認 `TEXTURE_UPLOAD_SMOKE status=success` 及 pending cleanup marker，並重新收集真實 `tests/compile.log`／`tests/debug.log`。
+scripts/build.sh, scripts/check_android_env.sh, android/jni/Android.mk, src/platform/android/android_debug_log.c, README.md, android/ASSETS.md, docs/android/IMPLEMENT_PLAN.md, docs/android/IMPLEMENT_DETAIL.md, docs/android/WORK_STATUS.md, docs/LAST_WORK_REPORT.md。
+
+### Verification boundary / next gate
+
+本次只完成 GitHub source read-back、內容修改與文件一致性檢查；執行環境沒有此 repo 的 local checkout、MSYS2 CLANG64、pinned Android NDK/SDK 或 adb device。因此沒有執行 schema-7 checker、bash -n、host regression、clean Debug build、incremental provenance rebuild、Release build、APK audit 或實機測試。沒有改寫或偽造 tests/compile.log／tests/debug.log。
+
+下一個必要驗收是使用既定 MSYS2 CLANG64／NDK：在同一工作樹先執行 schema-7 preflight，再執行 Debug incremental build，確認輸出明確重編 android_debug_log.c；安裝後確認 device log 的 Build revision/tree state 與 build-config／compile log 相同。另須跑 Release build 確認 logger 仍被排除。Phase 4 仍未完成：AAsset decode-to-upload call path、texture payload、sampler/material descriptor/binding、texture sampling/draw、skin/yarn shadows 與 optical/visual acceptance 仍待實作。
