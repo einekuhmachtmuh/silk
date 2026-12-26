@@ -27,7 +27,7 @@
 
 **已保存的 build/device evidence：**tests/compile.log（78 行）記錄 source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14、checker schema 8、NDK native compile/link、Debug APK 封裝、v3 signing 與 APK/ELF audit 成功。tests/debug.log（279 行）記錄同一 source revision、兩筆舊版 in-memory TEXTURE_UPLOAD_SMOKE success，以及兩筆 TEXTURE_ASSET_UPLOAD_SMOKE 在 decoded-pixel-values 階段失敗；兩次均 decode=0、decoder=0、upload_attempted=0。這代表 AAsset/AImageDecoder 已成功回傳，但舊版固定 RGBA byte comparison 未通過，Vulkan upload 尚未呼叫；事件的 vk=-3 是未呼叫前的初始化值，不是 Vulkan upload failure。這些 logs 不涵蓋目前的 RGBA/BGRA correction。
 
-Build/device logs 的 embedded revision 相同且 working tree 為 dirty；目前 HEAD 前一筆 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
+Build/device logs 的 embedded revision 相同且 working tree 為 dirty；修正前、source correction 的直接前置 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
 ---
 
 ## 1. Android package 與平台設定

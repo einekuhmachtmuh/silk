@@ -24,7 +24,7 @@
 - tests/compile.log：78 行，blob 1bbc314d687477e6011ab10cf6190ec33c32d986。source revision 19e7d6dd30ed77e426971f1d0fad6e47f5b35b14、working tree dirty、checker schema 8、Windows/MSYS2 host、NDK r30 revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、arm64-v8a。SPIR-V ABI validation、NDK native compile/link、Debug APK packaging、APK alignment、v3 signing 與 APK/ELF audit 成功。
 - tests/debug.log：279 行，blob c5a290bd44fd0b6ae20e287f0bcef0c2e139848e。Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2／Vulkan 1.1.177；Build revision 與 compile log 相同。記錄 2 筆 TEXTURE_UPLOAD_SMOKE status=success 及 2 筆 TEXTURE_ASSET_UPLOAD_SMOKE status=failed stage=decoded-pixel-values decode=0 decoder=0 upload_attempted=0。
 - **失敗解讀：**AAsset open／AImageDecoder decode 成功，dimensions/alpha/stride/buffer checks 已通過；只有舊版 expected-RGBA byte comparison 失敗。因 upload_attempted=0，事件中的 vk=-3 是 upload result 的初始值，不代表 Vulkan API 呼叫失敗。最新 source 以 RGBA/BGRA 雙排列辨識修正此假設，但尚未由新 logs 驗證。
-- **Build provenance：**compile/device logs 的 embedded source revision 一致；目前 HEAD 前一筆 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。兩份 logs 不涵蓋目前 RGBA/BGRA source 修正。
+- **Build provenance：**compile/device logs 的 embedded source revision 一致；修正前、source correction 的直接前置 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。兩份 logs 不涵蓋目前 RGBA/BGRA source 修正。
 - device log 記錄 renderer/swapchain、HOSIERY／SKIRT drag、camera takeover 與 Activity lifecycle events；沒有 SESSION_END。只記錄到 EXIT_CLEANUP_BEGIN 與 Vulkan destroy call returned，不推斷 crash 或完整正常退出。Logs 保持原樣，未人工補寫。
 
 | 工作項目 | 狀態 | 說明 |
