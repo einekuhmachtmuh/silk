@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-> **最新 visual checkpoint（2026-12-26）：**已審查 debug6 close/middle/far。近景 knit-scale 紋理細密，足以形成柔軟的褲襪表面感；中景沒有粗糙的孤立格紋，遠景細節衰減合理。紋路仍是週期性針織 relief，不是逐根 filament。因拍攝倍率、pose、stretch、light 與 exposure 未匹配，沒有足夠證據調整 UV frequency、roughness／F0 或 micro-normal；詳見本文末 §67。
+> **最新視覺 checkpoint（2026-12-26）：**debug6 close/middle/far 的 knit-scale 細節足以形成柔軟表面感；不代表 individual-fiber rendering。另新增 bounded AImageDecoder CPU decode source slice（§68）；尚未 build 或 device-verified。
 
 本次重新讀取完整 tests/compile.log（72 行；blob 0c29a8cdd5d3e5d2acaf149c4681e819591436f4）與 tests/debug.log（169 行；blob f727f1501f8545b79f2690c09089b385c9004ba7）。前者記錄 Windows host、NDK r30 30.0.16248370、API 31、arm64-v8a、Vulkan 1.1／SPIR-V 1.3、native link、APK alignment、v3 signing 及 payload／ELF audit；後者記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177 的 renderer、drag、camera takeover 與 lifecycle events。依使用者本輪明確說明，兩份 log 視為同一版 APK；compile.log 的 df1284... 與 debug.log 的 fad39... revision 欄位差異不作為不同 APK 的判據。debug.log 結尾為 EXIT_CLEANUP_STAGE call_returned=vulkan_destroy，沒有 SESSION_END；依使用者說明的 Enter／工作列強制滑除退出方式，不判定為 crash。兩份 log 均保持原樣。
 
@@ -23,14 +23,15 @@
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
 | 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（72 行；blob SHA 0c29a8cdd5d3e5d2acaf149c4681e819591436f4）與 tests/debug.log（169 行；blob SHA f727f1501f8545b79f2690c09089b385c9004ba7）；依使用者本輪明確說明視為同一 APK。兩份 log 均保留未改寫；debug.log 缺少 SESSION_END 的情況依使用者強制滑除的退出方式解讀，不作 crash 判定。
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成（source-only） | commit 4ef69eb... 更新 scene.frag 的 deformation-following anisotropy tangent；commit 720eb94... 修正 check_android_env.sh 的跨行 expression assertion 並加入核心 build-graph 規則。回查 geometry UV/wale producer、packed auxiliary stream、shader stage interface、build scripts、SPIR-V ABI reflection 與 package staging；本次未更動 C/GLSL ABI、pipeline 或 runtime resource layout。
+| source 平台相依盤點 | 完成（source-only） | 除先前 scene.frag／build checker 工作外，本輪新增獨立 Android AImageDecoder CPU helper，將其加入 Android.mk 並連結 libjnigraphics；回查 NativeActivity AAssetManager owner、API 31 baseline、build.sh→ndk-build、preflight checker、asset staging 與 Windows WIC source 邊界。C scene ABI、Vulkan pipeline、GLSL/SPIR-V ABI 與 shader build graph 均未變。
 | Android ndk-build target | 既有 Debug APK build/package 有紀錄；本輪文件更新未重建 | tests/compile.log 顯示 NDK r30、API 31、arm64-v8a、SPIR-V 1.3、native link、APK alignment/signing 與 ELF/payload audit 成功。依使用者確認，與 tests/debug.log 為同一 APK；該 build log 不代表本輪文件 commit 的新 build。
-| Android source preflight | 既有 APK build log 記錄 schema 3 preflight 成功 | tests/compile.log 明確輸出 checker schema=3、NDK r30、API31、arm64-v8a；該 log 屬使用者確認的同一版 APK。此紀錄不是本輪文件更新後重新執行的 preflight。
+| Android source preflight | 已有 schema-3 build log；目前 checker source 為 schema 4，未執行 | 現存 tests/compile.log 記錄 schema=3；本輪新增 image-decode source/link assertions，將 scripts/check_android_env.sh 升至 schema=4。依使用者要求未執行 checker；舊 log 不驗證 schema-4 assertions。
 | NativeActivity glue warnings | 舊 snapshot 有 native link evidence；warning-free 未證實 | `tests/compile.log` 是前一 source revision 的摘要，不是本輪 compiler stdout/stderr；本輪未執行 NDK build，不能宣稱本輪無 warnings。
-| Android C source port | 既有 CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 保持不變 | 本輪沒有 C source／struct／push-constant 設定變更；shader 繼續讀取既有 UV、stretch 與 world-position varying。Vertex stride、field offsets、frame UBO、push-constant size 均未變 |
-| POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
+| Android C source port | 既有 core／renderer source 保持；新增 Android-only decode adapter | 新增 src/platform/android/android_image_decode.c/.h；不改 portable core、scene struct、push constants、vertex/frame ABI 或 GLSL interface。這個 module 未包含於既有 APK log 的 source snapshot，尚待 build/link 驗證。
+| Android image decode | Source 已新增；尚未 build／runtime verify | bounded AAsset→RGBA_8888 CPU helper，限制 encoded bytes、dimensions、decoded bytes；拒絕 animated input；保留 data space 並要求 straight-alpha。Android.mk 加入 source 與 -ljnigraphics。未新增實際 texture asset，也未執行 decode 實測或 Vulkan upload。
+| POSIX host regression runners |
 | Vulkan renderer | 既有 APK 有實機 renderer 與互動紀錄；本輪未更動 renderer | 169 行 tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、surface／swapchain 建立與 resize、HOSIERY／SKIRT drag、camera takeover 及 lifecycle cleanup。依使用者說明與 compile.log 為同一 APK；log 最後記錄 vulkan_destroy 呼叫返回，沒有 SESSION_END，不據此判定 crash。本輪僅更新文件，沒有新 device run。
-| Android APK | 既有 Debug APK package audit 成功；本輪未重新封裝 | tests/compile.log 記錄 arm64-v8a native library、SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF/payload audit 成功。這是使用者確認的同一 APK build 證據，不是本輪新 build。
+| Android APK | 既有 Debug APK package audit 成功；本輪未重新封裝 | tests/compile.log 是 schema-3／新增 Android image-decode module 前的 parent APK 證據；不可據此宣稱新增 C file 或 libjnigraphics.so 已成功編入／封裝。重新 build 後須檢查 APK ELF DT_NEEDED 與 public NDK dependency closure。
 | Android 實機測試 | 已審查 debug6 close/middle/far；本輪為定性視覺評估 | 近景 knit-scale 細節細密，足以形成柔軟的褲襪表面感；中景對比受曲率／光照自然降低，遠景細節衰減合理。規律性仍屬 knit relief，非 individual filaments。正面光源造成的反射亮帶與紋理幾何分開判讀；因 pose／stretch／camera／light／exposure／scale 未匹配，不調 shader 參數，也不宣稱物理校準。
 | Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY／SKIRT drag 與 camera takeover | 最新 debug.log 記錄 STOCKING_DRAG、SKIRT_DRAG、DRAG_END 及 CAMERA_GESTURE_TAKEOVER；此 log 未記錄 BLOCKED event。本輪不修改 input state machine。
 | Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
@@ -2408,3 +2409,30 @@ scripts/build.sh 第 62 行先執行 check_android_env.sh --build，第 272 行�
 從 df1284a62839a8867c8ca17cfeec31e7585d1d44 比較至本輪 HEAD 53518528574aa2507db67a0d9c1eb57d5bdf76ee，唯一提交只變更兩份 log 並以 debug6 三張圖取代 debug5 三張圖；沒有 C／GLSL／ABI／pipeline／asset source 變更。已讀取目前 shaders/vulkan/scene.frag，其 micro-normal 與 filtering 設定保持上述值。故本輪不改 source，也沒有 shader-to-APK build graph 變更。
 
 本輪在 GitHub 上完成文件與影像檢視，沒有可用的本地 repository worktree、pinned NDK／SDK／MSYS2 toolchain、Bash／GLSL／SPIR-V toolchain 或連線 Android device；沒有執行 checker、host regression、GLSL compile、spirv-val、APK rebuild/install 或新的 device test。compile.log／debug.log 是使用者提供的既有同一版 APK 證據，不是本輪文件更新後的新測試結果。沒有實物樣本校準、matched capture A/B、fiber geometry 或 yarn/fiber multiple-scattering 實作。
+
+
+## 68. 2026-12-26 Android AImageDecoder bounded CPU image decode source slice
+
+### 需求與依據
+
+Plan Phase 4／Detail §10.2 要求先完成 AAsset-backed CPU image decode，再獨立設計 Vulkan image upload。現有 android/assets/textures/ 僅有 .gitkeep，沒有可供整合的 texture payload；Windows src/resources.c 依賴 WIC／D3D11，不可加入 Android.mk。Android API 31 可使用 API 30 起提供的 NDK AImageDecoder。
+
+### Source changes
+
+- 新增 src/platform/android/android_image_decode.h／.c：silk_android_image_decode_asset 接收呼叫者已開啟且符合 runtime manifest policy 的 AAsset，以及明確的 encoded bytes／width／height／decoded bytes limits；silk_android_image_release 釋放 CPU pixels 並重設 metadata。
+- Decoder 僅接受靜態圖片；先檢查 AAsset 長度，再建立 decoder，拒絕動畫，驗證寬高與上限，指定 RGBA_8888，取得 minimum row stride，檢查乘法溢位及 decoded byte ceiling，最後才配置與解碼。失敗路徑會刪除 decoder、釋放暫存 memory，且不發布半成品 output。
+- 保存 source ADataSpace（包含可能的 ADATASPACE_UNKNOWN），不要求顏色轉換；記錄 source alpha presence，並要求 unpremultiplied／straight-alpha output。輸出的 CPU buffer 不等於 Vulkan image。
+- android/jni/Android.mk 將新 module 加入 LOCAL_SRC_FILES，並加入 public NDK -ljnigraphics dependency。Minimum SDK 31 高於 AImageDecoder API 30 availability floor。
+- scripts/check_android_env.sh schema 3→4：新增 source/header、Android.mk source/link、AAsset length、AImageDecoder static/format/alpha/dataspace/stride/decode/delete 等 static assertions。
+
+### Recursive impact review
+
+- NativeActivity 已有的 Activity／assetManager ownership 不變；本 helper 由未來 asset/material owner 在 allowlisted asset 打開後呼叫，沒有把任意路徑讀取塞入 platform entry，也沒有改動現有 shader AAsset loader。
+- scripts/build.sh 仍先呼叫 environment checker，再透過 ndk-build 讀取 Android.mk；因此新 source/link 透過既有 build graph 傳遞。沒有修改 Application.mk、build.sh、manifest、package.properties、asset-staging script 或 APK resource layout。
+- libjnigraphics.so 是新增的 Android public NDK shared-library dependency；下一次 native link／APK ELF audit 必須確認其 DT_NEEDED。Checker 已檢查 link intent，靜態 assertion 不代表實際 link closure。
+- 不改 src/resources.c、D3D11/WIC/COM、portable core、scene ABI-v3、vertex/frame/push-constant layouts、Vulkan renderer/resource owners、descriptor/pipeline、GLSL/SPIR-V manifest、shader build graph、simulation、input 或 lifecycle。
+- android/assets/textures/ 仍沒有 texture；沒有 VkImage、staging buffer、image view、sampler、descriptor、material bind 或 draw path。Vulkan upload 是後續獨立切片。沒有對 silk.html 或 ref/ 中的素材自動匯入或轉換。
+
+### Verification boundary
+
+本輪依使用者要求沒有執行 environment checker、Bash syntax check、NDK compile/link、host tests、APK package/ELF audit、AImageDecoder runtime decode 或手機測試。現存 compile.log 記錄 checker schema 3，且產生於本次 source/link 變更前；debug.log 亦不是本輪新 build 的 runtime evidence。不得把舊 log 標記為本次功能 PASS。下一次驗收須在 pinned NDK/API31 環境跑 schema-4 checker、Debug／Release native build 與 APK DT_NEEDED audit，再以實際 PNG/JPEG 等 assets 驗證尺寸／stride／dataspace／alpha／error cleanup；之後另做 Vulkan image/staging upload 及資源生命週期設計。
