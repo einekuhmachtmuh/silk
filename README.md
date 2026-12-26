@@ -27,7 +27,7 @@
 
 **已保存的 build/device evidence：**tests/compile.log（79 行，blob `07a52dcc817dcc482598435a8da65759ea1b616a`）記錄 source revision `b61a64cacaa68fb785a5f5ac1acbd6819da0770a`、checker schema 9、NDK native compile/link、Debug APK 封裝、v3 signing、alignment 與 APK/ELF audit 成功。tests/debug.log（229 行，blob `ef12a044d245d6a9d0e1f2fc6bf4cb0b625c94fb`）記錄同一 revision、in-memory TEXTURE_UPLOAD_SMOKE success，以及四筆 TEXTURE_ASSET_UPLOAD_SMOKE 在 `decoded-pixel-values` 失敗；四次 decode/decoder 均成功、`upload_attempted=0`，`pixel0=ff0000ff`。PNG 解壓後四個像素為 red/green/black/white，而當時 C expected arrays 將第三像素錯寫成 blue。這不是 Vulkan upload failure；upload 根本未呼叫。現有 arrays 已修正，checker schema10 新增 PNG/C fixture 交叉檢查，但這些新修改尚未 build/device 驗證。device log 無 `SESSION_END`，不推斷完整正常退出。
 
-Build/device logs 的 embedded revision 相同且 working tree 為 dirty；修正前、source correction 的直接前置 log-only commit 為 9457d95f2b36c554ab72e39b8dc6c0bb23f8e834。device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
+兩份 logs 的 embedded source revision 相同且 working tree 為 dirty；device log 沒有 SESSION_END，不推斷 crash 或完整正常退出。每次新的 build/device test 都應依真實輸出更新相應 logs；不要手動補寫結果。
 ---
 
 ## 1. Android package 與平台設定
