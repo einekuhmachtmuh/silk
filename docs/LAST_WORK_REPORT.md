@@ -1,50 +1,77 @@
 # Work Report
 
-## 2026-12-26 — Android preflight correction for schema-7 HOSIERY varyings
+## 2026-12-26 — HOSIERY phase-footprint filtering and bounded micro-normal
 
 - Branch: `native-armv8-dev`
-- Preflight fix commit: `130e35ee05003e4a1116052632b58bc847768fd1`
-- Status-document commit: `4552309f1154303099691ab01a567be217bc8c09`
-- Triggering source revision: `fc4c28976282832f63a6d53509fac1802c0f8607`
-- Work type: repair stale source-consistency assertions only; no shader, reflection-parser, ABI or runtime behavior changes.
+- Implementation commit: `9af886f50bbb2e24ea29cd4b4b371487f8716a53`
+- Scope: improve the filtering of the existing Android Vulkan HOSIERY periodic detail and reduce the provisional shading-normal perturbation; preserve geometry, rendering pass state and C/GLSL ABI.
 
-## Evidence reviewed
+## Requested context and evidence reviewed
 
-Read the requested `docs/WORK_PROMPT.txt`, the prior full work report, `docs/android/WORK_STATUS.md`, and the complete current `tests/compile.log` / `tests/debug.log` before investigation. Also inspected the current environment checker, SPIR-V reflection checker, vertex/fragment shaders, build error propagation, implementation detail, Vulkan/GLSL guide, legacy `SILK_REF.md`, and the corresponding `silk.html` HOSIERY shader excerpt.
+- Read `docs/WORK_PROMPT.txt` on the requested branch, plus the current `WORK_STATUS.md`, prior `LAST_WORK_REPORT.md`, current complete `tests/compile.log` and `tests/debug.log`.
+- Reviewed `IMPLEMENT_PLAN.md`, `IMPLEMENT_DETAIL.md`, `VULKAN_GL_OPT_GUIDE`, the HOSIERY physical/optical roadmap and denier/rendering notes, `legacy/SILK_REF.md`, and the corresponding legacy HOSIERY shader code in `silk.html`.
+- Reviewed `scene.frag`, `scene.vert`, scene ABI declarations, UV/stretch geometry packing and frame-slot upload flow, renderer draw setup, material push constants, pipeline reflection and the Android environment checker.
+- Inspected the three latest Git-tracked device images: `tests/test_hosiery_debug1_close.jpg`, `tests/test_hosiery_debug1_middle.jpg.jpg` and `tests/test_hosiery_debug1_far.jpg`.
 
-The reported source revision matches the `native-armv8-dev` branch HEAD at investigation start. The failing check is in the repository source/asset/build-graph preflight; `scripts/build.sh` invokes `bash scripts/check_android_env.sh --build` at its preflight phase and propagates the nonzero status.
+## Image observations and source diagnosis
 
-## Root cause
+The close image shows strongly resolved, regular knit detail. The middle/far images retain broader undulating pattern bands. This is a qualitative observation only; the files do not establish matched camera, pose, stretch, light, exposure or source-build provenance.
 
-`scripts/check_vulkan_shader_abi.py` had already advanced the reflected scene-shader interface to manifest schema 7. Its stage checks require:
+The HOSIERY phase functions contain cross-axis cosine modulation. Using only `fwidth(phase)` can underestimate the phase footprint where the modulation derivative partially cancels the base phase derivative. The previous micro-normal gain pair `0.0014/0.0035` was taken from the legacy `silk.html` patterned-yarn branch, whose input is sampled `openCoverage` texture data. The Android branch under review uses the plain-black material's analytic periodic signal instead. These inputs are not equivalent, so directly reusing that gain pair was not sufficiently justified.
 
-- Vertex outputs: `{1: 3, 2: 3, 3: 2, 4: 1, 5: 3}`.
-- Fragment inputs: `{1: 3, 2: 3, 3: 2, 4: 1, 5: 3}`.
+## Changes in implementation commit
 
-Location 4 remains the 32-bit scalar HOSIERY visual-stretch varying sourced from `vertex auxiliary.w`; location 5 is the new world-position `vec3` used by the fragment-stage screen-space micro-normal calculation. `Module.locations()` checks the exact location set and validates scalar/vector component types.
+### `shaders/vulkan/scene.frag`
 
-`scripts/check_android_env.sh` still searched for the pre-schema-7 calls whose maps ended at location 4. Because these checks use `grep -Fq`, the vertex-output assertion returned status 1 and called `fail` immediately. This explains the exact reported message. It is a stale static assertion, not evidence of a failure in NDK, Java, SDK, GLSL compilation, or SPIR-V binary reflection; those later build stages were not reached.
+- Derive `uv_dx=dFdx(in_uv)` and `uv_dy=dFdy(in_uv)` in the existing draw-uniform HOSIERY fragment branch.
+- Calculate conservative L1 upper bounds for the course and wale phase screen footprints from the base frequencies and the maximum derivative contribution of each cross-axis cosine modulation. This avoids relying on a possibly cancelling local derivative of the complete phase.
+- Differentiate the modulated phases analytically through the UV chain rule. The footprint attenuation is held fixed when forming the filtered signal gradient; no derivative is taken of `fwidth` or of the footprint itself.
+- Use `SILK_HOSIERY_FILTER_EXPONENT=4.9348022` for the fundamental Gaussian transfer and four times that exponent for the second harmonic. The conservative L1 bound may deliberately suppress detail earlier than an exact local footprint.
+- Replace the transferred legacy micro-normal gain with `SILK_HOSIERY_MICRO_HEIGHT_SCALE=0.00035` and `SILK_HOSIERY_MICRO_SLOPE_LIMIT=0.20`. These are provisional visual controls, not measured yarn relief or values derived from denier.
 
-## Change made
+### `scripts/check_android_env.sh`
 
-Updated both fixed-string assertions in `scripts/check_android_env.sh` to include location 5 with component count 3, while retaining location 4 with component count 1. Updated the diagnostics to name both stretch and world-position varyings. No assertion was removed or weakened.
+- Replace the stale exact-string checks for `fwidth(course_phase)` and `fwidth(wale_phase)` with checks for UV screen derivatives, conservative phase footprints, the Gaussian filter exponent and the micro-normal controls.
+- Retain existing SPIR-V schema-7 location and type assertions, including location-4 stretch and location-5 world position.
 
-No changes were made to `scripts/check_vulkan_shader_abi.py`, `shaders/vulkan/scene.vert`, `shaders/vulkan/scene.frag`, C scene ABI, Android.mk, runtime assets, renderer resources, simulation, input, or Windows/D3D11 code.
+### Documentation
+
+- `docs/android/IMPLEMENT_DETAIL.md`: revise §22.24 with the derivation, conservative bound, coefficient provenance distinction and verification gate.
+- `docs/android/IMPLEMENT_PLAN.md`: revise §33 to specify the UV-derived footprint, analytic phase gradient, conservative visual controls and acceptance requirements.
+- `docs/android/HOSIERY_DENIER_AND_RENDERING.md`: update the latest Android Vulkan shader checkpoint and accurately describe the new images and current evidence.
+- `docs/android/VULKAN_GL_OPT_GUIDE`: document the cancellation risk for modulated periodic phase derivatives and the conservative UV-footprint approach.
 
 ## Recursive impact review
 
-- Compared the updated preflight expectations with the reflection calls and generated schema-7 manifest fields.
-- Confirmed vertex location 4 is `float`, vertex location 5 is `vec3`, and fragment inputs declare the matching types/locations.
-- Confirmed the reflection parser retains exact location-set checking, the 32-bit scalar check, and the vector-width/32-bit-float check.
-- C scene ABI v3, 48-byte vertex stride, 176-byte frame UBO, 32-byte material push constants, vertex-input locations 0–3, descriptor/pipeline layouts, GPU buffers, frame-slot synchronization, draw/pass order, blend/depth/cull state, CPU simulation, touch/picking, NativeActivity lifecycle, assets and packaging inputs are unchanged.
-- `tests/compile.log`, `tests/debug.log` and supplied device images were not modified.
+The existing UV, stretch and world-position paths are reused. Stocking UVs continue through the established scene/geometry packing and frame-slot upload path; location 4 still carries the existing visual stretch value; location 5 still carries the existing `body_model * position` world position.
+
+No C struct, vertex field, offset, stride, scene ABI version, frame UBO, push-constant size, descriptor, pipeline layout, shader module count, geometry topology, GPU resource owner, frame fence, command schedule, render pass, alpha output, blend/depth state, back/front pass, far/near leg order, F0/roughness default, light, CPU simulation, contact, picking, touch, skirt interaction, NativeActivity lifecycle, asset packaging, Android permission or Windows/D3D11 source was changed. Since the stage interface did not change, the shader-interface manifest remains schema 7; no ABI version bump was made.
+
+The new UV derivatives and analytic gradient remain within the existing uniform per-draw HOSIERY branch. The shared location-5 varying may still be interpolated for opaque draws; its Mali-G57 cost remains unmeasured.
 
 ## Verification and limitations
 
-GitHub read-back confirms the updated environment-checker assertions match the current schema-7 reflection calls; the old location-4-only patterns are absent. The two shader-stage declarations, manifest semantic strings, and reflection type-checking code were also re-read.
+### Source-level checks performed
 
-This execution environment does not provide a checked-out worktree, the pinned MSYS2 CLANG64 / NDK / SDK toolchain, or an adb-connected device. Therefore the full Bash syntax check, `scripts/check_android_env.sh --build`, host regressions, `glslc`, `spirv-val`, schema-7 binary reflection, Android Debug/Release NDK builds, APK packaging/signature/alignment audit, installation, and physical-device verification were not executed. No preflight/build/device PASS is claimed.
+- Read back the committed shader and checker blobs through GitHub.
+- Confirmed the old `fwidth(course_phase)` / `fwidth(wale_phase)` assertions and the old `0.0014` / `0.0035` source gain expression are absent from the updated source.
+- Confirmed the new UV derivative inputs, conservative footprint terms, analytic phase-gradient terms and slope controls are present, and that the checker assertions correspond to the new source contract.
+- Confirmed the implementation commit contains six files: the fragment shader, environment checker and four Android implementation/rendering documents.
 
-The preserved 80-line `tests/compile.log` validates schema 6 at source revision `78a1e69708cd203079452e7a0a26e37dbde32ccc`; it does not validate schema 7 or this fix. The 303-line `tests/debug.log` reports revision `fad39d3155ad9c80532730195438d096969b00de` and is not provenance-matched to that build. Both logs and the screenshots remain unchanged.
+These are source-readback checks only. They do not establish GLSL compilation, SPIR-V validity, executable checker success, runtime correctness, pixel quality or performance.
 
-Next verification is to integrate the source fix into the user's dirty local checkout without discarding local changes, then run `bash -n scripts/check_android_env.sh`, `bash scripts/check_android_env.sh --build`, the pinned Debug build (including shader compile/validation/reflection), and a separate Release build. A new actual `tests/compile.log` and matching device log should be produced by the user's environment; the historical files must not be reused as current evidence.
+### Existing logs are not evidence for this implementation commit
+
+- The current 71-line `tests/compile.log` reports NDK r30 `30.0.16248370`, Android API 31, arm64-v8a, SPIR-V 1.3/schema-7 preflight/reflection and Debug APK signing/alignment/ELF-package audit. Its source revision is `327517eae1c146d5dde7918669283a77cdf46323` and working-tree state is `dirty`. It predates implementation commit `9af886f...` and therefore does not build or package this update.
+- The current 211-line `tests/debug.log` header reports source revision `fad39d3155ad9c80532730195438d096969b00de`, which differs from the compile log's source revision. It records Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177, renderer and swapchain activity, HOSIERY drag, camera takeover and cleanup through `call_returned=vulkan_destroy`. It is not provenance-matched to the compile log or this implementation commit.
+- The debug log has no `SESSION_END` marker. The user reports exiting via Back/Enter followed by force-swiping the app away in the task switcher; the missing marker is therefore not treated as evidence of a crash.
+- The submitted screenshots are not modified. Their image appearance is not proof that the displayed APK contains the logged build revision.
+
+### Not executed in this environment
+
+No checked-out repository worktree, pinned MSYS2 CLANG64/NDK/SDK installation, local Vulkan shader toolchain or attached `adb` device was available. Therefore the following were not run against implementation commit `9af886f...`: `bash -n`, `scripts/check_android_env.sh`, host regression suites, pinned `glslc`, `spirv-val`, SPIR-V reflection, NDK Debug/Release builds, APK packaging/signing, APK installation, Android runtime, GPU profiling or new near/middle/far captures. No build, device or visual-acceptance PASS is claimed.
+
+## Next acceptance gate
+
+Build and install from implementation commit `9af886f...` using the pinned project environment. Then capture near/middle/far views with identical pose, stretch, camera, light, exposure and background; verify the close-up remains detailed while middle/far patterning is stable. Measure the shared location-5 varying cost on Mali-G57. The filter and micro-normal values remain uncalibrated visual priors; physical optical calibration still requires measured hosiery sample data.
+
