@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-> **最新 source checkpoint（2026-12-26）：**commit 4ef69eb649b5bf56558d34721c49d8b33e9c290f 加入 deformation-following HOSIERY anisotropy tangent；該 commit 尚未有對應的 shader compile／SPIR-V／NDK build 或 device evidence。**本輪修正：**preflight 曾因 checker 將跨行 GLSL assignment 當成單行字串比對而誤報，詳見本文末 §64。
+> **最新 source checkpoint（2026-12-26）：**修正提交 720eb9427631c3862b20cec8e891dd3cf43d5faa 已修復 deformed-wale normalization 的 preflight false negative，並將 shader/build-script consistency 加入核心規則。前置 source implementation 為 4ef69eb649b5bf56558d34721c49d8b33e9c290f；兩者均尚未由新一輪 build/device test 驗證。詳見本文末 §64。
 
 本次重新讀取完整 tests/compile.log（71 行；blob 99302a37d6f0f4104e36d980a3da96fba20663cd）與 tests/debug.log（157 行；blob 62154de234f1036c1a91f1cddbaba253289a51e9）。前者記錄 Windows host、NDK r30、API 31、arm64-v8a 的 Debug APK package；後者記錄 Android 12／Mali-G57 MC2 的 runtime events。依使用者先前明確說明，兩份 log 是同一版 APK；revision 欄位不同不單獨作為 APK 不同的證據。兩份既有 log 都沒有本輪 preflight 失敗輸出，也不能驗證本輪 checker 修正或更新後 source；log 保持原樣。
 
@@ -21,21 +21,21 @@
 |---|---|---|
 | 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取，並遵守 source、log、build 與文件更新規定 |
 | 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
-| 閱讀既有人工 build/debug logs | 完成 | 完整讀取目前 `tests/compile.log`（71 行；blob SHA `51e4e3a9403ca8241dfdf79d8206cd437b5616e7`）與 `tests/debug.log`（249 行；blob SHA `52760f98cc2e50eb1fef15adf1f1a9c222712e4a`）；保留原始 log 不改寫。Build revision 分別為 `301ca88...` 與 `fad39d3...`，不可互相配對。
+| 閱讀既有人工 build/debug logs | 完成 | 完整讀取 tests/compile.log（71 行；blob SHA 99302a37d6f0f4104e36d980a3da96fba20663cd）與 tests/debug.log（157 行；blob SHA 62154de234f1036c1a91f1cddbaba253289a51e9）；依使用者明確說明視為同一 APK，revision 欄位差異不單獨用來判定 APK 不同。兩份 log 均保留未改寫，且不包含本次 checker 修正的執行結果。
 | 既有 Plan／Detail／SILK reference 盤點 | 完成 | 核對 Plan、Detail、VULKAN_GL_OPT_GUIDE、HOSIERY roadmap/rendering 文件、SILK_REF 與 silk.html |
-| source 平台相依盤點 | 完成（source-only） | commit `9c590dd...` 更新 `scene.frag`：analytic UV chain-rule phase gradient、half-pixel cosine-curvature allowance、base-plus-modulation component cap 與 Euclidean footprint；同批更新 checker 與四份文件。回查 UV／stretch producer、frame-slot geometry upload、location-4／5 varying、SPIR-V reflection、HOSIERY pass 與 legacy shader input。C scene ABI v3、48-byte vertex、176-byte UBO、32-byte push constants、geometry、pipeline、render order、synchronization、simulation、input、lifecycle 均不變。
-| Android ndk-build target | 前一 source snapshot 有 Debug build/package evidence；本輪 commit 待重建 | 71 行 `tests/compile.log` 記錄 NDK r30 `30.0.16248370`、API 31、arm64-v8a、SPIR-V 1.3/schema-7 reflection、native link、APK ZIP alignment、v3 signing 與 ELF／payload audit；source revision=`301ca88a565b45601f5526a2bf7e1ddb8546219c`、working tree=`dirty`。該 log 不能驗證 `9c590dd...` 的 shader；沒有本輪 Debug／Release build evidence。
-| Android source preflight | assertions 已更新；待實際執行 | `scripts/check_android_env.sh` 新增 curvature allowance、base-plus-modulation component bounds 與 Euclidean footprint assertions，保留 schema-7 location-4／5 reflection checks。GitHub read-back 已確認 assertion 與 shader source 相符；未執行 `bash -n`、完整 checker、GLSL compiler 或 NDK build。
+| source 平台相依盤點 | 完成（source-only） | commit 4ef69eb... 更新 scene.frag 的 deformation-following anisotropy tangent；commit 720eb94... 修正 check_android_env.sh 的跨行 expression assertion 並加入核心 build-graph 規則。回查 geometry UV/wale producer、packed auxiliary stream、shader stage interface、build scripts、SPIR-V ABI reflection 與 package staging；本次未更動 C/GLSL ABI、pipeline 或 runtime resource layout。
+| Android ndk-build target | 前一 APK 有 Debug build/package evidence；目前 source 尚待重建 | tests/compile.log 顯示 NDK r30、API 31、arm64-v8a、SPIR-V 1.3/schema-7、native link、APK alignment/signing 與 ELF/payload audit；它是使用者確認的同一 APK 證據，不是 commit 4ef69eb／720eb94 的 build evidence。沒有本次 Debug／Release build evidence。
+| Android source preflight | source correction 已提交；待實際執行 | 根因是 checker line 442 使用 grep -Fq 搜尋跨兩行的完整 assignment。現已改用 POSIX awk 正規化 shader whitespace 後再比對。GitHub read-back／source simulation 確認比對字串命中；未執行 bash -n、完整 checker 或 shader compiler。
 | NativeActivity glue warnings | 舊 snapshot 有 native link evidence；warning-free 未證實 | `tests/compile.log` 是前一 source revision 的摘要，不是本輪 compiler stdout/stderr；本輪未執行 NDK build，不能宣稱本輪無 warnings。
 | Android C source port | 既有 CPU scene、picker、drag、body-pose、11-mesh inventory、camera world-up yaw、HOSIERY ordering 與 scene ABI-v3 保持不變 | 本輪沒有 C source／struct／push-constant 設定變更；shader 繼續讀取既有 UV、stretch 與 world-position varying。Vertex stride、field offsets、frame UBO、push-constant size 均未變 |
 | POSIX host regression runners | 尚待重新執行 | MSYS2 host scripts 固定 CLANG64；本輪未執行 host jobs/touch/core fixtures |
-| Vulkan renderer | 舊 snapshot runtime log 存在；本輪 shader 未實測 | 249 行 `tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、swapchain 初始化／resize、HOSIERY drag、camera takeover 與 cleanup 至 `returned=jobs_shutdown_block`。Header build revision=`fad39d3155ad9c80532730195438d096969b00de`，與 compile log 的 `301ca88...` 不同，也早於本輪 source。
-| Android APK | 前一 snapshot 有 Debug package audit；本輪 source 未封裝 | 71 行 compile log 記錄 arm64-v8a native library、兩個 SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF／payload audit 成功；但該 log 的 source revision 為 `301ca88...`，不能作為 `9c590dd...` 的 APK evidence；沒有本輪 Release evidence。
-| Android 實機測試 | 已收到新 close/middle/far 圖；本輪 source 尚未實測 | 圖檔為 `test_hosiery_debug2_close.jpg`、`test_hosuery_debug2_middle.jpg`（檔名實際拼法如此）及 `test_hosiery_debug2_far.jpg`。close 保留細週期，middle 可見集中彎曲波紋，far 可見較大尺度縱向條帶；僅為定性視覺觀察，沒有固定 pose／stretch／camera／light／exposure，也沒有 image-to-build provenance。debug.log header revision `fad39d3...` 與 compile.log 的 `301ca88...` 不同。
+| Vulkan renderer | 有既有裝置 log；本輪修正未實機驗證 | 157 行 tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、swapchain、HOSIERY drag、camera takeover 與 cleanup 事件。依使用者說明與 compile.log 為同一 APK；兩份 log 均早於本次 checker 修正，不能作為本次 source 的 device evidence。
+| Android APK | 前一 APK 有 package audit；本次 source 未封裝 | tests/compile.log 記錄 arm64-v8a native library、SPIR-V assets、ZIP alignment、APK v3 signature 與 ELF/payload audit；它不是本次 commit 720eb94 的 APK，也沒有本輪 build result。
+| Android 實機測試 | 已有 debug4 close/middle/far 定性圖；本次修正未上機 | debug4 圖片僅作先前 shader 工作的質性觀察，沒有固定 source provenance、pose／stretch／camera／light／exposure 的受控 A/B；本次只修正 preflight checker，沒有新增實機圖或 device test。
 | Camera／garment touch input | 使用者回報目前既有畫面功能正常；現存 log 有 HOSIERY drag 與 camera takeover | 最新 debug.log 記錄 `STOCKING_DRAG`、`BLOCKED` 與 `CAMERA_GESTURE_TAKEOVER`；本輪不修改 input state machine。SKIRT_DRAG 的本輪人工測試由使用者確認，未出現在這份 log 的事件紀錄中 |
 | Zoom／gesture handoff and picking | 本輪不變更 | 本次不更改 zoom、picker、pointer ownership 或 gesture handoff |
 | CPU frame loop | 本輪不變更 | 每幀在 frame-slot fence 完成後重建並更新對應 geometry snapshot，再進入 vertex-input draw；本次不更改 schedule |
-| 視覺／物理驗收 | 尚未完成 | 新 curvature-aware footprint 尚未在目標裝置 build／視覺驗證；debug2 三圖只是未受控觀察，不能證明條帶成因或改善。F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 均未校準；texture upload、skin/yarn shadows、實測透射／覆蓋及受控 near/mid/far comparison 仍未完成 |
+| 視覺／物理驗收 | 尚未完成 | debug4 close/middle/far 僅為非受控視覺證據；F0、roughness、UV frequencies、moment weights、stretch response、preview coverage／transmission proxies 均未校準。texture upload、skin/yarn shadows、實測透射／覆蓋及受控 near/mid/far comparison 仍未完成。
 
 
 ## 2. 起始 source baseline

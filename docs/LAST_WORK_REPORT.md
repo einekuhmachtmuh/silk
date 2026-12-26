@@ -2,6 +2,7 @@
 
 日期：2026-12-26  
 分支：native-armv8-dev  
+修正 commit：720eb9427631c3862b20cec8e891dd3cf43d5faa  
 基礎 source commit：4ef69eb649b5bf56558d34721c49d8b33e9c290f
 
 ## 結論
