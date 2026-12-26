@@ -2688,3 +2688,38 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - Checked the publisher's abbreviated author listing against NVIDIA Real-Time Graphics Research's project page for “A Practical and Hierarchical Yarn-based Shading Model for Cloth.” The latter spells the third author **Julien Aubry**; the catalogue and this report now use that name. Do not conflate it with Jean-Marie Aubry, who is an author of the separate Khattar et al. 2026 knitted-fabric paper.
 - Source: https://research.nvidia.com/labs/rtr/publication/weidlich2023hierarchical/ ; publisher DOI: https://doi.org/10.1111/cgf.14894 .
 - `ref/TEXTURES_SEARCH.md` bibliographic correction commit: `8ffa2066525aeb5fcaec4ea5bb35d0ee098eacef`. Documentation-only; no source, shader, asset or test changes.
+
+
+## 79. 2026-12-26 Second-pass hosiery texture research and physical color model
+
+### Scope
+
+- Re-read docs/WORK_PROMPT.txt, ref/TEXTURES_SEARCH.md, current docs/LAST_WORK_REPORT.md, docs/android/WORK_STATUS.md, tests/compile.log (78 lines) and tests/debug.log (429 lines), plus hosiery physics roadmap, denier/rendering research, implementation plan/detail and Android asset contract.
+- Branch starting HEAD: 6bab28179e91bbdc7f02063cd389d0ac9d6090fb.
+- Work remained research-only; no implementation.
+
+### New sources integrated into ref/TEXTURES_SEARCH.md
+
+- Tobias ToMar Maier: three Wolford Cotton Velvet Rib tights images (two full-length product photos and one panty-section close-up), CC BY-SA 3.0; product described as 54% polyamide/nylon, 35% cotton, 11% elastane. These are ribbed/opaque garment references, not smooth black hosiery maps.
+- Dgs525: Donna con collant di nylon trasparenti sulle gambe.jpg, 1,600 × 1,160, CC BY 4.0; transparent tights on legs, uncontrolled photographic reference only.
+- Bevaringstenestene / Museumssenteret i Hordaland: Jana nylon stockings in packaging.jpg, 1,200 × 947, CC BY-SA 4.0; museum product-history record for seamless Jana stockings from Janusfabrikken.
+- Edward Dowlman: Nylon 40x.JPG, 1,024 × 768, Public Domain; 40× nylon fibre micrograph, not hosiery.
+- Черные чулки.jpg Commons metadata adds ASCII Kolor stitching | 4 pictures, LDR, sRGB. This is a four-image stitched micrograph, not a calibrated seamless tile; no scale bar/magnification calibration.
+- Added peer-reviewed studies:
+  - Miloš Lozo, Ivo Lovričević, Željka Pavlović, Zlatko Vrljičak (2021), “Designing compression of preventive compression stockings,” Journal of Engineered Fibers and Fabrics, 16, DOI 10.1177/15589250211060406. SAGE confirms double-anonymized peer review and CC BY 4.0. PA 40/60 dtex f40/f60 plus elastane 22/17 dtex f7, E32 hosiery machine; Figures 3/4 give knit structures and force–elongation.
+  - Miloš Lozo, Željko Penava, Ivo Lovričević, Zlatko Vrljičak (2022), “The Structure and Compression of Medical Compression Stockings,” Materials, 15(1), 353, DOI 10.3390/ma15010353. PubMed author metadata verified; Materials peer-review policy and CC BY 4.0 verified.
+- The full source links, dimensions, authors, license and limitations are in ref/TEXTURES_SEARCH.md §10.
+
+### Physical color/appearance model research
+
+- Refined the model distinction: Khattar et al. 2026 is a multi-scale knitted-fabric appearance/geometry model, not a calibrated spectral color model.
+- “Texture-free” means no large conventional precomputed 2D knit maps or explicit complete yarn/fiber geometry; the paper still uses knit-pattern representation and about 0.02 MB of 1D yarn microgeometry textures. The reported 99.5% memory and 1.2–1.4× speed results apply only to the paper's baseline/test scenes.
+- Added a spectral radiance → BSDF/BTDF → pixel-footprint integration → CIE XYZ → display RGB model outline, a two-path pore/yarn transmission approximation, parameter hierarchy (fiber/yarn/knit/deformation/optics), and inverse-problem identifiability constraints to docs/LAST_WORK_REPORT.md.
+- Corrected previously malformed LaTeX escape characters in the report's radiative-transfer, Beer–Lambert, CIE XYZ and denier equations.
+
+### Verification boundaries
+
+- Browser displayed the original Klepnev JPEG, and Commons page metadata was inspected. Local download failed due DNS resolution; no local byte/hash, ICC profile, pixel statistics, seam or tileability QC was performed.
+- No new images were added to ref/ or runtime assets. No C/header, shader, build script/checker, tests, logs or Windows/D3D11 files were changed.
+- No build, host test, APK audit, install or Android device test was run. Existing logs remain older evidence for revision 134eebb12b730ae1beeea6195fc7ea92ed62992e.
+- No source implementation or texture import was authorized by this research update.
