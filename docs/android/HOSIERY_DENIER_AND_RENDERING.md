@@ -744,9 +744,13 @@ remain the next visual gate.
 
 ## Verification reconciliation — 2026-12-26
 
-The current saved parent-snapshot tests/compile.log records NDK r30/API 31/arm64-v8a Debug build and link success, Vulkan 1.1 GLSL to SPIR-V 1.3 compilation/validation/reflection with the schema-5 location-4 stretch varying, APK ZIP alignment, v3 signing and payload/ELF audit. The associated 181-line tests/debug.log records the Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 device, depth-tested renderer initialization, swapchain resize recreation, stocking/skirt drag, two-finger camera takeover and normal SESSION_END status=normal. This supersedes the earlier statement that the stretch varying had not yet been built or exercised at runtime.
+The current saved `tests/compile.log` is 98 lines (blob `a423f30a9f4a8233154dd4bcf471ef084078fa11`). It records NDK r30 / API 31 / arm64-v8a, schema-5 SPIR-V 1.3 reflection, native compilation/link, APK ZIP alignment, v3 signing and payload/ELF audit.
 
-That evidence covers the stretch-driven periodic lane-weighting source checkpoint. It does not constitute a controlled visual comparison, establish calibrated hosiery optics or identify the actual swapchain output format. The later source change that restricts the swapchain to sRGB nonlinear, blend-capable sRGB attachment formats is not included in those logs and must be rebuilt/tested separately. Fixed near/middle/far captures under identical pose, stretch, camera, lighting, exposure and background remain the next optical acceptance gate. No physical strain, transmission or material-calibration claim is made.
+The associated `tests/debug.log` is 138 lines (blob `0f7275344d5378c4a625bb076776c0ad7c68f306`). It records Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177, renderer initialization on window creation and resize, `format=43 color_space=0` for both swapchain generations, HOSIERY drag, two-finger camera takeover, cleanup return markers and `SESSION_END status=normal`.
+
+Both logs report build revision `fad39d3155ad9c80532730195438d096969b00de` and working-tree state `dirty`. They provide build/device evidence for that parent snapshot and supersede the earlier statements that the WSI format pair and normal session end were absent. They do not validate the later schema-6 preview-alpha source change.
+
+The saved evidence covers the stretch-driven periodic lane-weighting source checkpoint and the parent WSI sRGB/blendable-output and teardown diagnostics. It does not constitute a controlled visual comparison, establish calibrated hosiery optics or validate physical transmission. The current schema-6 proxy-separation source must be rebuilt and run separately. Fixed near/middle/far captures under identical pose, stretch, camera, lighting, exposure and background remain the visual acceptance gate; measured reflectance/transmission evidence remains necessary for optical calibration.
 
 ## Android Vulkan checkpoint: preview coverage／yarn-transmission proxy separation (2026-12-26)
 
