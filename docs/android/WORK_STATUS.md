@@ -2617,3 +2617,58 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - Tomovska et al. PDF 的網頁文字與圖說可讀；本輪 PDF screenshot 工具回傳錯誤，未完成原始 PDF 頁面截圖檢查。
 - 僅更新研究文件；沒有更改 source/header、GLSL/SPIR-V、build scripts/checker、Android.mk、runtime assets、測試原始檔或 Windows/D3D11 code；沒有把任何候選直接匯入 APK。
 - 沒有執行 build、checker、host tests、APK audit、install 或 Android device test。既有 compile/debug logs 是舊有 evidence，不是本輪 texture 驗證。
+
+
+## 76. 2026-12-26 Texture catalogue expansion and physical hosiery appearance model research
+
+### Repository baseline and evidence reread
+
+- 起始 branch HEAD：`b579947956bf7d23faa89e6b156a462f13c13001`；起始 WORK_STATUS blob：`8f22cb03357e280a4a0c984dc3a5e10290597789`。
+- 依本文件與 `docs/WORK_PROMPT.txt` 順序重讀 `docs/LAST_WORK_REPORT.md`、本文件、`tests/compile.log`（78 行）及 `tests/debug.log`（429 行）；另核對 `docs/android/HOSIERY_PHYSICS_ROADMAP.md`、`docs/android/HOSIERY_DENIER_AND_RENDERING.md`、`android/ASSETS.md` 與目前 `shaders/vulkan/scene.frag`。
+- Existing build/device evidence remains the prior snapshot: source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`; Debug build/package/SPIR-V validation/audit recorded success; target Xiaomi 22041219NY / Android 12 / Mali-G57 MC2 / Vulkan 1.1.177 records two synthetic 2×2 image upload successes and two AAsset decode/upload successes (RGBA). No production hosiery texture sampling/draw, Release validation, new device run or complete session-end evidence is added by this work.
+- Repository still has only `ref/ashy_black_tights.jpg`, `ref/FZKcu4DaMAg3ag6_M.png`, `ref/morooka1999.pdf` as pre-existing `ref/` assets; `android/assets/textures/` still contains only the 2×2 diagnostic probe.
+
+### Texture source index
+
+- Created and then expanded `ref/TEXTURES_SEARCH.md`. It separates actual hosiery microscopy, SEM, worn appearance photographs, garment construction diagrams, commercial product appearance/specification pages and generic nylon PBR texture packs.
+- Included Alexander Klepnev's 12D/20D/30D/40D nylon stocking microscopy series (CC BY 4.0 by per-file Commons page); Vigorini's nylon stocking macro; MUSE nylon-stockings SEM (CC BY-SA 3.0); DrHughManning's silver-plated nylon conductive-knit SEM (CC BY-SA 4.0, morphology only); Opaquetights99 40D black tights photo (CC BY-SA 4.0); Antique Rose nylon stockings photo; Erik Liljeroth/Nordiska museet 1954 inspection photograph (CC BY 4.0); Mary Mark Ockerbloom / Science History Institute Du Pont Nylon packaging photo (CC BY-SA 3.0); fully-fashioned stocking photos/diagrams; Science Museum Group Enkalon micromesh object photo (CC BY-NC-SA 4.0).
+- Included product observation pages for Wolford 15D, FALKE 30D, Calzedonia 100D, 40D retail hosiery, Bellissima Micro 120 and Fiore 120D; commercial page imagery is not treated as reusable source texture.
+- Included 3DTextures generic nylon PBR maps (Diffuse/Normal/Displacement/Roughness/AO and one Opacity variant) with the site's CC0 statement. They are woven/synthetic fabric, not hosiery knit, and their opacity map is not hosiery pore-fraction data.
+- Added Commons search-category indices for nylon stockings, textile fibre microscopy, MUSE SEM, tights construction/detail and pantyhose.
+- Explicitly distinguish file-page licenses (CC BY, CC BY-SA, CC BY-NC-SA) from museum catalogue metadata licenses. A file's reuse permission must not be inferred from a category page or adjacent descriptive text.
+
+### Physical appearance model investigation
+
+- Literature cross-checks: Morooka et al. (1999) measured incidence/view-angle and yarn-structure dependent reflection-point distributions in pantyhose leg knit; Aliaga et al. (2017) modelled individual textile-fiber scattering from optical/geometric/fabrication parameters and matched measured yarn scattering; Zhu et al. (2023) analytically aggregates fiber-level light transport into ply/yarn shading; Khattar et al. (2026) represents knitted stitches parametrically and aggregates microgeometry/visibility over the pixel footprint. The 2026 “texture-free” method is not literally zero-texture: it retains small 1D ply/fiber microgeometry data and a knit-pattern representation.
+- Current `shaders/vulkan/scene.frag` was read. It already contains an anisotropic dielectric microfacet approximation (GGX-like distribution, Smith-style masking-shadowing term and Schlick Fresnel), procedural course/wale periodic signals, screen-footprint filtering, an analytic micro-normal perturbation and a deformation-following anisotropy tangent. However:
+  - base RGB is an appearance input, not wavelength-resolved dye/fiber absorption;
+  - roughness, micro-height and UV periodic frequencies are provisional visual controls, not measured sample parameters;
+  - `in_visual_stretch` is a legacy-derived visual scalar, not a calibrated deformation/strain measure;
+  - HOSIERY alpha is explicitly a preview coverage proxy multiplied by one minus a yarn-transmission preview proxy; it is not measured pore fraction or BTDF;
+  - the shader does not yet represent separate fiber-body transmission, open-loop/pore transmission, spectral absorption, yarn/fiber multiple scattering, or calibrated directional BTDF.
+- Therefore the proposed target is not just an RGB “physical color” constant. It is a **spectral, bidirectional, deformation-dependent appearance model for a thin open-knit fibrous sheet**, with separate reflected and transmitted radiance, body/backing contribution through pores, and multi-scale aggregation.
+- The working equation is the two-sided spectral rendering relation:
+  `L_o^+(λ,ω_o) = ∫_{Ω+} f_r^{++}(λ,ω_i,ω_o) L_i^+(λ,ω_i) |n·ω_i| dω_i + ∫_{Ω-} f_t^{-+}(λ,ω_i,ω_o) L_i^-(λ,ω_i) |n·ω_i| dω_i`.
+  `f_r` is the same-side spectral BSDF and `f_t` is the opposite-side BTDF. The visible color is produced only after spectral radiance is mapped through CIE color-matching functions and a display/color-management transform.
+- At the fiber level, use wavelength-dependent complex refractive index / absorption and fiber cross-section/orientation; for a homogeneous absorbing dielectric, `μ_a(λ)=4πκ(λ)/λ` is the absorption coefficient implied by the extinction coefficient `κ`, but this is only a component of a fiber-scattering model, not a complete knit model.
+- At yarn/knit level, aggregate filaments into plies/yarns; represent stitch loops parametrically and derive course/wale geometry and projected opening fraction from the deformed fabric state. A first-order area mixture `L_o ≈ φ_open L_behind + (1-φ_open)L_yarn` is only an approximation: `φ_open` depends on deformation and viewing/lighting geometry, and the covered-yarn term must still account for reflection, absorption, transmission, self-shadowing and multiple scattering.
+- At far-field scale, integrate loop/yarn geometry, visibility and scattering statistics over the pixel footprint rather than merely increasing a high-frequency texture. Retain low-frequency spatial variation or procedural stochastic fields for dye variation, yarn irregularity, stitch variation, seams and imperfections; a uniform physical model cannot invent missing spatial information.
+- Physical color/appearance cannot be uniquely recovered from an uncontrolled RGB photo: illumination spectrum, exposure, camera spectral sensitivities, geometry, angle, backing, stretch and color processing are confounded. Use controlled samples and spectral/angle measurements to identify parameters rather than fitting a screenshot alone.
+- `120D` constrains nominal yarn linear mass density only (`120 g / 9000 m = 1.333…×10^-5 kg/m`); it does not determine filament count/DPF, yarn construction, knit gauge, stitch length, area density, thickness, pore fraction or optical coefficients. The existing `elastic=65` remains a legacy setting, not an established constitutive parameter.
+
+### Proposed research gates (not an implementation authorization)
+
+1. Acquire a documented hosiery sample and record yarn composition/covering, total and component linear densities, filament count/DPF, course/wale density, stitch length, thickness, areal mass, relaxed dimensions and controlled biaxial extension.
+2. Obtain calibrated microscopy with scale bars in relaxed and stretched states, and quantify loop geometry/opening fraction without inferring physical scale from uncalibrated product photos.
+3. Measure spectral reflectance and transmittance / directional BRDF-BTDF under known illumination, incidence/view angles, backing and stretch. Separate yarn reflection, yarn-body transmission and pore transmission as far as measurement permits.
+4. Fit and validate fiber/yarn scattering parameters against measured samples; derive an effective knit-level model; couple geometry and pore visibility to the physical deformation gradient, not the legacy visual-stretch scalar.
+5. Compare close/middle/far renderings under matched camera, pose, stretch, light, exposure and backing; aggregate microstructure over pixel footprints and retain only the maps/procedural variation still needed.
+6. State calibration domain and uncertainty. A model calibrated on a 40D sample must not automatically be described as calibrated for 120D tights.
+
+### Files, commits and verification boundary
+
+- `ref/TEXTURES_SEARCH.md`: created at `f6e6b98058bdcb09bcb93c7d96e31651581b3833`, subsequently expanded at `e29f1f56e411366f55e5b2351db6186b8488a596`.
+- This status section is documentation-only. No source, shader, runtime asset, build script, checker, test source, `tests/compile.log`, `tests/debug.log` or existing `ref/` image/PDF was modified.
+- No original candidate image bytes were fully downloaded/checked for ICC profile, pixel statistics, scale calibration or tileability; the existing unknown PNG `ref/FZKcu4DaMAg3ag6_M.png` remains unknown.
+- No build, checker, host regression, Release build, APK audit, install, device test or image-render comparison was run.
+- The appearance-model equations and stages are a research proposal, not an accepted or calibrated material specification. Any future source change must separately pass the implementation plan's ownership, ABI, shader/build graph and controlled visual/material-measurement gates.
