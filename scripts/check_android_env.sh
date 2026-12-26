@@ -506,6 +506,17 @@ grep -q 'gl_FrontFacing' shaders/vulkan/scene.frag || fail "Transparent two-side
 if grep -Eq 'vkQueueWaitIdle|vkDeviceWaitIdle' <<< "$renderer_frame_source"; then fail "The steady-state Vulkan frame function must not use queue/device idle waits."; fi
 
 grep -q 'silk_android_vulkan_create_depth_resources' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan swapchain creation must allocate depth attachments."
+
+grep -Fq 'VK_COLOR_SPACE_SRGB_NONLINEAR_KHR' src/renderer/vulkan/android_vulkan_smoke.c || fail "Swapchain output must select the sRGB nonlinear presentation color space."
+grep -Fq 'VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |' src/renderer/vulkan/android_vulkan_smoke.c || fail "Swapchain format selection must require optimal color-attachment support."
+grep -Fq 'VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;' src/renderer/vulkan/android_vulkan_smoke.c || fail "Swapchain format selection must require attachment blending for transparent HOSIERY."
+grep -Fq 'smoke.color_space = selected_format.colorSpace' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke state must retain the selected presentation color space."
+grep -Fq 'Swapchain output contract: format=%d color_space=%d' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan Debug diagnostics must record the selected swapchain output contract."
+surface_format_selector="$(sed -n '/^static int silk_android_vulkan_choose_surface_format(/,/^static VkCompositeAlphaFlagBitsKHR/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+[[ -n "$surface_format_selector" ]] || fail "Vulkan surface-format selector is missing."
+grep -Fq 'vkGetPhysicalDeviceFormatProperties(' <<< "$surface_format_selector" || fail "Surface-format selector must query per-device format properties."
+grep -Fq 'VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT' <<< "$surface_format_selector" || fail "Surface-format selector must require blending support."
+if grep -Fq '*selected = formats[0]' <<< "$surface_format_selector"; then fail "Swapchain selection must not fall back to an arbitrary surface format."; fi
 grep -q 'VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT' src/renderer/vulkan/android_vulkan_smoke.c || fail "Depth images must use depth-stencil attachment usage."
 grep -q 'render_pass_info.attachmentCount = 2u' src/renderer/vulkan/android_vulkan_smoke.c || fail "The scene render pass must declare color and depth attachments."
 grep -q 'framebuffer_info.attachmentCount = 2u' src/renderer/vulkan/android_vulkan_smoke.c || fail "Each swapchain framebuffer must bind color and depth image views."
