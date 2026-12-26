@@ -344,6 +344,9 @@ asset_entries=()
 while IFS= read -r -d '' asset_source; do
 	asset_relative="${asset_source#android/assets/}"
 	[[ "$asset_relative" != "$asset_source" ]] || { echo "Asset escaped android/assets: $asset_source" >&2; exit 1; }
+	if [[ "$mode" == release && "$asset_relative" == "textures/rgba8_upload_probe.png" ]]; then
+		continue
+	fi
 	asset_destination="$staging/assets/$asset_relative"
 	mkdir -p "$(dirname "$asset_destination")"
 	cp "$asset_source" "$asset_destination"

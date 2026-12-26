@@ -36,7 +36,7 @@ esac
 fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
-CHECKER_SCHEMA=7
+CHECKER_SCHEMA=8
 info "checker schema=$CHECKER_SCHEMA; mode=$mode"
 
 CHECK_PHASE="host and host-tool validation"
@@ -214,6 +214,53 @@ CHECK_PHASE="repository source, assets and build-graph consistency checks"
 [[ -d tests/android ]] || fail "tests/android is missing."
 [[ -f android/ASSETS.md ]] || fail "android/ASSETS.md is missing."
 
+[[ -f android/assets/textures/rgba8_upload_probe.png ]] || fail "Debug AAsset texture-upload probe PNG is missing."
+if ! python3 - android/assets/textures/rgba8_upload_probe.png <<'PY'
+import pathlib
+import struct
+import sys
+import zlib
+
+data = pathlib.Path(sys.argv[1]).read_bytes()
+signature = b"\x89PNG\r\n\x1a\n"
+if not data.startswith(signature):
+    raise SystemExit(1)
+offset = len(signature)
+header = None
+compressed = []
+ended = False
+while offset + 12 <= len(data):
+    length = struct.unpack(">I", data[offset:offset + 4])[0]
+    kind = data[offset + 4:offset + 8]
+    end = offset + 8 + length
+    if end + 4 > len(data):
+        raise SystemExit(1)
+    payload = data[offset + 8:end]
+    crc = struct.unpack(">I", data[end:end + 4])[0]
+    if (zlib.crc32(kind + payload) & 0xffffffff) != crc:
+        raise SystemExit(1)
+    if kind == b"IHDR":
+        if header is not None or length != 13:
+            raise SystemExit(1)
+        header = struct.unpack(">IIBBBBB", payload)
+    elif kind == b"IDAT":
+        compressed.append(payload)
+    elif kind == b"IEND":
+        if length != 0:
+            raise SystemExit(1)
+        ended = True
+        offset = end + 4
+        break
+    offset = end + 4
+expected = bytes([0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 255, 255, 255])
+if (not ended or offset != len(data) or header != (2, 2, 8, 2, 0, 0, 0) or zlib.decompress(b"".join(compressed)) != expected):
+    raise SystemExit(1)
+PY
+then
+	fail "Debug AAsset texture-upload probe PNG must be a valid 2x2 RGB fixture with the expected scanline bytes."
+fi
+grep -Fq 'if [[ "$mode" == release && "$asset_relative" == "textures/rgba8_upload_probe.png" ]]; then' scripts/build.sh || fail "The AAsset upload probe must be excluded from Release APK staging."
+
 [[ -f android/jni/Android.mk ]] || fail "android/jni/Android.mk is missing."
 [[ -f android/jni/Application.mk ]] || fail "android/jni/Application.mk is missing."
 [[ -f android/AndroidManifest.xml ]] || fail "android/AndroidManifest.xml is missing."
@@ -272,12 +319,42 @@ grep -Fq 'pending_texture_upload = texture' <<< "$texture_smoke_source" || fail 
 grep -Fq 'TEXTURE_UPLOAD_SMOKE status=success' <<< "$texture_smoke_source" || fail "Texture-upload smoke must report success to the app-owned log."
 grep -Fq 'TEXTURE_UPLOAD_SMOKE status=failed' <<< "$texture_smoke_source" || fail "Texture-upload smoke must report failure without claiming success."
 grep -Fq 'silk_android_debug_log_event(message)' <<< "$texture_smoke_source" || fail "Texture-upload smoke status must reach the app-owned Debug log."
+
+grep -B2 -F '#include "android_image_decode.h"' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The AImageDecoder dependency must be Debug-only in the Vulkan smoke."
+grep -B1 -F 'static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager *asset_manager)' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The AAsset decode/upload smoke must be Debug-only."
+texture_asset_smoke_source="$(sed -n '/^static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager \*asset_manager)/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+[[ -n "$texture_asset_smoke_source" ]] || fail "The Debug AAsset texture-upload smoke source is missing."
+grep -Fq 'textures/rgba8_upload_probe.png' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must use the fixed diagnostic PNG path."
+grep -Fq 'AAssetManager_open(asset_manager, asset_path, AASSET_MODE_BUFFER)' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must open its packaged asset through AAssetManager."
+grep -Fq 'AAsset_close(asset)' <<< "$texture_asset_smoke_source" || fail "The AAsset must be closed after decode and on every early exit."
+grep -Fq '.max_encoded_size_bytes = 4096u' <<< "$texture_asset_smoke_source" || fail "The AAsset decode smoke must enforce an encoded-byte limit."
+grep -Fq '.max_width = 2u' <<< "$texture_asset_smoke_source" || fail "The AAsset decode smoke must enforce a width limit."
+grep -Fq '.max_height = 2u' <<< "$texture_asset_smoke_source" || fail "The AAsset decode smoke must enforce a height limit."
+grep -Fq '.max_decoded_size_bytes = 64u' <<< "$texture_asset_smoke_source" || fail "The AAsset decode smoke must enforce a decoded-byte limit."
+grep -Fq 'silk_android_image_decode_asset(' <<< "$texture_asset_smoke_source" || fail "The AAsset smoke must exercise AImageDecoder through the bounded helper."
+grep -Fq 'decoded.has_alpha' <<< "$texture_asset_smoke_source" || fail "The diagnostic RGB fixture alpha contract must be checked."
+grep -Fq 'decoded.pixels_are_unpremultiplied' <<< "$texture_asset_smoke_source" || fail "The decoder straight-alpha contract must be checked."
+grep -Fq 'memcmp(decoded.pixels, expected_pixels, 8u)' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must validate decoded pixel content."
+grep -Fq 'silk_android_image_release(&decoded)' <<< "$texture_asset_smoke_source" || fail "The decoded CPU buffer must be released after synchronous upload returns."
+grep -Fq 'source.format = VK_FORMAT_R8G8B8A8_UNORM' <<< "$texture_asset_smoke_source" || fail "The diagnostic texture must use explicit raw-byte UNORM format."
+grep -Fq 'silk_vk_scene_texture_create(' <<< "$texture_asset_smoke_source" || fail "Decoded AAsset pixels must flow into the Vulkan texture upload owner."
+grep -Fq 'silk_vk_scene_texture_destroy(&texture)' <<< "$texture_asset_smoke_source" || fail "The Debug AAsset smoke must destroy the temporary image immediately."
+grep -Fq 'pending_texture_upload = texture' <<< "$texture_asset_smoke_source" || fail "Unresolved AAsset texture cleanup must retain the Vulkan owner."
+grep -Fq 'TEXTURE_ASSET_UPLOAD_SMOKE status=success' <<< "$texture_asset_smoke_source" || fail "The AAsset smoke must log success distinctly from the in-memory smoke."
+grep -Fq 'TEXTURE_ASSET_UPLOAD_SMOKE status=failed' <<< "$texture_asset_smoke_source" || fail "The AAsset smoke must log failures."
+grep -Fq 'TEXTURE_ASSET_UPLOAD_SMOKE status=blocked' src/renderer/vulkan/android_vulkan_smoke.c || fail "The AAsset smoke must report a pending-owner block."
+grep -Fq 'silk_android_debug_log_event(message)' <<< "$texture_asset_smoke_source" || fail "AAsset decode/upload status must reach the app-owned Debug log."
+if grep -Eq 'vkCreateSampler|vkCmdBindDescriptorSets|vkCmdDraw' <<< "$texture_asset_smoke_source"; then
+	fail "The diagnostic AAsset smoke must not create sampler/descriptors or issue draws."
+fi
+grep -B2 -F 'silk_android_vulkan_texture_asset_upload_smoke(asset_manager);' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The AAsset decode/upload smoke call must be Debug-only."
 grep -B1 -F 'silk_android_vulkan_texture_upload_smoke();' src/renderer/vulkan/android_vulkan_smoke.c | grep -Fq '#if SILK_DEBUG' || fail "The texture-upload smoke call must be Debug-only."
 device_create_line="$(grep -nF '!silk_android_vulkan_create_device()' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
 texture_smoke_call_line="$(grep -nF 'silk_android_vulkan_texture_upload_smoke();' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
+texture_asset_smoke_call_line="$(grep -nF 'silk_android_vulkan_texture_asset_upload_smoke(asset_manager);' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
 geometry_upload_line="$(grep -nF 'silk_vk_scene_gpu_geometry_create(' src/renderer/vulkan/android_vulkan_smoke.c | head -n 1 | cut -d: -f1)"
-[[ -n "$device_create_line" && -n "$texture_smoke_call_line" && -n "$geometry_upload_line" ]] || fail "Could not locate texture smoke/device/geometry initialization order."
-(( device_create_line < texture_smoke_call_line && texture_smoke_call_line < geometry_upload_line )) || fail "Texture-upload smoke must run after device creation and before scene GPU geometry initialization."
+[[ -n "$device_create_line" && -n "$texture_smoke_call_line" && -n "$texture_asset_smoke_call_line" && -n "$geometry_upload_line" ]] || fail "Could not locate texture smoke/device/geometry initialization order."
+(( device_create_line < texture_smoke_call_line && texture_smoke_call_line < texture_asset_smoke_call_line && texture_asset_smoke_call_line < geometry_upload_line )) || fail "In-memory and AAsset texture-upload smokes must run after device creation and before scene GPU geometry initialization."
 pending_texture_destroy_line="$(grep -nF '&silk_android_vulkan_smoke.pending_texture_upload);' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
 device_destroy_line="$(grep -nF 'vkDestroyDevice(silk_android_vulkan_smoke.device' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1)"
 [[ -n "$pending_texture_destroy_line" && -n "$device_destroy_line" ]] || fail "Could not locate pending texture owner/device destruction."

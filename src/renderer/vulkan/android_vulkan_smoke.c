@@ -28,6 +28,7 @@
 
 #if SILK_DEBUG
 #include "android_debug_log.h"
+#include "android_image_decode.h"
 #endif
 
 #define SILK_ANDROID_VULKAN_LOG_TAG "SilkVulkanSmoke"
@@ -223,6 +224,179 @@ static void silk_android_vulkan_texture_upload_smoke(void)
 			sizeof(message),
 			"TEXTURE_UPLOAD_SMOKE status=failed result=%d pending_cleanup=%d",
 			(int)result,
+			pending_cleanup);
+	}
+
+	if (written > 0 && (size_t)written < sizeof(message))
+		silk_android_debug_log_event(message);
+}
+#endif
+
+#if SILK_DEBUG
+static void silk_android_vulkan_texture_asset_upload_smoke(AAssetManager *asset_manager)
+{
+	static const char asset_path[] = "textures/rgba8_upload_probe.png";
+	static const uint8_t expected_pixels[16] = {
+		0xffu, 0x00u, 0x00u, 0xffu,
+		0x00u, 0xffu, 0x00u, 0xffu,
+		0x00u, 0x00u, 0xffu, 0xffu,
+		0xffu, 0xffu, 0xffu, 0xffu
+	};
+	const SilkAndroidImageDecodeLimits limits = {
+		.max_encoded_size_bytes = 4096u,
+		.max_width = 2u,
+		.max_height = 2u,
+		.max_decoded_size_bytes = 64u
+	};
+	AAsset *asset = NULL;
+	SilkAndroidDecodedImage decoded = {0};
+	SilkVkSceneTexturePixels source = {0};
+	SilkVkSceneTexture texture = {0};
+	SilkAndroidImageDecodeResult decode_result = SILK_ANDROID_IMAGE_DECODE_INVALID_ARGUMENT;
+	VkResult upload_result = VK_ERROR_INITIALIZATION_FAILED;
+	VkResult cleanup_result;
+	int decoder_status = 0;
+	int upload_attempted = 0;
+	int pending_cleanup = 0;
+	int32_t decoded_data_space = 0;
+	size_t decoded_row_stride = 0u;
+	const char *failure_stage = "asset-manager";
+	char message[224];
+	int written;
+
+	if (silk_android_vulkan_smoke.pending_texture_upload.device != VK_NULL_HANDLE)
+	{
+		__android_log_write(
+			ANDROID_LOG_WARN,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"AAsset texture-upload smoke cannot replace an existing pending owner.");
+		silk_android_debug_log_event(
+			"TEXTURE_ASSET_UPLOAD_SMOKE status=blocked reason=pending-owner");
+		return;
+	}
+
+	if (asset_manager == NULL)
+		goto cleanup;
+
+	asset = AAssetManager_open(asset_manager, asset_path, AASSET_MODE_BUFFER);
+	if (asset == NULL)
+	{
+		failure_stage = "asset-open";
+		goto cleanup;
+	}
+
+	decode_result = silk_android_image_decode_asset(asset, &limits, &decoded, &decoder_status);
+	AAsset_close(asset);
+	asset = NULL;
+	if (decode_result != SILK_ANDROID_IMAGE_DECODE_SUCCESS)
+	{
+		failure_stage = "image-decode";
+		goto cleanup;
+	}
+
+	failure_stage = "decoded-image-contract";
+	if (decoded.width != 2u ||
+		decoded.height != 2u ||
+		decoded.pixels == NULL ||
+		decoded.row_stride_bytes < 8u ||
+		decoded.row_stride_bytes > SIZE_MAX / 2u ||
+		decoded.pixel_size_bytes < decoded.row_stride_bytes * 2u ||
+		decoded.has_alpha ||
+		!decoded.pixels_are_unpremultiplied)
+	{
+		goto cleanup;
+	}
+
+	failure_stage = "decoded-pixel-values";
+	if (memcmp(decoded.pixels, expected_pixels, 8u) != 0 ||
+		memcmp(decoded.pixels + decoded.row_stride_bytes, expected_pixels + 8u, 8u) != 0)
+	{
+		goto cleanup;
+	}
+
+	decoded_data_space = decoded.data_space;
+	decoded_row_stride = decoded.row_stride_bytes;
+	source.pixels = decoded.pixels;
+	source.pixel_size_bytes = decoded.pixel_size_bytes;
+	source.row_stride_bytes = decoded.row_stride_bytes;
+	source.width = decoded.width;
+	source.height = decoded.height;
+	source.format = VK_FORMAT_R8G8B8A8_UNORM;
+
+	failure_stage = "vulkan-upload";
+	upload_attempted = 1;
+	upload_result = silk_vk_scene_texture_create(
+		silk_android_vulkan_smoke.physical_device,
+		silk_android_vulkan_smoke.device,
+		silk_android_vulkan_smoke.queue,
+		silk_android_vulkan_smoke.queue_family_index,
+		&source,
+		&texture);
+	if (upload_result != VK_SUCCESS)
+		goto cleanup;
+
+	failure_stage = "uploaded-image-contract";
+	if (texture.device == VK_NULL_HANDLE ||
+		texture.view == VK_NULL_HANDLE ||
+		texture.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+	{
+		upload_result = VK_ERROR_INITIALIZATION_FAILED;
+		goto cleanup;
+	}
+	failure_stage = NULL;
+
+cleanup:
+	if (asset != NULL)
+		AAsset_close(asset);
+	silk_android_image_release(&decoded);
+
+	if (texture.device != VK_NULL_HANDLE)
+	{
+		cleanup_result = silk_vk_scene_texture_destroy(&texture);
+		if (cleanup_result != VK_SUCCESS)
+		{
+			silk_android_vulkan_smoke.pending_texture_upload = texture;
+			texture = (SilkVkSceneTexture){0};
+			pending_cleanup = 1;
+			if (upload_result == VK_SUCCESS)
+			{
+				upload_result = cleanup_result;
+				failure_stage = "texture-cleanup";
+			}
+		}
+	}
+
+	if (upload_result == VK_SUCCESS && failure_stage == NULL && !pending_cleanup)
+	{
+		written = snprintf(
+			message,
+			sizeof(message),
+			"TEXTURE_ASSET_UPLOAD_SMOKE status=success extent=2x2 format=%d dataspace=%d row_stride=%zu",
+			(int)source.format,
+			(int)decoded_data_space,
+			decoded_row_stride);
+	}
+	else
+	{
+		__android_log_print(
+			ANDROID_LOG_WARN,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"AAsset texture-upload smoke failed at %s (decode=%d decoder=%d upload_attempted=%d vk=%d pending_cleanup=%d).",
+			failure_stage != NULL ? failure_stage : "unknown",
+			(int)decode_result,
+			decoder_status,
+			upload_attempted,
+			(int)upload_result,
+			pending_cleanup);
+		written = snprintf(
+			message,
+			sizeof(message),
+			"TEXTURE_ASSET_UPLOAD_SMOKE status=failed stage=%s decode=%d decoder=%d upload_attempted=%d vk=%d pending_cleanup=%d",
+			failure_stage != NULL ? failure_stage : "unknown",
+			(int)decode_result,
+			decoder_status,
+			upload_attempted,
+			(int)upload_result,
 			pending_cleanup);
 	}
 
@@ -2749,6 +2923,7 @@ static int silk_android_vulkan_smoke_create_internal(
 
 #if SILK_DEBUG
 	silk_android_vulkan_texture_upload_smoke();
+	silk_android_vulkan_texture_asset_upload_smoke(asset_manager);
 #endif
 
 	if (!silk_vk_scene_pack_geometry(scene_geometry, &packed_geometry))
