@@ -13,6 +13,8 @@
 
 ## 1. 狀態摘要
 
+> **最新狀態（2026-12-26）：**目前保存的 `tests/compile.log`（72 行，blob `db7a6f149db73629bd4b8efe315f634ef513faa2`）已記錄含 WSI／NativeActivity 診斷 source 的 Debug NDK compile/link、APK alignment、v3 signing 與 payload/ELF audit；`tests/debug.log`（225 行，blob `09fe26794ba9b3184f6a2e66604747e765c28672`）記錄裝置 renderer init、resize、HOSIERY／skirt drag、雙指 camera takeover，並於初始及 resize swapchain 記錄 `format=43 color_space=0`。log 終止於 `EXIT_CLEANUP_BEGIN`；依使用者說明的 Back＋工作列強制滑除流程，缺少 cleanup markers／`SESSION_END` 不作異常判定。這兩份 log 是本次 source-provenance patch 的前置證據，**不是**新 patch 的 build/device 驗證。最新狀態以本文末尾 §22.22 為準。
+
 本 branch 由指定的 Windows stable branch 建立。下方狀態表依 2026-12-26 的 source、使用者回報與目前保存的 tests/compile.log、tests/debug.log 更新。現存 compile.log（71 行；blob SHA `109c1473af8beb8c29058d979a69205e936252d2`）與 debug.log（271 行；blob SHA `17128512827c419dfae7f7e329b0dfb5431d0e4a`）是在 WSI sRGB selector source commit 之後保存的：前者記錄 Vulkan native source compile/link、Debug APK alignment、v3 signing 與 ELF/payload audit 成功；後者記錄 renderer 在 window init 與 resize 後初始化，以及 HOSIERY/skirt drag、camera gesture takeover 與 pause/stop/destroy。使用者另回報 Debug build 成功且手機上既有畫面功能正常。兩份 log 均未保存 numeric swapchain format/colorSpace，debug.log 亦未出現 SESSION_END；這不等同判定 app 異常。本輪只改 Debug-only 診斷程式與文件，不改寫這兩份既有測試 log 或實機圖片。
 
 | 工作項目 | 狀態 | 說明 |
@@ -2017,3 +2019,25 @@ CPU scene、solver、derived data、input/picking、camera、C/GLSL/SPIR-V ABI�
 - 此對話環境沒有 repository working tree、指定 MSYS2 CLANG64／pinned NDK+SDK，亦沒有連接 adb device；因此沒有執行 environment checker、host regressions、NDK Debug/Release build、APK install 或實機測試。
 - 目前保存的 71-line compile log 與 271-line device log 是本次 Debug-only logger patch 之前的 evidence；不將它們冒充為新 diagnostic code 的驗證。
 - 沒有改寫 `tests/compile.log`、`tests/debug.log` 或實機圖片。下一次手機驗證應檢查 `SWAPCHAIN_OUTPUT_CONTRACT format=... color_space=...`、三個 cleanup markers 與最後的 `SESSION_END`；若缺少其中一段，再依最後一個 marker 縮小調查範圍。
+
+## 22.22 Debug APK source revision and working-tree provenance (2026-12-26)
+
+### Change
+
+- `scripts/build.sh` now reads the exact 40-hex Git `HEAD` commit before the build and checks `git status --porcelain --untracked-files=all`. It records the source revision plus a `clean`／`dirty` working-tree state; it does not copy changed-file names or local content into the APK.
+- Both Windows/MSYS2 and Linux `ndk-build` paths receive `SILK_BUILD_REVISION` and `SILK_BUILD_TREE_STATE`. Per-variant `build-config.txt` records both values so the package build record and APK diagnostics agree.
+- `android/jni/Android.mk` passes these values as C string macros only in the Debug target. Release omits the Debug logger and does not acquire these metadata strings.
+- `src/platform/android/android_debug_log.c` writes `Build revision=` and `Build tree state=` into the app-owned log header before `SESSION_BEGIN`. Direct/manual ndk-build invocation without the variables reports `unknown`.
+- `scripts/check_android_env.sh` statically requires source capture, both ndk-build arguments, build-config fields, Debug compile definitions and device-log fields.
+
+### Recursive impact review
+
+- Revision capture occurs after the `clean` early exit and before Android environment preflight. It therefore applies to actual Debug／Release builds, not cleanup.
+- The tree state is sampled once and passed unchanged through both host-specific ndk-build branches. It does not alter source selection, compiler optimization, ABI, API level, shader compilation, native link inputs, package metadata, assets, signing or output paths.
+- Only the Debug logger translation unit consumes the macros. The Release branch still defines `SILK_DEBUG=0`, excludes `android_debug_log.c`, and gains no Debug logger dependency.
+- The app-owned log format adds two `%s` fields with corresponding arguments in the same `fprintf`; no new file, Android permission, JNI call, runtime allocation, synchronization or per-frame operation is introduced.
+- The checker additions are static source assertions, not proof that Git, ndk-build or the APK works at runtime.
+
+### Verification boundary
+
+The preceding 72-line `tests/compile.log` and 225-line `tests/debug.log` verify the earlier WSI／teardown-diagnostic source snapshot, not this provenance patch. They remain unchanged. This GitHub editing environment has no checked-out working tree, pinned MSYS2 CLANG64／NDK／SDK or connected adb device. The provenance patch has therefore **not** had `bash -n`, `scripts/check_android_env.sh`, host regression, NDK Debug／Release, APK install or device verification here. Do not mark it PASS until a build is rerun from the new commit and the new app-owned log header is inspected.

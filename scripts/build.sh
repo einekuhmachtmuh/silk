@@ -37,6 +37,26 @@ if [[ "$mode" == clean ]]; then
 	exit 0
 fi
 
+BUILD_PHASE="source revision and working-tree provenance"
+command -v git >/dev/null 2>&1 || {
+	echo "[android-build] ERROR phase=$BUILD_PHASE: git is required to identify the source revision." >&2
+	exit 2
+}
+source_revision="$(git -C "$repo_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null)" || {
+	echo "[android-build] ERROR phase=$BUILD_PHASE: repository HEAD is unavailable." >&2
+	exit 2
+}
+[[ "$source_revision" =~ ^[0-9a-f]{40}$ ]] || {
+	echo "[android-build] ERROR phase=$BUILD_PHASE: invalid Git commit SHA." >&2
+	exit 2
+}
+source_tree_status="$(git -C "$repo_root" status --porcelain --untracked-files=all)" || {
+	echo "[android-build] ERROR phase=$BUILD_PHASE: cannot inspect the working tree." >&2
+	exit 2
+}
+if [[ -n "$source_tree_status" ]]; then source_tree_state=dirty; else source_tree_state=clean; fi
+echo "[android-build] source revision=$source_revision; working tree=$source_tree_state"
+
 BUILD_PHASE="Android environment and project preflight"
 echo "[android-build] phase=$BUILD_PHASE"
 bash scripts/check_android_env.sh --build
@@ -114,6 +134,8 @@ run_ndk_build() {
 	local output_root="$1"
 	local ndk_debug="$2"
 	local silk_debug="$3"
+	local source_revision="$4"
+	local source_tree_state="$5"
 	local ndk_root
 	local project_dir="$repo_root/android"
 	local object_dir="$output_root/obj"
@@ -144,6 +166,8 @@ run_ndk_build() {
 			"NDK_LIBS_OUT=$library_dir" \
 			"NDK_DEBUG=$ndk_debug" \
 			"SILK_DEBUG=$silk_debug" \
+			"SILK_BUILD_REVISION=$source_revision" \
+			"SILK_BUILD_TREE_STATE=$source_tree_state" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
 			"${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
@@ -161,6 +185,8 @@ run_ndk_build() {
 			"NDK_LIBS_OUT=$library_dir" \
 			"NDK_DEBUG=$ndk_debug" \
 			"SILK_DEBUG=$silk_debug" \
+			"SILK_BUILD_REVISION=$source_revision" \
+			"SILK_BUILD_TREE_STATE=$source_tree_state" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
 			"${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
@@ -229,9 +255,10 @@ ndk_jobs="${SILK_BUILD_JOBS:-1}"
 output_root="$repo_root/build/android/$mode"
 package_root="$repo_root/build/package/$mode"
 mkdir -p "$package_root" "$repo_root/dist"
-printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nNDK_C_OPTIMIZATION=-O3\nNDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS\nSILK_NDK_VERBOSE=%s\nNDK_BUILD_JOBS=%s\nSILK_BUILD_TESTS=0\n' \
-	"$mode" "$host_kind" "$android_application_id" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" \
+printf 'mode=%s\nhost=%s\nsource_revision=%s\nsource_tree_state=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nNDK_C_OPTIMIZATION=-O3\nNDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS\nSILK_NDK_VERBOSE=%s\nNDK_BUILD_JOBS=%s\nSILK_BUILD_TESTS=0\n' \
+	"$mode" "$host_kind" "$source_revision" "$source_tree_state" "$android_application_id" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" \
 	"$android_abi" "$android_min_sdk" "$android_target_sdk" "$version_code" "$version_name" "$silk_debug" "$ndk_verbose" "$ndk_jobs" > "$package_root/build-config.txt"
+echo "[android-build] source revision=$source_revision; working tree=$source_tree_state"
 echo "[android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)"
 echo "[android-build] NDK parallel jobs: $ndk_jobs (serial default)"
 echo "[android-build] Full NDK stdout/stderr: $output_root/ndk/ndk-build.log"
@@ -246,7 +273,7 @@ bash scripts/build_vulkan_shaders.sh "$shader_output"
 
 BUILD_PHASE="NDK native compilation and linking"
 echo "[android-build] phase=$BUILD_PHASE"
-run_ndk_build "$output_root/ndk" "$ndk_debug" "$silk_debug"
+run_ndk_build "$output_root/ndk" "$ndk_debug" "$silk_debug" "$source_revision" "$source_tree_state"
 native_library="$output_root/ndk/libs/$android_abi/libsilk_android.so"
 BUILD_PHASE="native library output verification"
 [[ -f "$native_library" ]] || { echo "ndk-build did not produce: $native_library" >&2; exit 1; }

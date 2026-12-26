@@ -1643,3 +1643,31 @@ This environment has no target MSYS2 CLANG64/NDK/SDK checkout or connected
 Android device, so the updated checker, host regressions, Debug/Release APKs
 and device logger output have not been executed here. Preserve the saved test
 logs until new build and device runs actually produce replacement evidence.
+
+## 22.22 Debug build source provenance
+
+### Build capture and propagation
+
+`scripts/build.sh` performs the following before Android environment validation:
+
+1. Require `git` and obtain `git rev-parse --verify 'HEAD^{commit}'`; accept only a 40-character lowercase hexadecimal commit ID.
+2. Read `git status --porcelain --untracked-files=all`; retain only `clean` or `dirty`, not the status output itself.
+3. Write `source_revision` and `source_tree_state` into the per-variant `build-config.txt`.
+4. Pass `SILK_BUILD_REVISION` and `SILK_BUILD_TREE_STATE` to the platform-specific `ndk-build` invocation.
+
+`Android.mk` supplies `unknown` defaults for direct invocation. The `SILK_DEBUG=1` branch quotes both values as C string macros. The Release branch does not compile `android_debug_log.c` and does not need the metadata.
+
+### Device log contract
+
+The Debug logger adds the following header fields:
+
+- `Build revision=<40-hex Git commit>`
+- `Build tree state=clean|dirty|unknown`
+
+They are written by `silk_android_debug_write_system_info` before the existing `SESSION_BEGIN` event. No local diff, changed-path list, secret or credential is written. A `dirty` marker warns that the commit alone is insufficient to reproduce the exact source; it is not a substitute for preserving the user's working tree.
+
+### Failure and test contract
+
+A missing Git executable, unresolved `HEAD`, malformed commit ID, or failed `git status` aborts the build with a phase-specific error before compilation. The environment checker requires the propagation and logger fields. This static check cannot validate make／Clang quoting; the actual NDK Debug build must confirm that the recorded fields contain the intended string values. Release build must also be rerun to ensure the Debug-only source remains excluded.
+
+This revision does not alter NativeActivity lifecycle, event-loop teardown, Vulkan ownership／synchronization, scene ABI, GLSL／SPIR-V interfaces, CPU simulation, touch ownership, assets or renderer execution. Saved device/build logs from the parent revision are not verification for these new source changes.

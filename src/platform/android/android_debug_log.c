@@ -22,6 +22,14 @@
 #define SILK_ANDROID_LOG_TAG "SilkNative"
 #define SILK_ANDROID_DEBUG_LOG_PATH "/storage/emulated/0/debug.log"
 
+#ifndef SILK_BUILD_REVISION
+#define SILK_BUILD_REVISION "unknown"
+#endif
+
+#ifndef SILK_BUILD_TREE_STATE
+#define SILK_BUILD_TREE_STATE "unknown"
+#endif
+
 static int silk_android_debug_clear_exception(JNIEnv *env, const char *operation)
 {
 	if (!(*env)->ExceptionCheck(env))
@@ -707,8 +715,10 @@ static void silk_android_debug_write_system_info(JNIEnv *env, FILE *file, ANativ
 
 	fprintf(
 		file,
-		"Log path=%s\nBuild mode=Debug\nNativeActivity sdkVersion=%d\n",
+		"Log path=%s\nBuild mode=Debug\nBuild revision=%s\nBuild tree state=%s\nNativeActivity sdkVersion=%d\n",
 		SILK_ANDROID_DEBUG_LOG_PATH,
+		SILK_BUILD_REVISION,
+		SILK_BUILD_TREE_STATE,
 		activity != NULL ? activity->sdkVersion : -1);
 	silk_android_debug_write_android_info(env, file);
 

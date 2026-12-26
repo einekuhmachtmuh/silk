@@ -776,3 +776,11 @@ Two observability gaps remain in that saved session: the numeric swapchain forma
 The next Debug-only diagnostic slice writes `SWAPCHAIN_OUTPUT_CONTRACT format=... color_space=...` to the app-owned log after successful swapchain creation. It also records the exit reason and markers after the Vulkan destroy call, jobs-shutdown block and core-destroy block, leaving the existing `SESSION_END` call last. The markers indicate that each call/block returned; they do not assert that every underlying destroy operation succeeded. The environment checker validates the logger and marker ordering.
 
 This diagnostic-only source update does not change Vulkan selection, resource ownership, frame synchronization, rendering, shader code, ABI, simulation, touch input or Release behavior. Its own Debug/Release build and device verification are still pending; the currently saved logs predate this new diagnostic source. Keep the existing logs unchanged until actual new runs are captured.
+
+## 32. Debug build source provenance
+
+Every Debug／Release build must identify the source snapshot separately from toolchain and package settings. `scripts/build.sh` captures the exact Git `HEAD` commit and whether the working tree is `clean` or `dirty` before starting the build. The same values are written to `build-config.txt`; Debug ndk-build receives them as compile-time string macros, and the app-owned `debug.log` header records them before `SESSION_BEGIN`. If a direct ndk-build call omits the variables, the logger reports `unknown`.
+
+The working-tree marker is deliberately coarse: `clean` means no tracked or untracked changes were reported by `git status --porcelain --untracked-files=all` at the capture point; `dirty` means one or more were present. It does not serialize the diff or claim that a dirty build can be reconstructed from the commit alone. This metadata is diagnostic provenance, not a build cache key or source-integrity guarantee.
+
+The source-provenance addition does not change the NDK target, ABI, Android API level, optimization flags, shader pipeline, APK package/signing flow or Release runtime. Static checker assertions are necessary but do not substitute for a fresh Debug／Release build and device-log inspection.
