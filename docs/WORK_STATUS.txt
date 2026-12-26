@@ -2,7 +2,7 @@ SILK D3D12 工作狀態快取
 更新日期：2026-12-26（Asia/Taipei）
 Repository：einekuhmachtmuh/silk
 工作分支：native-d3d12-rtx4060-dev
-本次狀態基準 HEAD：9296fbe4373070e2ad9e684c04090e694d026786
+工作起始 HEAD：9296fbe4373070e2ad9e684c04090e694d026786\n最新程式碼／測試 commit：31fd4b795ea974b67bb5d638e4a19a779a31805d
 D3D11 移植來源：native-d3d11-stable-0.0
 Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 
@@ -27,15 +27,15 @@ Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 - HEAD 9296fbe4373070e2ad9e684c04090e694d026786；該 commit 只將 IMPLEMENT_DETAIL §14 明確標示為 historical foundation branch mapping。
 - 前一份 LAST_WORK_REPORT 的起始 HEAD 及本 WORK_STATUS 記載的 6b2ccba 是過期快取；本次以 branch HEAD 和目前檔案為準。
 - Phase 1 已有 profile、leg cross-section、pelvic／half-pelvis、thighSurface、periodic cutHeight 與 232 checks。
-- HTML L39372-L39394 的下一個 source slice：saddleFloor、courseOffset、courseHeight、courseAtHeight；後續才是 legAzimuth／archOffsets、legPoint／legSectionPoint。
+- HTML L39371-L39396 的 saddleFloor／course mapping slice 已完成；下一個依賴為 legAzimuth／archOffsets、獨立 inguinalRecess 與 seat/fold fields，再進入 legPoint／legSectionPoint。
 - stable geometry.c 對應功能包括 sample_saddle_floor、sample_leg_course_offset、sample_tights_course 的 course-height correction；target 應依 HTML 行為建立獨立純 C scalar API，不移植 D3D11 resource／API。
 
 本次已完成的程式切片
 - `src/geometry.c`：新增 double-intermediate smoothstep／course-height helper，以及 saddle-floor、course-offset、course-height、course-at-height 四個純 C scalar APIs。
 - `src/geometry.h`：公開上述四個 API；未引入 D3D11 resource 或 D3D12 renderer dependency。
-- `tests/geometry_curve_test.c`：新增 24 個固定輸出 fixtures、14 個 invalid-input／null-output checks；原有 cutHeight fixtures 保持不變。預期累計 270 checks，仍以 CI 原始輸出為準。
+- `tests/geometry_curve_test.c`：新增 24 個固定輸出 fixtures、14 個 invalid-input／null-output checks；原有 cutHeight fixtures 保持不變。累計 270 checks，workflow #842 原始 log 已確認全數通過。
 - source commits：`bb5e9f7`（geometry）、`26945f3`（header）、`31fd4b7`（tests）。
-- Windows UCRT64 workflow #842（run ID `51909420243`，head `31fd4b795ea974b67bb5d638e4a19a779a31805d`）已觸發，目前尚在 MSYS2 setup；測試及 Release／Debug package 結果待確認。
+- Windows UCRT64 workflow [#842](https://github.com/einekuhmachtmuh/silk/actions/runs/51909420243) 全部成功：270 geometry checks、Release／Debug build、PE subsystem／runtime import verification、兩個 artifact uploads。CI 不啟動 D3D12 application。
 
 後續工作
 1. 取得並核對 workflow #842 的 test／Release／Debug 結果；失敗時先修正再重跑。
