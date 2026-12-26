@@ -333,6 +333,8 @@ Z &= k\int \bar L_{o,p}(\lambda)\bar z(\lambda)\,d\lambda.
 \]
 再依選定 RGB primaries、white point、transfer function 轉換至 display RGB。可用少量 spectral basis/bands 近似完整光譜，但要用目標樣本在不同照明與方向下的量測驗證；不能把某一張照片的 RGB 直接當成 wavelength-independent reflectance。
 
+此處的 (k) 必須依採用的 absolute/relative colorimetric convention 固定；若要求 photometric luminance，還要明確處理 (683\ \mathrm{lm/W}) 的 luminous efficacy scaling。不可把 (k) 當成任意的材質顏色調參量。
+
 ### 7.6 參數可識別性與實驗需求
 
 單張照片無法唯一決定 \(\phi_{\mathrm{pore}}\)、yarn reflectance、yarn transmission、illumination spectrum、exposure、skin/backing radiance 及 camera response。這是 inverse problem 的 non-identifiability，而非單純缺少更高解析圖片。
@@ -365,3 +367,10 @@ Z &= k\int \bar L_{o,p}(\lambda)\bar z(\lambda)\,d\lambda.
 
 - ref/TEXTURES_SEARCH.md: undefined
 - docs/android/WORK_STATUS.md: undefined
+
+
+### 8.2 後續 metadata 修正 commits
+
+- ref/TEXTURES_SEARCH.md author-metadata qualification: 808886015693129840ca73111c86fad0ce31fd04
+- docs/LAST_WORK_REPORT.md author-metadata qualification: d5c63424ec685a0987223a770c81d6aa0159bd04
+- docs/android/WORK_STATUS.md author-metadata qualification: fabe8930609b2be120c3720bf36e5adc1b1c0ca5
