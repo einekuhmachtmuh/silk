@@ -34,6 +34,8 @@ SilkAndroidImageDecodeResult silk_android_image_decode_asset(
 		*decoder_status = ANDROID_IMAGE_DECODER_SUCCESS;
 	if (asset == NULL || limits == NULL || image == NULL)
 		return SILK_ANDROID_IMAGE_DECODE_INVALID_ARGUMENT;
+	if (image->pixels != NULL)
+		return SILK_ANDROID_IMAGE_DECODE_INVALID_ARGUMENT;
 	if (limits->max_encoded_size_bytes == 0u ||
 		limits->max_width == 0u ||
 		limits->max_height == 0u ||
