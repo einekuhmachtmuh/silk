@@ -1,6 +1,6 @@
 # D3D11 stable → D3D12 migration map
 
-更新日期：2026-12-25  
+更新日期：2026-12-26  
 Target branch：native-d3d12-rtx4060-dev  
 Source branch：native-d3d11-stable-0.0  
 Source commit audited：cb28dc3794276cbf51f3bd3097770eae7a1afab1  
@@ -32,11 +32,11 @@ Target Makefile currently compiles src/debug.c, src/main.c, src/renderer.c and s
 | Area | Target state |
 |---|---|
 | Build/package | scripts/build.sh is the supported entry; UCRT64 Release／Debug CI records exist. |
-| Geometry | Profile／pelvis／thigh and periodic cut-height scalar APIs; 232 function-oracle／invalid-input checks. No complete mesh or scene. |
+| Geometry | Profile／pelvis／thigh、periodic cut-height 與 saddle/course mapping scalar APIs；270 function-oracle／invalid-input checks 已通過 Windows UCRT64 workflow #842。No complete mesh or scene. |
 | Renderer | D3D12 bootstrap and clear／Present only; no graphics PSO, scene draw, shader loading, texture upload or simulation. |
 | Other runtime systems | No target scene, camera, Picking, stocking, skirt, body pose, jobs, resource loader, wool generator or pointer interaction layer yet. |
 | HLSL | No target shaders/ source at this audit. |
-| tests/debug.log | Present; RTX 4060 Laptop／FL 12_2／SM 6.5 logged. Timing scope is clear／Present bootstrap host QPC and may include fence wait／Present; it is not a scene GPU timestamp. |
+| tests/debug.log | Present; RTX 4060 Laptop／FL 12_2／SM 6.5 logged. `frame_loop_wall` includes resize-if-any plus renderer draw; `renderer_draw_wall` includes fence wait, command recording／submission, clear, Present and queue Signal. Both are clear-only bootstrap host QPC, not GPU timestamps or scene timings. |
 | tests/compile.log | Absent on target branch. |
 
 ## 3. Active source module map
@@ -120,6 +120,7 @@ Stable tests/debug.log records D3D11 FL11_1 startup, worker pool and scene initi
 
 | Stable evidence | Target action | D3D12 acceptance |
 |---|---|---|
+| Target Phase 1 geometry | `src/geometry.c`／`src/geometry.h` and `tests/geometry_curve_test.c`; includes saddleFloor／courseOffset／courseHeight／courseAtHeight. | Windows UCRT64 workflow #842 reports 270 checks passed; does not validate mesh／scene／D3D12 draw. |
 | tests/math_test.c | Retain deterministic oracles and trajectory comparisons. | Assertions plus per-step numeric diffs and documented tolerance. |
 | tests/jobs_test.c | Port range/fallback/failure-barrier tests if CPU pool remains. | Deterministic completion; no race/deadlock. |
 | tests/wool_test.c | Retain deterministic procedural texture oracle. | Pixel/hash equality or explicit justified conversion delta. |
