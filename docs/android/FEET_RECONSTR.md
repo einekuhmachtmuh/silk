@@ -14,13 +14,13 @@
 
 主要結論如下：
 
-1. **現有專案沒有足部幾何。**目前腿部 profile 與 hosiery chart 的最低端位於 body-local y=0；沒有前足、足底、後跟、五趾或趾甲的獨立幾何。此處只能作為待設計的 ankle-to-foot boundary，不能當成完整踝部解剖模型。
-2. **跨部位重建確實存在，但證據不支持 calf-only 的精細足部重建。**全身 shape prior、partial-body completion、allometry 和 conditional regression 能推估被遮蔽區域或人口統計上的平均關係；但足部研究中，直接由少量個人特徵或足部量測預測完整足形的研究比例仍低。2024 年方法學回顧納入 73 篇研究，其中 8 篇（11%）執行此類預測，最常見方法為 multiple linear regression。[1]
-3. **足部本身的觀測遠比小腿形狀更有辨識力。**足部專屬 SSM、兩個足部 silhouette、3D foot scan、homologous landmarks 與 template fitting 均有已發表方法；這些方法輸入的是足部資料，而不是只有小腿。
-4. **足部表面與內部骨骼應分層。**若首要目標是靜態顯示和褲襪貼合，應先完成 external foot surface；只有需要 toe articulation、load transfer、碰撞或生物力學時，才增加完整骨骼／joint model。足部骨 SSM 可作內部結構先驗，不能替代皮膚表面模型。[3][5][6][10]
-5. **趾甲須有獨立局部參數。**Hallux nail 的研究顯示 nail plate、distal phalanx、matrix／subungual structures 之間有關係，但趾甲的橫向曲率並非完全由 underlying phalanx 決定。足部 SSM 或 toe bone shape 不能自動決定每片 nail plate。[12][13]
-6. **褲襪必須是包覆足部的連續表面。**應將 foot hosiery chart 接到現有 ankle boundary，保持連續 coverage、course／wale 方向、週期 seam 與 contact；不能用一個不相連的 toe cap 或鞋狀物件代替。2026 年 cloth-simulation foot remeshing 論文可作為 topology-preserving template fitting 的方法參考，但其 cloth stiffness 明確是 virtual parameters，不是實際紡織材料性質，不能拿來設定本專案 120D 褲襪。[11]
-7. **不應把 120D、elastic=65 或 shader coverage heuristic 換算成未量測的布料厚度、孔隙率、透光率或力學常數。**這些參數仍受既有 hosiery research 文件的限制。
+1. **現有專案沒有足部幾何**。目前腿部 profile 與 hosiery chart 的最低端位於 body-local y=0；沒有前足、足底、後跟、五趾或趾甲的獨立幾何。此處只能作為待設計的 ankle-to-foot boundary，不能當成完整踝部解剖模型。
+2. **跨部位重建確實存在，但證據不支持 calf-only 的精細足部重建**。全身 shape prior、partial-body completion、allometry 和 conditional regression 能推估被遮蔽區域或人口統計上的平均關係；但足部研究中，直接由少量個人特徵或足部量測預測完整足形的研究比例仍低。2024 年方法學回顧納入 73 篇研究，其中 8 篇（11%）執行此類預測，最常見方法為 multiple linear regression。[1]
+3. **足部本身的觀測遠比小腿形狀更有辨識力**。足部專屬 SSM、兩個足部 silhouette、3D foot scan、homologous landmarks 與 template fitting 均有已發表方法；這些方法輸入的是足部資料，而不是只有小腿。
+4. **足部表面與內部骨骼應分層**。若首要目標是靜態顯示和褲襪貼合，應先完成 external foot surface；只有需要 toe articulation、load transfer、碰撞或生物力學時，才增加完整骨骼／joint model。足部骨 SSM 可作內部結構先驗，不能替代皮膚表面模型。[3][5][6][10]
+5. **趾甲須有獨立局部參數**。Hallux nail 的研究顯示 nail plate、distal phalanx、matrix／subungual structures 之間有關係，但趾甲的橫向曲率並非完全由 underlying phalanx 決定。足部 SSM 或 toe bone shape 不能自動決定每片 nail plate。[12][13]
+6. **褲襪必須是包覆足部的連續表面**。應將 foot hosiery chart 接到現有 ankle boundary，保持連續 coverage、course／wale 方向、週期 seam 與 contact；不能用一個不相連的 toe cap 或鞋狀物件代替。2026 年 cloth-simulation foot remeshing 論文可作為 topology-preserving template fitting 的方法參考，但其 cloth stiffness 明確是 virtual parameters，不是實際紡織材料性質，不能拿來設定本專案 120D 褲襪。[11]
+7. **不應把 120D、elastic=65 或 shader coverage heuristic 換算成未量測的布料厚度、孔隙率、透光率或力學常數**。這些參數仍受既有 hosiery research 文件的限制。
 
 推薦順序：先建立 bare-foot surface template 與 ankle seam；再建立足部 SSM／partial-foot fitting；完成五趾與 nail-unit 幾何；最後建立與 skin surface 分離但在 ankle ring 拓樸連續的 hosiery foot shell。若沒有任何足部觀測，先產生可調整的 stylized population prior，並保留低 confidence 標記。
 
@@ -80,9 +80,9 @@
 
 對足部建模有三項重要限制：
 
-1. **現有 U/V chart 是腿部／rise 參數化，不是足部參數化。**不要將 y=0 以下直接按同一個圓柱截面往前延伸，否則足底與腳背會錯誤地維持在 leg tube 的截面拓樸。
-2. **Physical topology 和 UV chart copies 是不同概念。**rise 已展示同一個 physical stitch 可以在多個 UV chart 有 copies；足部與腿部交界也要保留這種區分。
-3. **rest wale 是方向場，不只是 UV。**原始 source 由相鄰 V rows 計算 restWale，rise 再建立 riseWeave。foot chart 必須有自己的 surface-tangent mapping，並在 ankle seam 連續接上既有方向場。
+1. **現有 U/V chart 是腿部／rise 參數化，不是足部參數化**。不要將 y=0 以下直接按同一個圓柱截面往前延伸，否則足底與腳背會錯誤地維持在 leg tube 的截面拓樸。
+2. **Physical topology 和 UV chart copies 是不同概念**。rise 已展示同一個 physical stitch 可以在多個 UV chart 有 copies；足部與腿部交界也要保留這種區分。
+3. **rest wale 是方向場，不只是 UV**。原始 source 由相鄰 V rows 計算 restWale，rise 再建立 riseWeave。foot chart 必須有自己的 surface-tangent mapping，並在 ankle seam 連續接上既有方向場。
 
 來源：[silk.html tightsGeometry／createLeg／riseStitches／joinKnitNormals](../../silk.html#L39540-L39886)，[SILK_REF.md §3 身體、絲襪與 rise seam](legacy/SILK_REF.md#L92-L112)。
 
@@ -112,15 +112,15 @@ SMPL-X 是另一種全身模型：使用大量 3D scans 建立 body、hands、fa
 
 足部專屬研究比 calf-only inference 直接得多。
 
-**SSM + internal bone FFD。**Xiang 等人使用 50 位男性的 external foot surface scans 建立 PCA-based SSM；前 10 個 principal components 描述 85% 的樣本形狀變異。SSM 所生成的 foot surface 再透過 free-form deformation（FFD）推動 internal bone geometries。研究用 3 個未在訓練集內的個案比較，得到 soft-tissue Dice 0.92±0.01、Hausdorff distance 2.2±0.19 mm、RMSE 2.95±0.23 mm；bone Dice 0.84±0.03、Hausdorff distance 1.83±0.1 mm、RMSE 2.36±0.12 mm。[5]
+**SSM + internal bone FFD**。Xiang 等人使用 50 位男性的 external foot surface scans 建立 PCA-based SSM；前 10 個 principal components 描述 85% 的樣本形狀變異。SSM 所生成的 foot surface 再透過 free-form deformation（FFD）推動 internal bone geometries。研究用 3 個未在訓練集內的個案比較，得到 soft-tissue Dice 0.92±0.01、Hausdorff distance 2.2±0.19 mm、RMSE 2.95±0.23 mm；bone Dice 0.84±0.03、Hausdorff distance 1.83±0.1 mm、RMSE 2.36±0.12 mm。[5]
 
 這是本專案最值得借用的 architecture：先由 external foot surface SSM 建立整體表面，再由該表面去約束骨骼，而不是從小腿直接推論 30 個局部骨骼。其限制也要保留：來源 training group 是 50 位男性，held-out validation 是 3 個模型；不能直接宣稱對任意性別、年齡或足型都有相同精度。
 
-**Foot-bone SSM。**Grant 等人建立 first metatarsal、midfoot、calcaneus、talus 等 functional bone segments 的 SSM，並比較完整 segmentation 與 sparse anatomical data 的 reconstruction。完整 segmentation 的 mean Jaccard index 為 0.77–0.89、RMSE 為 0.88–1.17 mm；sparse anatomical data 的 mean Jaccard index 降至 0.67–0.83、RMSE 為 1.21–1.66 mm。研究顯示稀疏 landmarks 可以約束部分骨骼，但精度不及完整 segmentation。[3]
+**Foot-bone SSM**。Grant 等人建立 first metatarsal、midfoot、calcaneus、talus 等 functional bone segments 的 SSM，並比較完整 segmentation 與 sparse anatomical data 的 reconstruction。完整 segmentation 的 mean Jaccard index 為 0.77–0.89、RMSE 為 0.88–1.17 mm；sparse anatomical data 的 mean Jaccard index 降至 0.67–0.83、RMSE 為 1.21–1.66 mm。研究顯示稀疏 landmarks 可以約束部分骨骼，但精度不及完整 segmentation。[3]
 
 這些 bone models 適合用作 internal skeleton prior、joint placement 或碰撞參考；它們不是包含 skin、nail、足底脂肪墊與 hosiery 的 external mesh。公開資料集提供 first metatarsal、midfoot、calcaneus、talus 的 MRI-segmented STL，並未提供完整 skin surface、五片趾甲或 hosiery data。[3]
 
-**由足部 silhouettes 預測 3D foot。**Wu 等人使用 80 人的 3D foot scans 作 training、另 20 人作 testing；將 3D shape 以 elliptical Fourier analysis（EFA）和 PCA 表示，再以 two 2D foot silhouettes 作線性 regression input。論文報告的 mean error 為 1.21–1.27 mm。[2]
+**由足部 silhouettes 預測 3D foot**。Wu 等人使用 80 人的 3D foot scans 作 training、另 20 人作 testing；將 3D shape 以 elliptical Fourier analysis（EFA）和 PCA 表示，再以 two 2D foot silhouettes 作線性 regression input。論文報告的 mean error 為 1.21–1.27 mm。[2]
 
 這個方法的關鍵並不是「兩張照片可重建任意 3D 物體」，而是模型在 foot-specific training set 上學到 silhouette-to-foot-shape relationship。輸入已包含足部輪廓，因此不能把其精度外推到只有 calf scan 的情況。
 
@@ -139,7 +139,7 @@ Domjanic 等人以 83 位成年女性的 footprints 建立 85 個 landmarks／se
 - 不能只從 calf width 推出 medial arch、forefoot width、toe splay、hallux angle、second-toe length 或 nail curvature。
 - 即使有足長，仍不能唯一決定足弓、足底厚度、toe proportions 或 nail shape。
 
-**本研究的證據判斷：**在本次查核的 peer-reviewed literature 中，沒有找到能證明「只輸入小腿 3D geometry，就能準確恢復個體完整 foot surface、五趾和 toenails」的方法。這不等於未來不可能建立 conditional model；它表示必須先有同一批個體的 paired lower-leg／foot scan data，訓練並驗證 conditional prior，且不得把其他輸入條件的研究精度套用到 calf-only 場景。
+**本研究的證據判斷**：在本次查核的 peer-reviewed literature 中，沒有找到能證明「只輸入小腿 3D geometry，就能準確恢復個體完整 foot surface、五趾和 toenails」的方法。這不等於未來不可能建立 conditional model；它表示必須先有同一批個體的 paired lower-leg／foot scan data，訓練並驗證 conditional prior，且不得把其他輸入條件的研究精度套用到 calf-only 場景。
 
 ### 3.4 Template fitting 與 topology-preserving remeshing
 
