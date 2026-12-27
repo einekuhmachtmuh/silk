@@ -33,7 +33,7 @@
 - 57 個反斜線緊接 ASCII 標點的 control-symbol occurrences，包含細空格及集合大括號；依規則分別改為命名命令 thinspace、lbrace、rbrace，並在命令後保留空格。
 - 36 個一般美元符號 inline math delimiters；改為 repository 統一的反引號 inline math 形式。
 - 28 個 multiline display math blocks；將每個 block 內的公式 source 合併到單一實體行，保留公式內原有運算、等式順序與 qquad 等分隔符。
-- 1 個原始星號共軛上標 V^*；改為 V^{ast}。
+- 1 個原始星號共軛上標 V^*；改為 V^{\ast}。
 
 沒有發現數學公式中的中空格、粗空格或雙豎線範數簡寫需要替換，也沒有因本輪修改而改動物理模型假設、材料參數、函式／程式碼內容或公式的代數結構。
 
