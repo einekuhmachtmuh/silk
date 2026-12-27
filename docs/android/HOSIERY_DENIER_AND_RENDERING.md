@@ -433,9 +433,9 @@ J-STAGE 的期刊介紹頁明確將 *Journal of Textile Engineering* 標示為 p
 
 $$\lambda = \frac{D\times10^{-3}\ \mathrm{kg}}{9{,}000\ \mathrm{m}} = \frac{D}{9{,}000{,}000}\ \mathrm{kg/m}$$
 
-因此 120D 對應 $\lambda=1.333333\times10^{-5}\ \mathrm{kg/m}$。單一離散 yarn element 的質量可由 $m_e=\lambda\,\Delta s$ 得到，其中 $\Delta s$ 是該 element 的實際 rest/current yarn arc length（依求解器所定義的質量更新方式而定）。使用 kg、m、s 可與重力、慣性、力、應力及時間步長保持一致量綱；D／tex／dtex 則保留作供應鏈和紡織規格交換欄位。
+因此 120D 對應 $`\lambda=1.333333\times10^{-5}\ \mathrm{kg/m}`$。單一離散 yarn element 的質量可由 $`m_e=\lambda\thinspace \Delta s`$ 得到，其中 $`\Delta s`$ 是該 element 的實際 rest/current yarn arc length（依求解器所定義的質量更新方式而定）。使用 kg、m、s 可與重力、慣性、力、應力及時間步長保持一致量綱；D／tex／dtex 則保留作供應鏈和紡織規格交換欄位。
 
-**若 solver 仍以整片 hosiery shell／patch 為單位，不能把 λ 直接當成面密度。** 需要每單位布面積內的紗線總長 $L_y/A$，才可計算理想化面密度 $\mu_A=\lambda(L_y/A)$。$L_y/A$ 又取決於 stitch length、course／wale density、局部腿圍與穿著伸長狀態；不能只用 120D 推得。對即時 shell solver，可優先使用實測或校準所得的面密度（kg/m²）及有效 membrane／bending constitutive response；yarn-beam 模型可先作離線 reference，不必預設逐根紗線即時求解。
+**若 solver 仍以整片 hosiery shell／patch 為單位，不能把 λ 直接當成面密度。** 需要每單位布面積內的紗線總長 $`L_y/A`$，才可計算理想化面密度 $`\mu_A=\lambda(L_y/A)`$。$`L_y/A`$ 又取決於 stitch length、course／wale density、局部腿圍與穿著伸長狀態；不能只用 120D 推得。對即時 shell solver，可優先使用實測或校準所得的面密度（kg/m²）及有效 membrane／bending constitutive response；yarn-beam 模型可先作離線 reference，不必預設逐根紗線即時求解。
 
 至少應分開保存：
 - `declared_yarn_denier`、`yarn_linear_density_tex`、`yarn_linear_density_kg_per_m`：標稱及換算後的線密度，並註明標稱值描述總紗線、ground yarn、cover yarn 或其他組分。
@@ -445,7 +445,7 @@ $$\lambda = \frac{D\times10^{-3}\ \mathrm{kg}}{9{,}000\ \mathrm{m}} = \frac{D}{9
 - yarn tensile stress–strain、彎曲／扭轉剛度、紗線間摩擦與接觸參數；布面放鬆／伸長狀態的面密度及 biaxial／shear response。
 - `relaxed_coverage`、`stretched_coverage`、孔隙分布及其量測影像／方法；另存 rendering-only `F0`、roughness、absorption、reflection 與 effective transmission／coverage parameters。
 
-線密度只能直接提供每單位長度的質量。只有在材料密度已知、截面均勻且視作實心圓形單絲的理想模型下，才可由 $\lambda=\rho A$ 推得直徑；複絲、包覆紗、彈性芯紗、非圓截面及內部空隙都會破壞這個簡化假設。請勿把 120D 推成纖維半徑、針織頻率、孔隙率、布面厚度或 alpha。
+線密度只能直接提供每單位長度的質量。只有在材料密度已知、截面均勻且視作實心圓形單絲的理想模型下，才可由 $`\lambda=\rho A`$ 推得直徑；複絲、包覆紗、彈性芯紗、非圓截面及內部空隙都會破壞這個簡化假設。請勿把 120D 推成纖維半徑、針織頻率、孔隙率、布面厚度或 alpha。
 
 在未取得供應商 COA、紗線拆解／截面影像及受控 tensile／knit measurements 前，以上未量得項目全部標示為待校準，不得填入看似精確的常數。
 
