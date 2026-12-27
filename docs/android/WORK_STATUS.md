@@ -3238,3 +3238,10 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - tests/compile.log Git blob SHA：5d4fff7b5ac2ded5fa62b71dc6ed691e08f9ce9a；完整讀取，未修改。內容是 Windows host、NDK 30.0.16248370、Android SDK Platform 31、Vulkan 1.1／SPIR-V 1.3 與舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的 APK alignment／signature／payload／ELF 驗證紀錄，不是本輪 build。
 - tests/debug.log blob SHA：6d965c3c69b802045a7b2c2b39706035886f2974；完整讀取，未修改。內容記錄 2026-12-26 UTC 的 Xiaomi Android 12／SDK 31、AArch64、Mali-G57 MC2、Vulkan 1.1.177 session；末尾有 cleanup stages，沒有 SESSION_END，不能單獨判定 crash 或正常結束，也不是本輪實機測試。
 - 未執行 TeX engine、GitHub rendered-page 視覺檢查、Maxwell simulation、renderer／shader build、host regression、SPIR-V validation、APK audit／install 或 Android 實機測試；不得將靜態掃描視為上述測試 PASS。
+
+## 94. 2026-12-27 全 branches 非核心 docs LaTeX／Markdown 規則稽核
+
+- 依 docs/WORK_PROMPT.txt 及 docs/GITHUB_MARKDOWN_LATEX_RULES.txt 執行。已盤點 repository 全部 8 個 branches；各 branch recursive Git tree 均完整（truncated=false）。排除核心工作文件、規則索引、SILK_REF、平台最佳化指南及二進位圖片後，逐 branch 掃描 40 份 Markdown／文字文件。
+- 本 branch 唯一需修正文件：docs/android/HOSIERY_DENIER_AND_RENDERING.md。將 7 個數學區塊中的一般 inline math 改成 repository 反引號分隔形式，並將 1 個反斜線細空格改為 thinspace；commit：30b9b27591375aadb29d16d1db779851b07fadf2；blob：4d03fcb9d41cae9b2d5d7bc40d9164e48f123e69。
+- 最終 read-back：本文件共 15 個數學區塊，無 ASCII 標點型 control symbol、原始星號、plain inline delimiter、multiline display、brace imbalance 或既有 Markdown math 衝突。
+- 其他 branch 修改摘要及完整驗證結果記錄於本輪 docs/LAST_WORK_REPORT.md。未修改 source、shader、assets、build、tests 或 runtime。人工 tests/compile.log／tests/debug.log 均未更動；沒有執行 TeX engine、GitHub production renderer、build、regression 或實機測試。
