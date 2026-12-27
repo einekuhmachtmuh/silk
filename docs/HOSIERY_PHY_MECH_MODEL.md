@@ -84,7 +84,13 @@ $`\Delta\kappa_w`$、$`\Delta\kappa_c`$、$`\Delta\kappa_s`$ 分別是相對參�
 
 $$\mathbf P_s=\frac{\partial W_m}{\partial\mathbf F_s}.$$
 
-它把參考切向量映射成目前方向的膜內力合力，單位為 N/m。由於 $`W_m`$ 實際以 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 表示，對 $`\mathbf F_s`$ 的導數必須經由第 2 節的運動學變數依 chain rule 計算。這個 $`\mathbf P_s`$ 是 nominal／reference stress resultant，不能在未轉換構形前直接當成目前表面每單位長度上的張力。
+它把參考切向量映射成目前方向的膜內力合力，單位為 N/m。由於 $`W_m`$ 實際以 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 表示，對 $`\mathbf F_s`$ 的導數必須經由第 2 節的運動學變數依 chain rule 計算。
+
+對任一虛位移 $`\delta\boldsymbol\chi`$，其參考切平面梯度就是 $`\delta\mathbf F_s`$；因此膜能量的一階變分為：
+
+$$\delta W_m=\mathbf P_s:\nabla_{S_0}\delta\boldsymbol\chi.$$
+
+其中 $`:`$ 表示兩個切向分量的內積收縮。將此式在 $`S_0`$ 上積分並作 surface integration by parts，內部項成為 $`-\mathrm{Div}_{S_0}\mathbf P_s`$，邊界項則是 reference traction；因此 Newton 動量平衡中的內力密度必須是 $`\mathrm{Div}_{S_0}\mathbf P_s`$，而不是未經轉換的 current-surface divergence。這個 $`\mathbf P_s`$ 是 nominal／reference stress resultant，不能在未轉換構形前直接當成目前表面每單位長度上的張力。
 
 目前構形的 membrane stress resultant 記為 $`\mathbf N_s`$。兩者的面積轉換關係為：
 
@@ -92,7 +98,13 @@ $$\mathbf N_s=\frac{1}{J_s}\mathbf P_s\mathbf F_s^{T}.$$
 
 $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位仍為 N/m；它也不是三維 Cauchy stress（Pa）。後續曲率壓力式使用的是目前構形的 $`\mathbf N_s`$，不是直接把 $`\mathbf P_s`$ 的分量代入。
 
-令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。若採 shell，令 $`\mathbf f_b^0`$ 為 bending energy 變分所產生的等效面力；純 membrane 模型令其為零。參考構形上的動量平衡為：
+令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。若採 shell，令 $`\mathbf f_b^0`$ 為 bending energy 變分所產生的等效面力；純 membrane 模型令其為零。
+
+其符號定義為：
+
+$$\delta E_b=-\int_{S_0}\mathbf f_b^0\cdot\delta\boldsymbol\chi\,\mathrm dA_0+\text{boundary terms}.$$
+
+因此 bending contribution 進入同一個 reference-configuration balance；相應的高階邊界條件仍須由 shell model 指定。參考構形上的動量平衡為：
 
 $$\rho_A^0\ddot{\boldsymbol\chi}=\mathrm{Div}_{S_0}\mathbf P_s+\mathbf f_g^0+\mathbf f_{\mathrm{ext}}^0+\mathbf f_{\mathrm{contact}}^0+\mathbf f_b^0.$$
 
@@ -191,7 +203,7 @@ $$g\geq0,\qquad p\geq0,\qquad pg=0.$$
 
 這代表布料未接觸時沒有法向壓力；接觸時 gap 為零且允許有非負壓力。$`p`$ 是 contact constraint 的反力，不是另外指定的材料常數。離散實作可用 penalty、augmented Lagrangian 或 constraint projection，但必須分清楚這些是求解方法，不是材料本構。
 
-對 penetration correction，若 $`\phi_b`$ 可微且其 gradient 非零，沿 gradient 做一次 Newton normal projection 為：
+對 penetration correction，若 $`\phi_b`$ 可微且其 gradient 非零，沿 gradient 做一次 Newton normal projection 為： 對位置作一階線性化，$`\phi_b(\mathbf x+\delta\mathbf x)\approx\phi_b(\mathbf x)+\nabla\phi_b\cdot\delta\mathbf x`$；令修正方向平行於 gradient，並要求修正後落在 $`\phi_b=d_c`$，即可解出下式。
 
 $$\mathbf x\leftarrow\mathbf x+\frac{d_c-\phi_b(\mathbf x)}{|\nabla\phi_b(\mathbf x)|^2}\nabla\phi_b(\mathbf x).$$
 
