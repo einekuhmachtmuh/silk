@@ -18,15 +18,15 @@
 
 「以本專案的效果為目標」必須拆成不同驗收軌道，不可互相冒充：
 
-1. **Scene／geometry：**保留指定的 body、legs、pelvic saddle、briefs、120D black hosiery、預設 skirt、wool/pile、hem/waist support 及各自必要的幾何、UV、normal、seam、collision proxy。以 silk.html、現有 native source 與固定的 camera/light/pose 作 scene reference。
-2. **Interaction：**保留 nearest-visible-surface picking、絲襪普通 patch／rise patch drag、外裙局部 drag、camera orbit/pan/zoom 的語意。Android touch 的手勢映射可不同於滑鼠，但狀態 owner、遮擋、取消、拖拉與回復的可觀測結果必須明確。
-3. **Mechanical correctness：**保留並逐步提升 target model 的數值正確性、contact、seam continuity、release recovery 與穩定性。HTML solver trajectory 只屬 legacy behavior reference，不能當成真實材料真值。
-4. **Optical／appearance：**在固定照明、background、camera、pose、伸長、screen resolution、color space 與 texture set 下，比較 skin／hosiery／wool 的 coverage、transmission、reflection、yarn relief、shadow、transparency sorting 與 minification。120D 不可直接推導真實 opacity/porosity。
+1. **Scene／geometry**：保留指定的 body、legs、pelvic saddle、briefs、120D black hosiery、預設 skirt、wool/pile、hem/waist support 及各自必要的幾何、UV、normal、seam、collision proxy。以 silk.html、現有 native source 與固定的 camera/light/pose 作 scene reference。
+2. **Interaction**：保留 nearest-visible-surface picking、絲襪普通 patch／rise patch drag、外裙局部 drag、camera orbit/pan/zoom 的語意。Android touch 的手勢映射可不同於滑鼠，但狀態 owner、遮擋、取消、拖拉與回復的可觀測結果必須明確。
+3. **Mechanical correctness**：保留並逐步提升 target model 的數值正確性、contact、seam continuity、release recovery 與穩定性。HTML solver trajectory 只屬 legacy behavior reference，不能當成真實材料真值。
+4. **Optical／appearance**：在固定照明、background、camera、pose、伸長、screen resolution、color space 與 texture set 下，比較 skin／hosiery／wool 的 coverage、transmission、reflection、yarn relief、shadow、transparency sorting 與 minification。120D 不可直接推導真實 opacity/porosity。
    `ref/` 內的褲襪物理模擬論文（PDF）與真實褲襪圖片（PNG/JPG）可在任何階段依需求查閱，作為模型假設、材質／針織結構及渲染擬真的研究或視覺參考；論文結果須核對樣本與實驗條件，照片在缺少受控拍攝／量測資訊時只作定性參照。
-5. **Numerical consistency：**fixed-step、有限值、geometry invariant、collision containment、serial/parallel 結果、CPU solver reference 與 GPU-derived rendering data 必須可重現。
-6. **Android lifecycle：**pause/resume、window/surface create/destroy/resize、focus loss、orientation/config changes、low memory、process recreation 與 Vulkan device/surface loss 不得使資源重用、input owner 或時間累積失去一致性。
-7. **Performance／power：**在指定 Android 12 device、SoC、GPU、driver、refresh rate、畫質、輸入 trajectory 和 thermal condition 下量測 end-to-end CPU/GPU frame time、simulation substeps、upload/sync、memory 與長時間表現。不能以單個 shader/kernel 更快、平均 FPS 或「改用 Vulkan」直接宣稱成功。
-8. **Packaging：**目前手動封裝 APK 只包含 manifest／必要 Activity glue、單一主要 ARM64 native library，以及必要 SPIR-V 與 texture/data assets；runtime payload 以 `android/assets/{shaders,textures,data}/` 為來源並映射到 APK `assets/`。不得攜帶 Windows EXE、DXBC、D3D runtime、MinGW runtime 或不使用的資產。applicationId、ABI、min/target SDK 與 version 由 `android/package.properties` 管理，並由 build checker 與 Manifest／Application.mk 交叉驗證。
+5. **Numerical consistency**：fixed-step、有限值、geometry invariant、collision containment、serial/parallel 結果、CPU solver reference 與 GPU-derived rendering data 必須可重現。
+6. **Android lifecycle**：pause/resume、window/surface create/destroy/resize、focus loss、orientation/config changes、low memory、process recreation 與 Vulkan device/surface loss 不得使資源重用、input owner 或時間累積失去一致性。
+7. **Performance／power**：在指定 Android 12 device、SoC、GPU、driver、refresh rate、畫質、輸入 trajectory 和 thermal condition 下量測 end-to-end CPU/GPU frame time、simulation substeps、upload/sync、memory 與長時間表現。不能以單個 shader/kernel 更快、平均 FPS 或「改用 Vulkan」直接宣稱成功。
+8. **Packaging**：目前手動封裝 APK 只包含 manifest／必要 Activity glue、單一主要 ARM64 native library，以及必要 SPIR-V 與 texture/data assets；runtime payload 以 `android/assets/{shaders,textures,data}/` 為來源並映射到 APK `assets/`。不得攜帶 Windows EXE、DXBC、D3D runtime、MinGW runtime 或不使用的資產。applicationId、ABI、min/target SDK 與 version 由 `android/package.properties` 管理，並由 build checker 與 Manifest／Application.mk 交叉驗證。
 
 完成定義是 Android 實機上具備指定互動、畫面與持續效能，且所有平台／數值／視覺測試通過；成功編譯或出現一個畫面不等於移植完成。
 
@@ -190,11 +190,11 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Android fra
 
 保留 source legacy frame semantics，除非物理模型規格明確批准時間語意變更。顯示 refresh 與 fixed simulation step 必須分離：
 
-1. **Frame callback / display pre-step。**使用單調 clock 或 vsync callback timestamp 計算 display dt；檢查時間有效性，clamp 長時間 stall。處理 input queue 與 camera target；依既有順序執行 display-clock reflex/body pose。
-2. **Fixed-step accumulator。**每次以 1/90 s 執行零次或多次 fixed step；一個 substep 依序執行 transient skirt contact clear → body swing/tension update → stocking solver/collision correction → contact deposit → skirt solver。不同 solver state 的 owner 不得因 Android render thread 改變。
-3. **Post-substep。**所有 fixed steps 完成後才執行 dirty skirt render mapping/hem/panel separation/normal/bounds、active hosiery derived data、pose/world transform、camera matrices 與 shadow invalidation。每個 display frame 不可重複 flush 多次同一個 dirty render mesh。
-4. **Vulkan submission。**只由 Vulkan renderer owner thread/queue submit command buffers。將 CPU-ready geometry 透過 upload ring 或 staging 更新 GPU resources，明確同步 transfer → graphics/shader reads；draw opaque materials、shadow consumers、transparent hosiery passes，最後 present。
-5. **No surface / paused state。**不 render、不累積背景時間、不排隊無限 frame。resume 後 reset clock baseline 並維護 solver state；不可將背景時間一次灌進固定步進。
+1. **Frame callback / display pre-step**。使用單調 clock 或 vsync callback timestamp 計算 display dt；檢查時間有效性，clamp 長時間 stall。處理 input queue 與 camera target；依既有順序執行 display-clock reflex/body pose。
+2. **Fixed-step accumulator**。每次以 1/90 s 執行零次或多次 fixed step；一個 substep 依序執行 transient skirt contact clear → body swing/tension update → stocking solver/collision correction → contact deposit → skirt solver。不同 solver state 的 owner 不得因 Android render thread 改變。
+3. **Post-substep**。所有 fixed steps 完成後才執行 dirty skirt render mapping/hem/panel separation/normal/bounds、active hosiery derived data、pose/world transform、camera matrices 與 shadow invalidation。每個 display frame 不可重複 flush 多次同一個 dirty render mesh。
+4. **Vulkan submission**。只由 Vulkan renderer owner thread/queue submit command buffers。將 CPU-ready geometry 透過 upload ring 或 staging 更新 GPU resources，明確同步 transfer → graphics/shader reads；draw opaque materials、shadow consumers、transparent hosiery passes，最後 present。
+5. **No surface / paused state**。不 render、不累積背景時間、不排隊無限 frame。resume 後 reset clock baseline 並維護 solver state；不可將背景時間一次灌進固定步進。
 
 Android 不硬編 refresh rate。60/90/120Hz 只作可能裝置狀態；由實際 display timing 與 frame pacing 驅動 render，simulation 仍固定 90Hz。當 display rate 和 simulation rate 不整除時，必須保持 accumulator semantics，不得丟失或重複 solver step。
 
@@ -206,11 +206,11 @@ Android 不硬編 refresh rate。60/90/120Hz 只作可能裝置狀態；由實�
 
 CPU 最佳化優先序：
 
-1. **Profile before tune：**在 Android device 量測每個 fixed-step function、geometry flush、normal/seam、collision/contact、input、render prepare、asset decode、upload 與 thread scheduling。記錄 p50/p95/p99、frame deadline misses、frequency/thermal 狀態。
-2. **Data locality：**依實際 hot loop 評估 SoA/AoSoA、contiguous ranges、working-set、cache-friendly adjacency、scratch reuse、避免 heap churn、temporary allocation pooling。
-3. **AArch64 compiler vectorization：**先確認 Clang optimization report、alignment、alias contract、loop dependencies；再評估 NEON intrinsics。不得假設手寫 SIMD 一定快，也不得用未對齊／違反 aliasing 的方式交換 correctness。
-4. **Parallel ranges：**Android 官方遊戲效能指引建議 Game Thread／Render Thread 分工，並視 workload 使用 worker threads；本專案保留多執行緒，但 worker 只處理 disjoint CPU ranges 並以 join barrier 發布結果。Bionic pthread 是目前 native jobs backend，不代表固定 worker 數就是最佳值。Worker 數扣除 Game／Render owner，限制 oversubscription；不預設 affinity pinning，不假設所有 Android big.LITTLE topology 相同。以 Perfetto／system trace、frame deadline 與 sustained thermal 結果調整。
-5. **Algorithmic reduction：**優先消除重複 derived data、只重建 dirty region、減少不必要的 collision candidates、reuse sparse contact/normal buffers；每一項需有相同輸入 regression 和端到端收益。
+1. **Profile before tune**：在 Android device 量測每個 fixed-step function、geometry flush、normal/seam、collision/contact、input、render prepare、asset decode、upload 與 thread scheduling。記錄 p50/p95/p99、frame deadline misses、frequency/thermal 狀態。
+2. **Data locality**：依實際 hot loop 評估 SoA/AoSoA、contiguous ranges、working-set、cache-friendly adjacency、scratch reuse、避免 heap churn、temporary allocation pooling。
+3. **AArch64 compiler vectorization**：先確認 Clang optimization report、alignment、alias contract、loop dependencies；再評估 NEON intrinsics。不得假設手寫 SIMD 一定快，也不得用未對齊／違反 aliasing 的方式交換 correctness。
+4. **Parallel ranges**：Android 官方遊戲效能指引建議 Game Thread／Render Thread 分工，並視 workload 使用 worker threads；本專案保留多執行緒，但 worker 只處理 disjoint CPU ranges 並以 join barrier 發布結果。Bionic pthread 是目前 native jobs backend，不代表固定 worker 數就是最佳值。Worker 數扣除 Game／Render owner，限制 oversubscription；不預設 affinity pinning，不假設所有 Android big.LITTLE topology 相同。以 Perfetto／system trace、frame deadline 與 sustained thermal 結果調整。
+5. **Algorithmic reduction**：優先消除重複 derived data、只重建 dirty region、減少不必要的 collision candidates、reuse sparse contact/normal buffers；每一項需有相同輸入 regression 和端到端收益。
 
 
 ### 7.6 Android multithreading policy
@@ -298,9 +298,9 @@ Android renderer 的 resource lifetime 以 surface epoch 與 device lifetime 分
 
 Renderer 將 Device-level resources 與 Surface/swapchain-dependent resources 分開：
 
-- **Device-level：**VkInstance、VkPhysicalDevice selection result、VkDevice、queue、command pool、pipeline cache、shader modules/pipelines、descriptor layouts、static buffers/textures、samplers、device allocator state。
-- **Surface-level：**VkSurfaceKHR、surface capabilities/formats、swapchain、swapchain images/views、depth target、framebuffers/render targets、viewport/scissor、per-image synchronization state。
-- **Per-frame：**command buffer、acquire/present semaphores、fence、dynamic upload ranges、frame descriptor arena、timestamp query slot、transient data。
+- **Device-level**：VkInstance、VkPhysicalDevice selection result、VkDevice、queue、command pool、pipeline cache、shader modules/pipelines、descriptor layouts、static buffers/textures、samplers、device allocator state。
+- **Surface-level**：VkSurfaceKHR、surface capabilities/formats、swapchain、swapchain images/views、depth target、framebuffers/render targets、viewport/scissor、per-image synchronization state。
+- **Per-frame**：command buffer、acquire/present semaphores、fence、dynamic upload ranges、frame descriptor arena、timestamp query slot、transient data。
 
 NativeActivity window／ANativeWindow 更換時，surface/swapchain objects 必須依 ownership 順序重建；device-level immutable resources 盡量保留。若 VK_ERROR_DEVICE_LOST，device-level 和所有依賴它的資源都視為失效，不能沿用舊 handle。
 
