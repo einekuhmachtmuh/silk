@@ -165,11 +165,11 @@ $$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m+W_b\right)\,\mathrm dA_0+E_g[\boldsym
 
 $$\delta\Pi[\boldsymbol\chi;\delta\boldsymbol\chi]=0.$$
 
-但 body non-penetration 是不等式約束；接觸啟動時，不能把上式解讀為對所有方向都成立的無約束條件。令 $`g`$ 為接觸 gap、$`p`$ 為目前面積上的 contact pressure，則受約束平衡可用 KKT multiplier 寫為：
+但 body non-penetration 是不等式約束；接觸啟動時，不能把上式解讀為對所有方向都成立的無約束條件。令 $`g`$ 為第 5.1 節所定義的 distance-normalized contact gap、$`p`$ 為目前面積上的 contact pressure，則受約束平衡可用 KKT multiplier 寫為：
 
-$$\delta\Pi[\boldsymbol\chi;\delta\boldsymbol\chi]-\int_{S_t}p\,\delta g[\boldsymbol\chi;\delta\boldsymbol\chi] \,\mathrm dA=0,\qquad g\geq0,\quad p\geq0,\quad pg=0.$$
+$$\delta\Pi[\boldsymbol\chi;\delta\boldsymbol\chi]-\int_{S_0}J_s p\,\delta g[\boldsymbol\chi;\delta\boldsymbol\chi] \,\mathrm dA_0=0,\qquad g\geq0,\quad p\geq0,\quad pg=0.$$
 
-其中 $`\delta g`$ 是 gap 對虛位移的變化，$`\mathrm dA`$ 是目前曲面的面積元素；$`g`$、$`p`$ 的幾何定義見 §5.1。此式表示 contact pressure 是維持不可穿透的非負反力，而不是額外的材料參數。
+其中 $`\delta g`$ 是 gap 對虛位移的變化，$`J_s\,\mathrm dA_0`$ 是對應的目前面積元素；$`g`$、$`p`$ 的幾何定義見 §5.1。此式表示 current-area contact pressure 經面積推前後，成為 reference-configuration 的約束反力，而不是額外的材料參數。
 
 只有在該解穩定且能量局部極小時，才可稱為局部能量 minimum；非線性模型不應預設全域唯一最小值。若使用非保守摩擦或有載入歷史，則需另外處理 friction state／history，不能只靠這個能量式。
 
