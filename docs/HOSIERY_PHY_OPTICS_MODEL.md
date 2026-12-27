@@ -1,5 +1,6 @@
-# HOSIERY_PHY_MODEL — 褲襪光譜物理外觀模型
+# HOSIERY_PHY_OPTICS_MODEL — 褲襪光譜物理光學外觀模型
 
+- 範圍提醒：本文件只涵蓋褲襪的光學／外觀模型，不建立材料拉伸、穿著預應變、接觸、摩擦、碰撞或布料動力學模型；機械模型另見 [HOSIERY_PHY_MECH_MODEL.md](HOSIERY_PHY_MECH_MODEL.md)。
 - 狀態：研究模型與校準方案；不是已校準材料規格，也不是 renderer implementation。
 - 研究基準：main branch 的 silk.html（檢查時 blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）。
 - 目標：以可量測的纖維、紗線、針織幾何與光學參數預測絲襪在不同光源、視角、伸長及觀看距離下的顏色、反射與透射，並將模型降階至即時渲染可用的形式。
