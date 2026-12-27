@@ -80,17 +80,425 @@ $`\Delta\kappa_w`$、$`\Delta\kappa_c`$、$`\Delta\kappa_s`$ 分別是相對參�
 
 ### 3.2 應力合力、動量平衡與耗散
 
+### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \S_0`$ 是緊緻、具 Lipschitz 邊界的二維 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 C^2`$ 曲面，面積元素為 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 V_m=X_m`$。因 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 q>2`$ 且 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 S_0`$ 為二維有界 Lipschitz 曲面，### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \mathcal A_m`$，而非所有 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 W_b`$，變形需具有二階弱導數；相應地改用 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 X`$、### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、V`$、### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 W_m`$ 對 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 C^1`$。這是本節明列的模型假設，不是只由「### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「W_m`$ 可微」便自動推出的結論。對 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative DE_m[\boldsymbol\chi]`$ 是作用於 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative \(DE_m[\boldsymbol\chi]`$ 是作用於 V_m`$ 的有界線性泛函；其方向導數為：
+
+$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$
+
+此處 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative \(DE_m[\boldsymbol\chi]`$ 是作用於 \(V_m`$ 的有界線性泛函；其方向導數為：
+
+$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$
+
+此處 h`$ 為實數，且 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative \(DE_m[\boldsymbol\chi]`$ 是作用於 \(V_m`$ 的有界線性泛函；其方向導數為：
+
+$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$
+
+此處 \(h`$ 為實數，且 \boldsymbol\eta\in V_m`$；對固定的 admissible ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative \(DE_m[\boldsymbol\chi]`$ 是作用於 \(V_m`$ 的有界線性泛函；其方向導數為：
+
+$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$
+
+此處 \(h`$ 為實數，且 \(\boldsymbol\eta\in V_m`$；對固定的 admissible \boldsymbol\chi`$，### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative \(DE_m[\boldsymbol\chi]`$ 是作用於 \(V_m`$ 的有界線性泛函；其方向導數為：
+
+$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$
+
+此處 \(h`$ 為實數，且 \(\boldsymbol\eta\in V_m`$；對固定的 admissible \(\boldsymbol\chi`$，h`$ 取足夠小且使該變分路徑仍位於 immersion 與能量定義域內。下文的 ### 3.2.1 變分所需的函數空間與可微性
+
+以下先固定連續模型的數學範圍。假設參考中面 \(\S_0`$ 是緊緻、具 Lipschitz 邊界的二維 \(C^2`$ 曲面，面積元素為 \(\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 \(q>2`$，膜模型的變形空間及齊次虛位移空間為：
+
+$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\operatorname{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$
+
+\(\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；若沒有位移型邊界條件，則 \(V_m=X_m`$。因 \(q>2`$ 且 \(S_0`$ 為二維有界 Lipschitz 曲面，\(X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 \(\operatorname{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set \(\mathcal A_m`$，而非所有 \(X_m`$ 元素都自動是可容許變形。
+
+若包含曲率能量 \(W_b`$，變形需具有二階弱導數；相應地改用 \(X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 \(V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 \(X`$、\(V`$、\(\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+
+將總膜能量定義為泛函 \(E_m:\mathcal A_m\to\mathbb R`$：
+
+$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$
+
+要使用 Fréchet derivative，除 \(W_m`$ 對 \(\mathbf F_s`$ 連續可微外，還須假設其導數具有與所選 \(W^{1,q}`$ 空間相容的 growth bound，使積分泛函在所考慮的 admissible neighbourhood 內確實為 \(C^1`$。這是本節明列的模型假設，不是只由「\(W_m`$ 可微」便自動推出的結論。對 \(\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative \(DE_m[\boldsymbol\chi]`$ 是作用於 \(V_m`$ 的有界線性泛函；其方向導數為：
+
+$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$
+
+此處 \(h`$ 為實數，且 \(\boldsymbol\eta\in V_m`$；對固定的 admissible \(\boldsymbol\chi`$，\(h`$ 取足夠小且使該變分路徑仍位於 immersion 與能量定義域內。下文的 \delta E_m`$ 只作為這個 Fréchet derivative 的簡寫，不另代表一個未定義的運算。
+
 由 $`W_m`$ 對面內 deformation gradient 作變分，可得 reference-configuration 的 surface first Piola stress resultant：
 
 $$\mathbf P_s=\frac{\partial W_m}{\partial\mathbf F_s}.$$
 
 它把參考切向量映射成目前方向的膜內力合力，單位為 N/m。由於 $`W_m`$ 實際以 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 表示，對 $`\mathbf F_s`$ 的導數必須經由第 2 節的運動學變數依 chain rule 計算。
 
-對任一虛位移 $`\delta\boldsymbol\chi`$，有 $`\delta\mathbf F_s=\nabla_{S_0}\delta\boldsymbol\chi`$；因此膜能量的一階變分為：
+由 由 \mathbf F_s(\boldsymbol\chi)`$ 對 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \boldsymbol\chi`$ 的線性依賴，任一 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \boldsymbol\eta\in V_m`$ 的變分滿足 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
 
-$$\delta W_m=\mathbf P_s:\nabla_{S_0}\delta\boldsymbol\chi.$$
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
 
-其中 $`:`$ 表示兩個切向分量的內積收縮。將此式在 $`S_0`$ 上積分並作 surface integration by parts，內部項成為 $`-\mathrm{Div}_{S_0}\mathbf P_s`$，邊界項則是 reference traction；因此 Newton 動量平衡中的內力密度必須是 $`\mathrm{Div}_{S_0}\mathbf P_s`$，而不是未經轉換的 current-surface divergence。這個 $`\mathbf P_s`$ 是 nominal／reference stress resultant，不能在未轉換構形前直接當成目前表面每單位長度上的張力。
+其中 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 :`$ 表示切平面分量的內積收縮，由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+H(\operatorname{Div}_{S_0};S_0)`$ 表示 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+\(H(\operatorname{Div}_{S_0};S_0)`$ 表示 \mathbf P_s`$ 與其 surface divergence 均為平方可積的場；由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+\(H(\operatorname{Div}_{S_0};S_0)`$ 表示 \(\mathbf P_s`$ 與其 surface divergence 均為平方可積的場；\boldsymbol\nu_0`$ 是參考曲面的外 conormal，邊界 pairing 是適當 trace space 間的對偶配對。對 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+\(H(\operatorname{Div}_{S_0};S_0)`$ 表示 \(\mathbf P_s`$ 與其 surface divergence 均為平方可積的場；\(\boldsymbol\nu_0`$ 是參考曲面的外 conormal，邊界 pairing 是適當 trace space 間的對偶配對。對 \Gamma_D`$ 上的虛位移，trace 為零，該部分邊界項消失；未指定位移的邊界則由自然 traction condition 決定。若場足夠光滑，上式退化為通常的邊界線積分。故強式內力密度為 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+\(H(\operatorname{Div}_{S_0};S_0)`$ 表示 \(\mathbf P_s`$ 與其 surface divergence 均為平方可積的場；\(\boldsymbol\nu_0`$ 是參考曲面的外 conormal，邊界 pairing 是適當 trace space 間的對偶配對。對 \(\Gamma_D`$ 上的虛位移，trace 為零，該部分邊界項消失；未指定位移的邊界則由自然 traction condition 決定。若場足夠光滑，上式退化為通常的邊界線積分。故強式內力密度為 \operatorname{Div}_{S_0}\mathbf P_s`$；若 由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+\(H(\operatorname{Div}_{S_0};S_0)`$ 表示 \(\mathbf P_s`$ 與其 surface divergence 均為平方可積的場；\(\boldsymbol\nu_0`$ 是參考曲面的外 conormal，邊界 pairing 是適當 trace space 間的對偶配對。對 \(\Gamma_D`$ 上的虛位移，trace 為零，該部分邊界項消失；未指定位移的邊界則由自然 traction condition 決定。若場足夠光滑，上式退化為通常的邊界線積分。故強式內力密度為 \(\operatorname{Div}_{S_0}\mathbf P_s`$；若 \mathbf P_s`$ 不具上述 divergence regularity，仍可保留前一個弱式，不能逕自宣稱已得到逐點成立的強式。由 \(\mathbf F_s(\boldsymbol\chi)`$ 對 \(\boldsymbol\chi`$ 的線性依賴，任一 \(\boldsymbol\eta\in V_m`$ 的變分滿足 \(D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+
+$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+
+其中 \(:`$ 表示切平面分量的內積收縮，\(\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 \(\mathbf P_s\in H(\operatorname{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
+
+$$\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\operatorname{Div}_{S_0}\mathbf P_s\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s\boldsymbol\nu_0,\operatorname{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+
+\(H(\operatorname{Div}_{S_0};S_0)`$ 表示 \(\mathbf P_s`$ 與其 surface divergence 均為平方可積的場；\(\boldsymbol\nu_0`$ 是參考曲面的外 conormal，邊界 pairing 是適當 trace space 間的對偶配對。對 \(\Gamma_D`$ 上的虛位移，trace 為零，該部分邊界項消失；未指定位移的邊界則由自然 traction condition 決定。若場足夠光滑，上式退化為通常的邊界線積分。故強式內力密度為 \(\operatorname{Div}_{S_0}\mathbf P_s`$；若 \(\mathbf P_s`$ 不具上述 divergence regularity，仍可保留前一個弱式，不能逕自宣稱已得到逐點成立的強式。\mathbf P_s`$ 是 reference stress resultant，不能未經構形轉換便當作目前表面每單位長度上的張力。
 
 目前構形的 membrane stress resultant 記為 $`\mathbf N_s`$。兩者的面積轉換關係為：
 
@@ -100,13 +508,19 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。
 
-若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。若採 shell，令 $`\mathbf f_b^0`$ 為 bending energy 變分所產生的等效面力；純 membrane 模型令其為零。
+若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。純 membrane 模型不含 純 membrane 模型不含 E_b`$。若採 shell，先將 bending energy 定義為 純 membrane 模型不含 \(E_b`$。若採 shell，先將 bending energy 定義為 C^1`$ 泛函 純 membrane 模型不含 \(E_b`$。若採 shell，先將 bending energy 定義為 \(C^1`$ 泛函 E_b:\mathcal A_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 純 membrane 模型不含 \(E_b`$。若採 shell，先將 bending energy 定義為 \(C^1`$ 泛函 \(E_b:\mathcal A_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 純 membrane 模型不含 \(E_b`$。若採 shell，先將 bending energy 定義為 \(C^1`$ 泛函 \(E_b:\mathcal A_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 \(DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 \mathbf f_b^0`$ 的符號為：
 
-其符號定義為：
+$$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
-$$\delta E_b=-\int_{S_0}\mathbf f_b^0\cdot\delta\boldsymbol\chi\,\mathrm dA_0+\text{boundary terms}.$$
+若 純 membrane 模型不含 \(E_b`$。若採 shell，先將 bending energy 定義為 \(C^1`$ 泛函 \(E_b:\mathcal A_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 \(DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 \(\mathbf f_b^0`$ 的符號為：
 
-因此 bending contribution 進入同一個 reference-configuration balance；相應的高階邊界條件仍須由 shell model 指定。參考構形上的動量平衡為：
+$$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
+
+若 \mathbf f_b^0`$ 尚不能表示成普通可積函數，則 純 membrane 模型不含 \(E_b`$。若採 shell，先將 bending energy 定義為 \(C^1`$ 泛函 \(E_b:\mathcal A_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 \(DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 \(\mathbf f_b^0`$ 的符號為：
+
+$$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
+
+若 \(\mathbf f_b^0`$ 尚不能表示成普通可積函數，則 DE_b`$ 應保留為對偶空間中的弱作用量，不可先假設存在 pointwise bending force density。相應的高階自然邊界條件仍須由所選 shell model 指定。當上述面力密度存在時，參考構形上的強式動量平衡為：
 
 $$\rho_A^0\ddot{\boldsymbol\chi}=\mathrm{Div}_{S_0}\mathbf P_s+\mathbf f_g^0+\mathbf f_{\mathrm{ext}}^0+\mathbf f_{\mathrm{contact}}^0+\mathbf f_b^0.$$
 
@@ -157,19 +571,263 @@ $$\bar\lambda_c\approx\frac{C_b}{C_0}.$$
 
 若模型只處理腿部局部區域，可把上端／下端的裁切邊界設成明確的 Dirichlet 或 traction boundary；但不能將裁切邊界造成的假性應力集中解讀為真實 waistband 或 toe 的材料反應。
 
-在 frictionless、quasi-static 的初始穿著問題中，可先建立總勢能：
+在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
 
-$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
 
-其中 $`E_g`$ 是重力位能，admissible mappings 必須滿足已指定的 garment boundary conditions 與 body non-penetration constraints。若考慮區域沒有 active unilateral contact，對所有允許的雙向虛位移，stationary condition 為：
+在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
 
-$$\delta\Pi[\boldsymbol\chi;\delta\boldsymbol\chi]=0.$$
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
 
-但 body non-penetration 是不等式約束；接觸啟動時，不能把上式解讀為對所有方向都成立的無約束條件。令 $`g`$ 為第 5.1 節所定義的 distance-normalized contact gap、$`p`$ 為目前面積上的 contact pressure，則受約束平衡可用 KKT multiplier 寫為：
+E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
 
-$$\delta\Pi[\boldsymbol\chi;\delta\boldsymbol\chi]-\int_{S_0}J_s p\,\delta g[\boldsymbol\chi;\delta\boldsymbol\chi] \,\mathrm dA_0=0,\qquad g\geq0,\quad p\geq0,\quad pg=0.$$
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
 
-其中 $`\delta g`$ 是 gap 對虛位移的變化，$`J_s\,\mathrm dA_0`$ 是對應的目前面積元素；$`g`$、$`p`$ 的幾何定義見 §5.1。此式表示 current-area contact pressure 經面積推前後，成為 reference-configuration 的約束反力，而不是額外的材料參數。
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 G`$ 的值域取 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 J_s p\,\mathrm dA_0`$，其中 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 \(J_s p\,\mathrm dA_0`$，其中 p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+
+此處 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 \(J_s p\,\mathrm dA_0`$，其中 \(p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+
+此處 DG[\boldsymbol\chi](\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 \(J_s p\,\mathrm dA_0`$，其中 \(p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+
+此處 \(DG[\boldsymbol\chi](\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；J_s`$ 是目前／參考面積比，故 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 \(J_s p\,\mathrm dA_0`$，其中 \(p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+
+此處 \(DG[\boldsymbol\chi](\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；\(J_s`$ 是目前／參考面積比，故 J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 \(J_s p\,\mathrm dA_0`$，其中 \(p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+
+此處 \(DG[\boldsymbol\chi](\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；\(J_s`$ 是目前／參考面積比，故 \(J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 \int_{S_0}G\,\mathrm d\mu_0=0`$ 表達，不應寫成逐點壓力函數。KKT 是在適當 constraint qualification 下的必要條件，並非單由 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+\(E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 \(D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+
+純 membrane 模型取 \(DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 \(\boldsymbol\eta\in V`$ 的 stationary condition：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+
+這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
+
+有 body non-penetration 時，令 \(G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field，並定義 feasible set \(K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足 variational inequality：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 \(G`$ 的值域取 \(C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 \(J_s p\,\mathrm dA_0`$，其中 \(p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+
+$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+
+此處 \(DG[\boldsymbol\chi](\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；\(J_s`$ 是目前／參考面積比，故 \(J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 \(\int_{S_0}G\,\mathrm d\mu_0=0`$ 表達，不應寫成逐點壓力函數。KKT 是在適當 constraint qualification 下的必要條件，並非單由 G\geq0`$ 就自動成立。
 
 只有在該解穩定且能量局部極小時，才可稱為局部能量 minimum；非線性模型不應預設全域唯一最小值。若使用非保守摩擦或有載入歷史，則需另外處理 friction state／history，不能只靠這個能量式。
 
