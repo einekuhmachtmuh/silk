@@ -5,112 +5,131 @@ Repository：einekuhmachtmuh/silk
 目標文件 branch：main  
 工作紀錄 branch：native-armv8-dev
 
-## 1. 工作範圍與起始檢查
+## 1. 工作目標與執行界線
 
-依 native-armv8-dev/docs/WORK_PROMPT.txt 執行。開始前依序讀取：
-- docs/WORK_PROMPT.txt
-- 前一版 docs/LAST_WORK_REPORT.md
-- docs/android/WORK_STATUS.md
-- tests/compile.log（78 行）
-- tests/debug.log（429 行）
+依使用者指定，先讀取 `native-armv8-dev/docs/WORK_PROMPT.txt`，再以 `main/docs/HOSIERY_PHY_MECH_MODEL.md` 為唯一目標文件，改善物理假設、公式推導、章節連貫性及 GitHub Markdown／LaTeX 相容性。
 
-另讀取：
-- docs/android/HOSIERY_PHYSICS_ROADMAP.md
-- docs/android/HOSIERY_DENIER_AND_RENDERING.md 的材料、褲襪伸長及 legacy HTML 審計章節
-- docs/android/IMPLEMENT_PLAN.md 的固定 scope、simulation 與 CPU/GPU policy
-- docs/android/IMPLEMENT_DETAIL.md 的 solver、drag、renderer integration 相關章節
-- docs/android/legacy/SILK_REF.md 的 stocking drag、radial collision、face correction、strain、contact skin 及 skirt drape 章節
-- docs/GITHUB_MARKDOWN_LATEX_RULES.txt
+依專案 branch policy：
+- 模型文件的所有修改均提交至 `main`。
+- `docs/android/WORK_STATUS.md` 與本報告只更新於 `native-armv8-dev`。
+- 本輪是文件研究與審查，不把公式整理描述成已完成 solver，也不把 main 文件修改描述成 Android implementation。
 
-目標是將 main branch 原有 docs/HOSIERY_PHY_MODEL.md 明確拆成光學模型與機械模型，並新增連續介質力學導向的 hosiery mechanics 文件。Android/native branch 文件只作工作規則、模型需求及 legacy reference；本輪沒有把 main 文件變更描述成 Android implementation。
+## 2. 開始前讀取與 source audit
 
-## 2. Source 與既有模型核對
+已在修改前讀取：
+- `docs/WORK_PROMPT.txt`。
+- 前一版 `docs/LAST_WORK_REPORT.md`。
+- `docs/android/WORK_STATUS.md`。
+- `tests/compile.log`（78 行）及 `tests/debug.log`（429 行）。
+- `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`。
 
-- main silk.html 檢查基準 blob：a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57。
-- main HTML 初始設定是 fabric.denier=20、elastic=65；native Android fixed scope 的 120D 是另一 branch 的專案目標，不能混為 HTML 初始值。
-- HOSIERY 現有路徑使用局部 drag patch、鄰接耦合、經驗式 spring/damping、257 高度 sections × 129 radial samples 的 leg collider、face sample correction 及視覺 strain proxy。它沒有完整的 orthotropic constitutive stress law 或全域穿著平衡。
-- Drape 是裙子的 PBD／mass-spring-like solver，不是 hosiery material solver。
-- updateMeshStrain() 把局部面積比、軸向伸長與 anchor displacement 組成視覺 scalar；不能稱為完整 strain tensor 或 stress。
-- elastic=65 是 legacy control value，不是 Young's modulus 或已校準 constitutive coefficient。120D 是 yarn linear density，不能單獨決定面內剛性、厚度、孔隙或接觸壓力。
-- ref/ 內有 morooka1999.pdf、兩張 hosiery 圖片及 TEXTURES_SEARCH.md。Morooka PDF 是 pantyhose optical-reflection research，不是 mechanical constitutive source；本輪沒有用它推導機械參數，也沒有修改任何 reference binary。
+另核對：
+- `docs/android/HOSIERY_PHYSICS_ROADMAP.md` 的模型選型、量測、drag handle、contact 與驗收要求。
+- `docs/android/HOSIERY_DENIER_AND_RENDERING.md` 的 120D 定義、褲襪紡織結構與材料量測界線。
+- `docs/android/legacy/SILK_REF.md` 的 legacy source scope。
+- main `silk.html` 的 hosiery mesh 建立、drag patch、radial collider、patch face correction、動態更新、pose、contact-skin relief 與 skirt drape 相關原始碼。
 
-## 3. main branch 文件變更
+Source 基準：
+- main `silk.html` blob：`a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57`。
+- 目標文件起始 blob：`1a008e788bd531b1c98ba44e5d12ecbff4edf7c3`。
+- `HOSIERY_PHY_OPTICS_MODEL.md` 本輪未修改，回讀 blob 仍為 `81d84cd65fe87c77b5383a0703355ee39398c7d2`。
 
-### 3.1 Optical model rename
+Source audit 維持以下事實界線：main HTML 的初始 `fabric.denier` 是 20、`elastic` 是 65；native Android 工作目標的 120D 是另一分支的固定 scope，不可混為 HTML 的初始設定。120D 只表示名目 yarn linear density；`elastic=65` 是舊控制值，不是 Young's modulus 或 constitutive coefficient。現有 HTML hosiery path 是局部 drag／spring-like heuristic，沒有完整的 orthotropic constitutive law 或全域穿著平衡；`drape` 是 skirt solver，不是 hosiery material solver。
 
-- 刪除舊路徑：docs/HOSIERY_PHY_MODEL.md
-- 新路徑：docs/HOSIERY_PHY_OPTICS_MODEL.md
-- 將 H1 改為 HOSIERY_PHY_OPTICS_MODEL。
-- 在文件頂端加入範圍提醒：只涵蓋光學／外觀，不涵蓋拉伸、穿著預應變、接觸、摩擦、碰撞或布料動力學；並連結新機械模型。
-- 除上述標題及範圍說明外，保留原光學文件正文。
+## 3. main 文件修改內容
 
-### 3.2 新增 mechanical model
+保留原有 10 個主章節及其順序，將需要的推導補入原章節，未另造新的文件架構。
 
-新增 docs/HOSIERY_PHY_MECH_MODEL.md，內容分成：
+### 3.1 Surface kinematics 與 strain
 
-1. 模型邊界與 homogenized knit 的適用尺度。
-2. 參考構形、surface deformation gradient、wale/course stretch、shear 與面積倍率。
-3. Orthotropic nonlinear membrane constitutive energy；局部 tangent approximation 僅作工作點近似。
-4. Tension-dominated membrane、獨立 shell bending energy、面內 stress resultant、慣性平衡及 rate-dependent/hysteretic response。
-5. 目標樣本所需的 yarn、stitch、uniaxial、biaxial、shear、cyclic、bending 與 leg-form measurements。
-6. 由鬆弛尺寸穿到腿部曲面的 pre-strain、邊界條件及曲率相關接觸壓力。
-7. Signed-distance body contact、non-penetration complementarity、Coulomb friction、self-contact 與 cross-leg collision。
-8. Radial profiles、capsule chain、triangle mesh、SDF 等 body collider 近似，以及 simulation/render/collision mesh 分離。
-9. 對 silk.html 的 HOSIERY patch、physics、radial collision、face correction、strain proxy、contact skin、pose 與 skirt-only Drape 的逐項審計。
-10. 實作次序、最低驗收條件與研究引用。
+- 以 reference surface tangent 與 surface deformation gradient 定義變形後 wale/course tangent。
+- 伸長比由變形後與參考切向量長度比取得。
+- 將 shear 明確定義為一致有向角度慣例下的角度變化 `gamma = theta - theta_0`；不再把方向夾角 cosine 混稱為 shear angle。
+- 定義面積倍率為中面面積比，並明確指出它不是 pore fraction，也不能直接推得厚度變化。
+- 區分方向性 Green–Lagrange strain 與有限伸長量，避免把小變形近似外推至大伸長。
 
-本構公式均標明定義、單位或適用條件。文件沒有填入未量測的 modulus、bending stiffness、friction coefficient 或壓力值；未知量維持 unknown／uncalibrated。
+### 3.2 Membrane／shell constitutive response 與動量平衡
 
-## 4. 學術引用
+- 將 membrane strain-energy density 定義為單位參考面積能量，明示 J/m² 與 N/m 的等價量綱。
+- 補上無應力參考構形的條件、局部二次能量的適用鄰域與穩定性要求；所有係數仍須由目標樣本量測擬合。
+- 將 membrane energy 與 orthotropic bending energy 分開，指出 denier 不能用來推導 bending stiffness。
+- 區分 reference first-Piola surface stress resultant 與 current membrane stress resultant，並補上面積推前關係。
+- 由虛位移滿足 `delta F_s = surface gradient of delta chi`，得到膜能量一階變分；再由 surface integration by parts 說明 reference surface divergence 與邊界 traction 的來源。
+- 明確定義 shell bending variation 所對應的等效面力。
+- 動量平衡統一使用 reference surface divergence 與每單位參考面積外力；另說明 current-area contact traction 轉成 reference-area density 時需乘上面積倍率。
+- rate-dependent dissipation 只限於耗散勢可表達的 response；permanent set、stress relaxation、cyclic softening 等 history-dependent response 仍需 internal variables，不能以單一 scalar damping 冒充。
 
-新文件列出六篇期刊論文，核對其題名、作者、期刊、卷期／頁碼與 DOI，並提供英文原題及本文繁體中文譯名：
+### 3.3 穿著平衡與曲率壓力
 
-1. Liu et al. (2006), A three-dimensional biomechanical model for numerical simulation of dynamic pressure functional performances of Graduated Compression Stocking (GCS), Fibers and Polymers, 7(4), 389–397. DOI: https://doi.org/10.1007/BF02875771
-2. Lozo et al. (2021), Designing compression of preventive compression stockings, Journal of Engineered Fibers and Fabrics, 16. DOI: https://doi.org/10.1177/15589250211060406
-3. Lozo et al. (2022), The Structure and Compression of Medical Compression Stockings, Materials, 15(1), 353. DOI: https://doi.org/10.3390/ma15010353
-4. Pierrat, Nováček & Avril (2021), Mechanical characterization and modeling of knitted textile implants with permanent set, Journal of the Mechanical Behavior of Biomedical Materials, 114, 104210. DOI: https://doi.org/10.1016/j.jmbbm.2020.104210
-5. Pham et al. (2019), Numerical Modelling of the Mechanical Behaviour of Biaxial Weft-Knitted Fabrics on Different Length Scales, Materials, 12(22), 3693. DOI: https://doi.org/10.3390/ma12223693
-6. Li et al. (2018), An implicit frictional contact solver for adaptive cloth simulation, ACM Transactions on Graphics, 37(4), Article 52. DOI: https://doi.org/10.1145/3197517.3201308
+- 保留 circumference ratio 作初始估算，但明確列出其忽略的局部幾何與雙軸耦合，不將它視為實際局部 strain。
+- 將穿著視為材料 mapping、邊界條件與 unilateral contact 共同決定的平衡問題；區分幾何投影與力學平衡。
+- 以 frictionless quasi-static potential energy 及一階變分條件描述平衡；只有穩定解才可稱為局部能量 minimum。
+- 從微小曲面面片兩側 tension 方向隨曲率改變的法向合力，推導 `p ≈ N_1 kappa_1 + N_2 kappa_2`。
+- 說明主曲率方向對齊的 wale/course 特例、一般 tensor-curvature contraction 的 shear 混合項、單位及圓柱／球面 sanity checks。
+- 明示壓力公式的薄膜、貼合及忽略局部 bending force 假設，並限定有號曲率與不可要求負接觸壓力。
 
-引用中明確區分 compression hosiery、surgical mesh、reinforced knitted composites 與一般 pantyhose 的樣本差異；沒有把其他材料的係數直接套用到本專案。Publisher／journal peer-review metadata 亦列於文件連結。
+### 3.4 Contact 與 legacy audit
 
-## 5. main commits 與回讀
+- 以 gap、非穿透與 contact complementarity 區分幾何條件、接觸反力及數值求解方法。
+- normal projection 不再假設所有 implicit fields 都是 exact signed-distance functions；由 signed-distance function 的一階線性化推得一般 Newton normal step，並說明 exact SDF 的 unit-gradient 特例。
+- 分開 static／kinetic friction coefficient、stick bound 及 slip traction 方向。
+- 重新檢視 main HTML 的實際 drag patch、radial collider、face samples、visual strain proxy、contact-skin relief、kinematic pose 與 skirt PBD；保留 legacy heuristic 不等於物理模型的界線。
 
-- 8c4ac2bfedc43f86c95a7fe0fbfb18b455245df7：初次原子拆分光學／機械文件及 rename。
-- 一次中間文件 patch 經 GitHub API 回讀發現內容重複；沒有將該狀態當成有效結果，後續以原始文件 blob 重新產生。
-- 7b74d9e3942bc0568086274c297011003bfe5c8c：最終 main HEAD，修正後文件版本。
-- 最終 optics blob：81d84cd65fe87c77b5383a0703355ee39398c7d2。
-- 最終 mechanics blob：1a008e788bd531b1c98ba44e5d12ecbff4edf7c3。
-- GitHub API 回讀確認舊 docs/HOSIERY_PHY_MODEL.md 為 NOT_FOUND；新兩個路徑可讀；main silk.html blob 未變。
+## 4. 研究引用與事實核對
+
+文件保留六篇同行評審期刊論文；核對標題、作者、出版資訊與 DOI／出版社紀錄，英文原題後附本文繁體中文譯名，並標示研究樣本限制：
+
+1. Rong Liu, Yi Lin Kwok, Yi Li, Terence T. Lao, Xin Zhang, Xiao Qun Dai (2006), “A three-dimensional biomechanical model for numerical simulation of dynamic pressure functional performances of Graduated Compression Stocking (GCS).” *Fibers and Polymers*, 7(4), 389–397. [DOI](https://doi.org/10.1007/BF02875771)。
+2. Miloš Lozo, Ivo Lovričević, Željka Pavlović, Zlatko Vrljičak (2021), “Designing compression of preventive compression stockings.” *Journal of Engineered Fibers and Fabrics*, 16. [DOI](https://doi.org/10.1177/15589250211060406)。
+3. Miloš Lozo, Željko Penava, Ivo Lovričević, Zlatko Vrljičak (2022), “The Structure and Compression of Medical Compression Stockings.” *Materials*, 15(1), 353. [DOI](https://doi.org/10.3390/ma15010353)。
+4. Baptiste Pierrat, Vít Nováček, Stéphane Avril (2021), “Mechanical characterization and modeling of knitted textile implants with permanent set.” *Journal of the Mechanical Behavior of Biomedical Materials*, 114, 104210. [DOI](https://doi.org/10.1016/j.jmbbm.2020.104210)。
+5. Minh Quang Pham, Oliver Döbrich, Wolfgang Trümper, Thomas Gereke, Chokri Cherif (2019), “Numerical Modelling of the Mechanical Behaviour of Biaxial Weft-Knitted Fabrics on Different Length Scales.” *Materials*, 12(22), 3693. [DOI](https://doi.org/10.3390/ma12223693)。
+6. Jie Li, Gilles Daviet, Rahul Narain, Florence Bertails-Descoubes, Matthew Overby, George E. Brown, Laurence Boissieux (2018), “An implicit frictional contact solver for adaptive cloth simulation.” *ACM Transactions on Graphics*, 37(4), Article 52. [DOI](https://doi.org/10.1145/3197517.3201308)。
+
+引用只支援模型類型、實驗方法或接觸解法；compression hosiery、medical stocking、knitted implant、biaxial composite fabric 與一般 cloth simulation 的樣本差異均有說明。沒有把任何論文的材料係數直接移植為目標 120D 褲襪參數，也沒有加入未經證實的材料常數。
+
+GitHub 格式依 repository 的 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt` 與官方說明核對：
+- [GitHub mathematical expressions](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions)
+- [GitHub Markdown writing and formatting](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax)
+- [GitHub tables](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/organizing-information-with-tables)
+
+文件內沒有引用長段落或逐字摘錄。
+
+## 5. 最終 GitHub commit 與 diff
+
+- 最終 main commit：`85811fd9890c1e2174f99981671c8b35de485ee9`。
+- 最終目標文件 blob：`fb126680356a898ce55358cd81f40a1fced5495d`。
+- 與工作開始時 main commit `7b74d9e3942bc0568086274c297011003bfe5c8c` 比較，唯一修改檔案是 `docs/HOSIERY_PHY_MECH_MODEL.md`，diff 為 110 additions／48 deletions。
+- main `silk.html`、`HOSIERY_PHY_OPTICS_MODEL.md` 未修改。
+
+在一次中間的小修訂中，JavaScript replacement token 誤將文件前綴插入能量平衡段落；我在 GitHub API 回讀時發現後，修復該段並再次讀回全文。最終版本只有一個 H1，沒有重複前言／章節，最終 diff 已確認只包含目標 MD。中間錯誤狀態不作為完成結果。
 
 ## 6. Markdown／LaTeX 靜態檢查
 
-最終 docs/HOSIERY_PHY_MECH_MODEL.md：
-- 280 行。
-- 15 個 display-math blocks，全部各自位於單一實體行，前後均有空行。
-- 79 個 inline math spans 使用 repository 指定的反引號形式。
-- 無 operatorname。
-- H1 唯一，文件沒有重複拼接。
-- Optical/mechanical 文件間的相對連結路徑存在。
+最終 `docs/HOSIERY_PHY_MECH_MODEL.md` 回讀結果：
+- 342 行、1 個 H1、10 個 H2、18 個 H3。
+- 26 個 display-math blocks；每個公式都在單一實體行，且上下均有空行。
+- 139 個 inline-math spans，使用 repository 指定的反引號形式。
+- 沒有 `\\operatorname`、未配對或未包裹的美元符號、fenced code block。
+- 表格仍是三欄格式；程式識別符使用 Markdown code spans。
+- `HOSIERY_PHY_OPTICS_MODEL.md` 與 `../silk.html` 相對連結目標皆存在。
+- 已以 GitHub API 回讀最終內容與 compare diff；沒有在瀏覽器直接檢查 GitHub rendered page，因此不宣稱 live-render visual inspection PASS。
 
-docs/HOSIERY_PHY_OPTICS_MODEL.md 的原正文保留；只有 H1 與頂端 scope notice 變更。已透過 GitHub API 回讀檔案內容，但沒有在瀏覽器直接檢視 GitHub 最終渲染頁面，因此不宣稱 live-render visual inspection PASS。
+## 7. 工作紀錄更新
 
-## 7. 工作紀錄 branch
+- `native-armv8-dev/docs/android/WORK_STATUS.md` 已新增 §83 並更新最終 blob、commit、靜態檢查與限制。狀態文件更新 commit：`f932dc635cff22738aed865daad0bd087956c9bc`。
+- 本文件 `docs/LAST_WORK_REPORT.md` 由本次工作完整覆寫；其更新 commit 以此次 GitHub update 回傳值為準。
 
-- docs/android/WORK_STATUS.md：新增 §82，記錄本輪 main branch 文件拆分、source audit、commit、靜態檢查與限制。
-- docs/LAST_WORK_REPORT.md：本次完整覆寫。
-- 本次 native-armv8-dev 工作紀錄 commit 以 GitHub update 回傳值為準。
+## 8. 未執行項目與目前限制
 
-## 8. 測試與未完成事項
+- 沒有目標褲襪實物與可追溯的 yarn composition、stitch geometry、厚度及面密度完整資料。
+- 沒有目標樣本的 wale/course uniaxial、biaxial、shear、cyclic、bending、rate-dependence 試驗；也沒有 leg-form 局部 pressure、friction 或 slip 量測。因此模型仍是理論架構與 legacy source review，不是 calibrated material model。
+- 沒有執行 build、host regression、SPIR-V validation、APK audit、install、Android 實機測試、效能測試、影像比較或現場物理測量。
+- `tests/compile.log` 與 `tests/debug.log` 只在開始前讀取，沒有修改；其中舊 revision 記錄不是本輪測試結果。
+- 沒有修改 C／header、GLSL／SPIR-V、renderer、simulation source、build script／checker、test source/log、runtime asset、`silk.html` 或 `ref/` binary。
 
-- 已完整讀取 tests/compile.log（78 行）及 tests/debug.log（429 行）；沒有修改兩份 log。
-- 沒有執行 build、host regression、SPIR-V validation、APK audit、install、Android 實機測試、性能測試或 image comparison。
-- 沒有實物 hosiery sample、biaxial/cyclic/bending tensile data、leg-form contact pressure 或 calibrated friction data；新機械文件是研究模型與 source audit，不是已校準的材料模型。
-- 沒有修改 C/header、GLSL/SPIR-V、renderer、simulation source、build scripts/checker、test source/log、runtime assets 或 ref/ binary files。
-- GitHub Markdown/LaTeX 已做靜態檢查；未實際確認瀏覽器中的 GitHub render。
+## 9. 最終結論
 
-## 9. 最終變更範圍
+本輪完成的是力學文件的物理假設、公式推導、量綱與構形一致性、legacy 實作界線及 GitHub Markdown／LaTeX 靜態檢查。主要推理鏈現已明確連接 surface kinematics、orthotropic energy、reference/current stress resultant、virtual work、momentum balance、wearing pre-strain、curvature-induced contact pressure 與 unilateral contact。
 
-- main：刪除 docs/HOSIERY_PHY_MODEL.md；新增 docs/HOSIERY_PHY_OPTICS_MODEL.md 與 docs/HOSIERY_PHY_MECH_MODEL.md。silk.html 未修改。
-- native-armv8-dev：更新 docs/android/WORK_STATUS.md 與完整覆寫 docs/LAST_WORK_REPORT.md。
-- 沒有 source、build、runtime 或 device behavior 變更。
+文件仍明確保留所有未量測參數為 unknown／uncalibrated；尚未完成的實物校準、solver implementation、build 與 Android device validation 均未宣稱完成。
