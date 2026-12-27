@@ -24,7 +24,7 @@ RGB 是在特定觀察者、光源、相機／顯示器及色彩轉換條件下�
 
 ### 2.1 從 Maxwell 方程到複數折射率
 
-先固定模型假設：材料在局部尺度上是線性、均勻、各向同性、非磁性介質；沒有自由電流與自由電荷；採用時間因子 $e^{-i\omega t}$。令真空介電常數、磁導率分別為 $\epsilon_0$、$\mu_0$，真空波數為 $k_0=\omega/c=2\pi/\lambda_0$，其中 $\lambda_0$ 是真空波長。
+先固定模型假設：材料在局部尺度上是線性、均勻、各向同性、非磁性介質；沒有自由電流與自由電荷；採用時間因子 $`e^{-i\omega t}`$。令真空介電常數、磁導率分別為 $`\epsilon_0`$、$`\mu_0`$，真空波數為 $`k_0=\omega/c=2\pi/\lambda_0`$，其中 $`\lambda_0`$ 是真空波長。
 
 無源 Maxwell 方程為：
 
@@ -34,11 +34,11 @@ $$\nabla\times\mathbf E=i\omega\mu_0\mathbf H,\qquad\nabla\times\mathbf H=-i\ome
 
 $$\nabla\times(\nabla\times\mathbf E)=\omega^2\mu_0\epsilon\mathbf E.$$
 
-定義相對介電常數 $\epsilon_r=\epsilon/\epsilon_0$，並在非磁性假設 $\mu_r=1$ 下定義複數折射率 $\tilde n^2=\epsilon_r$，便得到均勻介質中的電場波動方程：
+定義相對介電常數 $`\epsilon_r=\epsilon/\epsilon_0`$，並在非磁性假設 $`\mu_r=1`$ 下定義複數折射率 $`\tilde n^2=\epsilon_r`$，便得到均勻介質中的電場波動方程：
 
 $$\nabla\times(\nabla\times\mathbf E)-k_0^2\tilde n^2\mathbf E=0.$$
 
-令 $\tilde n=n+i\kappa$，其中 $n$、$\kappa$ 均為實數且被動吸收介質取 $\kappa\geq0$。沿 z 傳播的平面波解可寫成 $\mathbf E(z,t)=\mathbf E_0e^{ik_0(n+i\kappa)z}e^{-i\omega t}$。分離實部與虛部後，振幅因子為 $e^{-k_0\kappa z}$；因時間平均強度正比於電場振幅平方，故：
+令 $`\tilde n=n+i\kappa`$，其中 $`n`$、$`\kappa`$ 均為實數且被動吸收介質取 $`\kappa\geq0`$。沿 z 傳播的平面波解可寫成 $`\mathbf E(z,t)=\mathbf E_0e^{ik_0(n+i\kappa)z}e^{-i\omega t}`$。分離實部與虛部後，振幅因子為 $`e^{-k_0\kappa z}`$；因時間平均強度正比於電場振幅平方，故：
 
 $$I(z,\lambda)=I(0,\lambda)e^{-2k_0\kappa(\lambda)z}=I(0,\lambda)e^{-\mu_a(\lambda)z}.$$
 
@@ -46,7 +46,7 @@ $$I(z,\lambda)=I(0,\lambda)e^{-2k_0\kappa(\lambda)z}=I(0,\lambda)e^{-\mu_a(\lamb
 
 $$\mu_a(\lambda)=2k_0\kappa(\lambda)=\frac{4\pi\kappa(\lambda)}{\lambda_0}.$$
 
-這裡的 $\mu_a$ 單位是 $\mathrm{m}^{-1}$，描述光在均勻材料內因吸收而產生的強度衰減；它不是反射率、透射率，也不是整根紗線的有效衰減係數。若採用相反的時間相位慣例，複數折射率虛部的符號也會相反，但可觀測的衰減率仍須為正。實際纖維的 $n(\lambda)$、$\kappa(\lambda)$ 取決於 polymer chemistry、dye、溫度及材料狀態，不能由「nylon」或 denier 單獨決定。若拉伸取向造成可量測的 birefringence／anisotropy，scalar $\tilde n$ 假設便不成立，必須改用 tensor dielectric response，並保留 polarization dependence。
+這裡的 $`\mu_a`$ 單位是 $`\mathrm{m}^{-1}`$，描述光在均勻材料內因吸收而產生的強度衰減；它不是反射率、透射率，也不是整根紗線的有效衰減係數。若採用相反的時間相位慣例，複數折射率虛部的符號也會相反，但可觀測的衰減率仍須為正。實際纖維的 $`n(\lambda)`$、$`\kappa(\lambda)`$ 取決於 polymer chemistry、dye、溫度及材料狀態，不能由「nylon」或 denier 單獨決定。若拉伸取向造成可量測的 birefringence／anisotropy，scalar $`\tilde n`$ 假設便不成立，必須改用 tensor dielectric response，並保留 polarization dependence。
 
 ### 2.2 從纖維邊界值問題到散射量
 
@@ -54,22 +54,22 @@ $$\mu_a(\lambda)=2k_0\kappa(\lambda)=\frac{4\pi\kappa(\lambda)}{\lambda_0}.$$
 
 若截面近似圓形且纖維足夠長，可採 infinite-cylinder scattering 解；截面或材料更複雜時，可考慮 T-matrix、FEM 或 FDTD。求解結果應轉成可量測的 differential scattering cross section、吸收／散射 cross section，或在指定入射與出射方向下的散射核。這一步把「電磁場」轉成「光如何離開單根纖維」；尚未包含多根纖維在紗束中的遮蔽、接觸與多重散射。
 
-在局部界面可近似為平面、且兩側為均勻介質時，Maxwell boundary conditions 會導出 Fresnel amplitude coefficients。以 s polarization 為例，令入射介質折射率為 $n_1$、纖維介質為 $\tilde n_2$，入射角與透射角為 $\theta_i$、$\theta_t$，則：
+在局部界面可近似為平面、且兩側為均勻介質時，Maxwell boundary conditions 會導出 Fresnel amplitude coefficients。以 s polarization 為例，令入射介質折射率為 $`n_1`$、纖維介質為 $`\tilde n_2`$，入射角與透射角為 $`\theta_i`$、$`\theta_t`$，則：
 
-$r_s=\frac{n_1\cos\theta_i-\tilde n_2\cos\theta_t}{n_1\cos\theta_i+\tilde n_2\cos\theta_t},\qquad t_s=\frac{2n_1\cos\theta_i}{n_1\cos\theta_i+\tilde n_2\cos\theta_t}.$
+$$r_s=\frac{n_1\cos\theta_i-\tilde n_2\cos\theta_t}{n_1\cos\theta_i+\tilde n_2\cos\theta_t},\qquad t_s=\frac{2n_1\cos\theta_i}{n_1\cos\theta_i+\tilde n_2\cos\theta_t}$$
 
-其中角度由 Snell relation $n_1\sin\theta_i=\tilde n_2\sin\theta_t$ 決定；吸收介質中 $\theta_t$ 一般可為複數。反射率為 $R_s=|r_s|^2$；透射功率不能一律寫成 $|t_s|^2$，而須由透射側與入射側的 time-averaged Poynting flux 法向分量之比計算。p polarization 有不同的 boundary-condition coefficient。若纖維表面曲率半徑與波長同量級，局部平面 Fresnel approximation 不足以描述整體繞射，應回到 cylinder／full-wave scattering problem。
+其中角度由 Snell relation $`n_1\sin\theta_i=\tilde n_2\sin\theta_t`$ 決定；吸收介質中 $`\theta_t`$ 一般可為複數。反射率為 $`R_s=|r_s|^2`$；透射功率不能一律寫成 $`|t_s|^2`$，而須由透射側與入射側的 time-averaged Poynting flux 法向分量之比計算。p polarization 有不同的 boundary-condition coefficient。若纖維表面曲率半徑與波長同量級，局部平面 Fresnel approximation 不足以描述整體繞射，應回到 cylinder／full-wave scattering problem。
 
 ### 2.3 波動尺度與近似選擇
 
-對特徵半徑為 $a$ 的纖維截面，定義無因次 size parameter：
+對特徵半徑為 $`a`$ 的纖維截面，定義無因次 size parameter：
 
 $$x=\frac{2\pi a}{\lambda_0}.$$
 
-它是截面尺度與真空波長之比的量級指標；若以直徑 $d=2a$ 表示，則 $x=\pi d/\lambda_0$。它本身不是誤差界，也不存在對所有截面、折射率與偏振都成立的單一 solver 分界。
+它是截面尺度與真空波長之比的量級指標；若以直徑 $`d=2a`$ 表示，則 $`x=\pi d/\lambda_0`$。它本身不是誤差界，也不存在對所有截面、折射率與偏振都成立的單一 solver 分界。
 
-- $x$ 不大時，波動、繞射、相位及截面形狀通常不可忽略；應使用適當的 cylinder／T-matrix 解，或 FEM／FDTD。
-- $x$ 很大時，可評估以幾何光學處理局部反射／折射，再以繞射修正或量測校準的散射近似補足波動效應。
+- $`x`$ 不大時，波動、繞射、相位及截面形狀通常不可忽略；應使用適當的 cylinder／T-matrix 解，或 FEM／FDTD。
+- $`x`$ 很大時，可評估以幾何光學處理局部反射／折射，再以繞射修正或量測校準的散射近似補足波動效應。
 - 中間區域應比較候選 solver 與高精度解／實測的誤差，而不是只憑「纖維看起來很細」選擇方法。
 
 Yamada 與 Kurosaki 的纖維集合體研究以單纖維表面鏡面反射及 Fraunhofer diffraction 建立大 size parameter 的近似，並與 exact solutions 比較；其報告的 size parameter 大於 50、absorption index 大於 0.1，是該論文模型與誤差條件下的適用範圍，不是所有 hosiery fibers 的通用分界。[參考文獻 2]
@@ -95,19 +95,19 @@ Yamada 與 Kurosaki 的纖維集合體研究以單纖維表面鏡面反射及 Fr
 
 ### 3.3 從微分入射能量導出雙側 rendering equation
 
-先定義幾何與方向慣例，否則透射項的正負號與 cosine factor 容易混亂。令局部表面法線 $\mathbf n$ 指向正側 $+$；$\omega_i$ 一律表示「由外部指向表面」的 incoming propagation direction，$\omega_o$ 表示「由表面離開」的 outgoing direction。$\Omega_+$、$\Omega_-$ 分別表示從正側、背側入射的方向集合；兩側 cosine factor 都寫成 $|\mathbf n\cdot\omega_i|$。
+先定義幾何與方向慣例，否則透射項的正負號與 cosine factor 容易混亂。令局部表面法線 $`\mathbf n`$ 指向正側 $`+`$；$`\omega_i`$ 一律表示「由外部指向表面」的 incoming propagation direction，$`\omega_o`$ 表示「由表面離開」的 outgoing direction。$`\Omega_+`$、$`\Omega_-`$ 分別表示從正側、背側入射的方向集合；兩側 cosine factor 都寫成 $`|\mathbf n\cdot\omega_i|`$。
 
-光譜 radiance $L_i(\lambda,\omega_i)$ 穿過面積 $dA$、由立體角 $d\omega_i$ 入射時，其光譜微分功率正比於 $L_i|\mathbf n\cdot\omega_i|dA\,d\omega_i$。因此，以「入射 radiance 對出射 radiance 的線性響應」定義反射 kernel $f_r^{++}$ 與透射 kernel $f_t^{-+}$，同一側反射與背側透射的貢獻相加，得到：
+光譜 radiance $`L_i(\lambda,\omega_i)`$ 穿過面積 $`dA`$、由立體角 $`d\omega_i`$ 入射時，其光譜微分功率正比於 $`L_i|\mathbf n\cdot\omega_i|dA\,d\omega_i`$。因此，以「入射 radiance 對出射 radiance 的線性響應」定義反射 kernel $`f_r^{++}`$ 與透射 kernel $`f_t^{-+}`$，同一側反射與背側透射的貢獻相加，得到：
 
-$$L_o^+(\lambda,\omega_o)=\int_{\Omega^+}f_r^{++}(\lambda,\omega_i,\omega_o)L_i^+(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i+\int_{\Omega^-}f_t^{-+}(\lambda,\omega_i,\omega_o)L_i^-(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i.$$
+$$L_o^+(\lambda,\omega_o)=\int_{\Omega_+}f_r^{++}(\lambda,\omega_i,\omega_o)L_i^+(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i+\int_{\Omega_-}f_t^{-+}(\lambda,\omega_i,\omega_o)L_i^-(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i.$$
 
-此式不是額外假設「反射與透射互不作用」；它是線性、elastic scattering（波長不變）下，將兩側入射方向的線性響應分別積分後相加。$f_r^{++}$ 是正側入射至正側出射的 spectral BSDF；$f_t^{-+}$ 是背側入射至正側出射的 spectral BTDF。這裡將折射率與 radiance transport convention 所需的因子納入 $f_t^{-+}$ 的定義，使上式本身成立。若改用其他文獻的 BTDF convention，必須先轉換其 Jacobian／折射率因子，不能直接代入。若材料有 fluorescence 等 wavelength conversion，則 kernel 必須同時依賴入射波長與出射波長，不能使用此處的 elastic form。
+此式不是額外假設「反射與透射互不作用」；它是線性、elastic scattering（波長不變）下，將兩側入射方向的線性響應分別積分後相加。$`f_r^{++}`$ 是正側入射至正側出射的 spectral BSDF；$`f_t^{-+}`$ 是背側入射至正側出射的 spectral BTDF。這裡將折射率與 radiance transport convention 所需的因子納入 $`f_t^{-+}`$ 的定義，使上式本身成立。若改用其他文獻的 BTDF convention，必須先轉換其 Jacobian／折射率因子，不能直接代入。若材料有 fluorescence 等 wavelength conversion，則 kernel 必須同時依賴入射波長與出射波長，不能使用此處的 elastic form。
 
-$L_i^-$ 是由背側場景（例如皮膚）形成、朝向絲襪入射的 radiance；皮膚的反射已包含在背側場景解中。這個透射項因而不是把膚色 RGB 直接加到絲襪顏色，而是把背側入射光經絲襪傳輸後的方向性貢獻算入。
+$`L_i^-`$ 是由背側場景（例如皮膚）形成、朝向絲襪入射的 radiance；皮膚的反射已包含在背側場景解中。這個透射項因而不是把膚色 RGB 直接加到絲襪顏色，而是把背側入射光經絲襪傳輸後的方向性貢獻算入。
 
 ### 3.4 從 pixel footprint 積分導出開孔混合近似
 
-令 $A_p$ 為一個 pixel 對應到布面上的 footprint，$W(\mathbf x)\geq0$ 為該 pixel 的重建／濾波權重（包含 surface-to-pixel projection Jacobian 與 pixel reconstruction filter），並令 $\chi_{\mathrm{open}}(\mathbf x)$ 在投影光路確實穿過線圈孔隙時為 1，否則為 0。pixel radiance 是 footprint 內 radiance 的加權平均：
+令 $`A_p`$ 為一個 pixel 對應到布面上的 footprint，$`W(\mathbf x)\geq0`$ 為該 pixel 的重建／濾波權重（包含 surface-to-pixel projection Jacobian 與 pixel reconstruction filter），並令 $`\chi_{\mathrm{open}}(\mathbf x)`$ 在投影光路確實穿過線圈孔隙時為 1，否則為 0。pixel radiance 是 footprint 內 radiance 的加權平均：
 
 $$L_p(\lambda)=\frac{\int_{A_p}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_p}W(\mathbf x)\,dA}.$$
 
@@ -119,21 +119,21 @@ $$\phi_{\mathrm{open}}=\frac{\int_{A_p}W(\mathbf x)\chi_{\mathrm{open}}(\mathbf 
 
 $$L_p(\lambda)\approx\phi_{\mathrm{open}}L_{\mathrm{pore}}(\lambda)+(1-\phi_{\mathrm{open}})L_{\mathrm{covered}}(\lambda).$$
 
-$L_{\mathrm{pore}}$ 是孔隙後方場景沿該觀察方向提供的 radiance；$L_{\mathrm{covered}}$ 是紗線覆蓋區的出射 radiance，內含 yarn reflection、fiber/yarn transmission 及其多重散射。這個推導只使用面積分割與 pixel filtering，沒有假設紗線是純黑或不透光。若兩區內 radiance 不均勻，必須保留各自的加權積分，不能用單一代表值。
+$`L_{\mathrm{pore}}`$ 是孔隙後方場景沿該觀察方向提供的 radiance；$`L_{\mathrm{covered}}`$ 是紗線覆蓋區的出射 radiance，內含 yarn reflection、fiber/yarn transmission 及其多重散射。這個推導只使用面積分割與 pixel filtering，沒有假設紗線是純黑或不透光。若兩區內 radiance 不均勻，必須保留各自的加權積分，不能用單一代表值。
 
-因此 $\phi_{\mathrm{open}}$ 是由當前視角、投影幾何、變形與 pixel filter 決定的有效比例，不是 denier 的函數，也不必等於 UV alpha map 的灰階平均。這個近似忽略或預先吸收了孔隙邊緣遮蔽、紗線重疊、方向性 visibility 與局部多重散射；若這些效應不可忽略，應提升幾何解析度或把它們納入有效 BSDF／BTDF，而不是任意調整 alpha。
+因此 $`\phi_{\mathrm{open}}`$ 是由當前視角、投影幾何、變形與 pixel filter 決定的有效比例，不是 denier 的函數，也不必等於 UV alpha map 的灰階平均。這個近似忽略或預先吸收了孔隙邊緣遮蔽、紗線重疊、方向性 visibility 與局部多重散射；若這些效應不可忽略，應提升幾何解析度或把它們納入有效 BSDF／BTDF，而不是任意調整 alpha。
 
 ### 3.5 能量與互易性檢查
 
 被動材料不會憑空增加能量。固定波長與入射方向後，必須把所有反射與透射出射方向的功率積分，並依所採 BSDF／BTDF convention 正確處理 cosine 與介質折射率因子；反射功率加透射功率不得超過入射功率，差額才可歸於吸收或其他已建模損耗。不能把每個方向上的 BSDF 與 BTDF 數值直接相加並要求等於 1。
 
-Reciprocity 要求材料的線性 constitutive response 具有 reciprocal symmetry；例如存在 magneto-optic bias 或非對稱 constitutive tensor 時，不能直接假定互易性。被動性是能量不增益條件，與互易性是不同假設。跨越不同折射率介質時，radiance-form BSDF／BTDF 的互易關係還會含有 convention-dependent 的折射率與方向因子。因此驗證時應先固定方向定義、介質與 radiance convention，再檢查相應的 generalized reciprocity relation；不可不加條件地要求 $f_t^{-+}(\omega_i,\omega_o)=f_t^{+-}(\omega_o,\omega_i)$。
+Reciprocity 要求材料的線性 constitutive response 具有 reciprocal symmetry；例如存在 magneto-optic bias 或非對稱 constitutive tensor 時，不能直接假定互易性。被動性是能量不增益條件，與互易性是不同假設。跨越不同折射率介質時，radiance-form BSDF／BTDF 的互易關係還會含有 convention-dependent 的折射率與方向因子。因此驗證時應先固定方向定義、介質與 radiance convention，再檢查相應的 generalized reciprocity relation；不可不加條件地要求 $`f_t^{-+}(\omega_i,\omega_o)=f_t^{+-}(\omega_o,\omega_i)`$。
 
 ## 4. 分層幾何與光學模型
 
 | 層級 | 必要幾何／材料輸入 | 要產生的物理量 |
 |---|---|---|
-| Fiber | 單絲截面、半徑、表面形貌、材料與染料、n(λ)／κ(λ) | 光譜 Fresnel reflection、折射、吸收、角度散射及必要時偏振響應 |
+| Fiber | 單絲截面、半徑、表面形貌、材料與染料、$`n(\lambda)`$／$`\kappa(\lambda)`$ | 光譜 Fresnel reflection、折射、吸收、角度散射及必要時偏振響應 |
 | Ply／yarn | filament count、DPF、纖維方向分布、捻度／包覆結構、packing、紗線半徑與截面 | 紗線反射／透射、各向異性、多重散射、自遮蔽 |
 | Knit | stitch topology、loop curve／長度、course／wale pitch、接觸與孔隙幾何 | 開口投影比例、紗線可見性、線圈自遮蔽、方向性 |
 | Deformation | 物理 solver 的 deformation gradient F、course／wale 方向伸長及 shear | 更新線圈間距、紗線方向、孔隙率、幾何與光學統計 |
@@ -141,13 +141,13 @@ Reciprocity 要求材料的線性 constitutive response 具有 reciprocal symmet
 
 ### 4.1 從 deformation gradient 推導紗線方向與開孔變化
 
-令 $\mathbf X$ 是參考布面 $S_0\subset\mathbb R^3$ 上的位置，$\boldsymbol\chi:S_0\to\mathbb R^3$ 是變形後的位置映射。局部 surface deformation gradient $\mathbf F$ 定義為對任一參考切向量 $\mathbf v$ 的線性映射 $\mathbf F\mathbf v=D\boldsymbol\chi(\mathbf X)[\mathbf v]$；因此原本的 wale／course tangent $\mathbf t_w$、$\mathbf t_c$ 變形後分別為 $\mathbf F\mathbf t_w$、$\mathbf F\mathbf t_c$，再正規化才得到當前方向。這直接說明方向性光學參數必須跟隨變形後的紗線方向，而不能永遠沿用 rest UV tangent。
+令 $`\mathbf X`$ 是參考布面 $`S_0\subset\mathbb R^3`$ 上的位置，$`\boldsymbol\chi:S_0\to\mathbb R^3`$ 是變形後的位置映射。局部 surface deformation gradient $`\mathbf F`$ 定義為對任一參考切向量 $`\mathbf v`$ 的線性映射 $`\mathbf F\mathbf v=D\boldsymbol\chi(\mathbf X)[\mathbf v]`$；因此原本的 wale／course tangent $`\mathbf t_w`$、$`\mathbf t_c`$ 變形後分別為 $`\mathbf F\mathbf t_w`$、$`\mathbf F\mathbf t_c`$，再正規化才得到當前方向。這直接說明方向性光學參數必須跟隨變形後的紗線方向，而不能永遠沿用 rest UV tangent。
 
-若參考布面兩個獨立切向量為 $\mathbf t_1$、$\mathbf t_2$，變形後局部面積倍率為：
+若參考布面兩個獨立切向量為 $`\mathbf t_1`$、$`\mathbf t_2`$，變形後局部面積倍率為：
 
-$J_s=\frac{|(\mathbf F\mathbf t_1)\times(\mathbf F\mathbf t_2)|}{|\mathbf t_1\times\mathbf t_2|}.$
+$$J_s=\frac{|(\mathbf F\mathbf t_1)\times(\mathbf F\mathbf t_2)|}{|\mathbf t_1\times\mathbf t_2|}$$
 
-這個量只描述布面局部面積如何改變；它本身不等於孔隙率。孔隙邊界也會隨 loop geometry、紗線直徑、接觸／遮蔽及局部旋轉一起變化。故正確程序是先用 $\boldsymbol\chi$ 或 $\mathbf F$ 更新 loop／yarn geometry，再沿實際 view ray 投影並計算可見開孔區，最後依 pixel footprint 定義的 $\phi_{\mathrm{open}}$ 做積分。不能只把面積倍率或 scalar stretch 直接代入 alpha。
+這個量只描述布面局部面積如何改變；它本身不等於孔隙率。孔隙邊界也會隨 loop geometry、紗線直徑、接觸／遮蔽及局部旋轉一起變化。故正確程序是先用 $`\boldsymbol\chi`$ 或 $`\mathbf F`$ 更新 loop／yarn geometry，再沿實際 view ray 投影並計算可見開孔區，最後依 pixel footprint 定義的 $`\phi_{\mathrm{open}}`$ 做積分。不能只把面積倍率或 scalar stretch 直接代入 alpha。
 
 
 
@@ -157,19 +157,19 @@ $J_s=\frac{|(\mathbf F\mathbf t_1)\times(\mathbf F\mathbf t_2)|}{|\mathbf t_1\ti
 
 ## 5. 從光譜到人眼與顯示器
 
-對同一觀察方向，若 $L_o(\lambda)$ 是到達觀察者的 spectral radiance，CIE XYZ 由標準觀察者的 colour-matching functions 對該光譜作線性加權積分：
+對同一觀察方向，若 $`L_o(\lambda)`$ 是到達觀察者的 spectral radiance，CIE XYZ 由標準觀察者的 colour-matching functions 對該光譜作線性加權積分：
 
 $$X=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{x}(\lambda)\,d\lambda,\qquad Y=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{y}(\lambda)\,d\lambda,\qquad Z=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{z}(\lambda)\,d\lambda.$$
 
-$\bar{x}$、$\bar{y}$、$\bar{z}$ 是所選 CIE standard observer 的 colour-matching functions；$\lambda_{\min}$、$\lambda_{\max}$ 是積分涵蓋的波長範圍；$k$ 是依絕對色度或相對色度定義選定的 normalization constant。若 $L_o$ 以每單位波長的光譜 radiance 表示，積分必須使用一致的波長單位。這一步只把已形成的光譜轉成三刺激值，不會反推出唯一的材料光譜：有限維 XYZ 資訊不足以唯一決定任意光譜反射率。
+$`\bar{x}`$、$`\bar{y}`$、$`\bar{z}`$ 是所選 CIE standard observer 的 colour-matching functions；$`\lambda_{\min}`$、$`\lambda_{\max}`$ 是積分涵蓋的波長範圍；$`k`$ 是依絕對色度或相對色度定義選定的 normalization constant。若 $`L_o`$ 以每單位波長的光譜 radiance 表示，積分必須使用一致的波長單位。這一步只把已形成的光譜轉成三刺激值，不會反推出唯一的材料光譜：有限維 XYZ 資訊不足以唯一決定任意光譜反射率。
 
-因此正確順序是先由光源光譜、材料光譜傳輸與場景幾何得到 $L_o(\lambda)$，再積分為 XYZ，最後轉換到目標 RGB space、執行 tone mapping 與 display color management。CIE 1931 2° observer 的 1 nm colour-matching functions 可作為其中一種明確的標準觀察者選擇；若採其他 observer，應同步更換函數與色度條件。
+因此正確順序是先由光源光譜、材料光譜傳輸與場景幾何得到 $`L_o(\lambda)`$，再積分為 XYZ，最後轉換到目標 RGB space、執行 tone mapping 與 display color management。CIE 1931 2° observer 的 1 nm colour-matching functions 可作為其中一種明確的標準觀察者選擇；若採其他 observer，應同步更換函數與色度條件。
 
 低成本實作不一定需要逐一追蹤 1 nm 波段。可將材料光譜壓縮成一組 spectral basis 或少數經量測選出的 bands，再預計算／擬合光譜 BSDF／BTDF 查找表；basis 維度必須以 held-out samples 的光譜與色差誤差決定，不能先任意固定成某個頻帶數。若只有 RGB 照片，光譜反射率重建並不唯一，不能把推測的 spectrum 當成量測值。
 
 ## 6. 為何不需要把 QED 放進每個 pixel
 
-Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場理論。材料的電子能階與量子躍遷會影響其介電響應，因此 $n(\lambda)$、$\kappa(\lambda)$ 並非與量子物理無關；但若研究條件可由線性、局部、被動的宏觀介電函數描述，這些微觀效應已被吸收到量測或材料模型的複數介電常數中。渲染時再逐 pixel 求解電子量子態，不會自動增加缺失的材料與幾何資訊。
+Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場理論。材料的電子能階與量子躍遷會影響其介電響應，因此 $`n(\lambda)`$、$`\kappa(\lambda)`$ 並非與量子物理無關；但若研究條件可由線性、局部、被動的宏觀介電函數描述，這些微觀效應已被吸收到量測或材料模型的複數介電常數中。渲染時再逐 pixel 求解電子量子態，不會自動增加缺失的材料與幾何資訊。
 
 應區分四個計算層級：
 
@@ -178,7 +178,7 @@ Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場�
 
 $$\frac{dL(\mathbf x,\omega)}{ds}=-(\mu_a+\mu_s)L(\mathbf x,\omega)+\mu_s\int_{4\pi}p(\omega'\to\omega)L(\mathbf x,\omega')\,d\omega'.$$
 
-其中 $\mu_s$ 是單位為 $\mathrm{m}^{-1}$ 的散射係數，$p$ 是單位為 $\mathrm{sr}^{-1}$ 的歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $ds$ 的事件平衡導出：在均勻介質中，光在 $ds$ 內未發生吸收或散射的比例為 $1-(\mu_a+\mu_s)ds+o(ds)$；散射進入出射方向 $d\omega$ 的比例則為 $\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $ds$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
+其中 $`\mu_s`$ 是單位為 $`\mathrm{m}^{-1}`$ 的散射係數，$`p`$ 是單位為 $`\mathrm{sr}^{-1}`$ 的歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $`ds`$ 的事件平衡導出：在均勻介質中，光在 $`ds`$ 內未發生吸收或散射的比例為 $`1-(\mu_a+\mu_s)ds+o(ds)`$；散射進入出射方向 $`d\omega`$ 的比例則為 $`\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)`$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $`ds`$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
 3. **Monte Carlo path tracing：**可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
 4. **Quantum optics／QED：**描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
 
