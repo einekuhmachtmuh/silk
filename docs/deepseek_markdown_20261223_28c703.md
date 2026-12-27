@@ -161,7 +161,7 @@ $$F_0 = \left(\frac{n_{\text{eff}} - 1}{n_{\text{eff}} + 1}\right)^2$$
 
 $$F_{\text{view}} = F_0 + (1 - F_0)(1 - \mu)^5$$
 
-其中 $\mu = \mathbf{n}\cdot\mathbf{v}$。透射須乘上穿透比例：
+其中 $`\mu = \mathbf{n}\cdot\mathbf{v}`$。透射須乘上穿透比例：
 
 $$T_{\text{view}} = 1 - F_{\text{view}}$$
 
