@@ -86,13 +86,13 @@ $$\mathbf E(z)=a_w\mathbf e_w\exp(iq_wz)+a_c\mathbf e_c\exp(iq_cz).$$
 
 其中 $`a_w,a_c`$ 由界面入射條件決定，$`\mathbf e_w,\mathbf e_c`$ 是兩個模式的電場 polarization vector。因 $`q_w`$ 與 $`q_c`$ 一般具有不同實部及虛部，兩模式的相位差、振幅比會隨傳播距離改變。若兩個模式在量測基底中不正交，總場強度還包含交叉項；故一般不能將整體強度寫成一條單一 Beer–Lambert exponential。若入射場恰好只激發其中一個 eigenmode，或兩個模式的傳播常數退化，才會回到單一模式的簡化衰減。這種 polarization evolution 與 mode interference 已在各向異性吸收介質的研究中明確分析；其晶體材料案例不能直接提供絲襪參數，但足以說明使用 scalar extinction coefficient 的限制。[參考文獻 10]
 
-吸收應由電磁功率耗散推導，而不是將折射率虛部當作無條件適用的 scalar parameter。令極化向量為 $`P_i=\epsilon_0\sum_j(\varepsilon_{ij}-\delta_{ij})E_j`$，極化電流為 $`J_{p,i}=-i\omega P_i`$。時間平均電場對極化電流所做的功率密度是 $`q_{\mathrm{abs}}=\frac12\Re\sum_i E_i^*J_{p,i}`$。定義介電張量的 Hermitian dissipative part：
+吸收應由電磁功率耗散推導，而不是將折射率虛部當作無條件適用的 scalar parameter。令極化向量為 $`P_i=\epsilon_0\sum_j(\varepsilon_{ij}-\delta_{ij})E_j`$，極化電流為 $`J_{p,i}=-i\omega P_i`$。時間平均電場對極化電流所做的功率密度是 $`q_{\mathrm{abs}}=\frac12\Re\sum_i E_i^{\ast}J_{p,i}`$。定義介電張量的 Hermitian dissipative part：
 
-$$\eta_{ij}=\frac{\varepsilon_{ij}-\varepsilon_{ji}^*}{2i}.$$
+$$\eta_{ij}=\frac{\varepsilon_{ij}-\varepsilon_{ji}^{\ast}}{2i}.$$
 
 代入極化電流並取實部，可得一般各向異性介質的局部吸收功率密度：
 
-$$q_{\mathrm{abs}}=\frac{\omega\epsilon_0}{2}\sum_{i,j=1}^{3}E_i^*\eta_{ij}E_j.$$
+$$q_{\mathrm{abs}}=\frac{\omega\epsilon_0}{2}\sum_{i,j=1}^{3}E_i^{\ast}\eta_{ij}E_j.$$
 
 對被動材料，$`\eta`$ 必須是 positive semidefinite，故任何允許的場態均不能產生負吸收功率。此條件是材料被動性的限制，不等於互易性；互易性另由 constitutive tensor 的對稱條件判定。把 $`q_{\mathrm{abs}}`$ 對纖維體積積分得到吸收功率，才可進一步定義截面或有效衰減係數。
 
@@ -100,7 +100,7 @@ $$q_{\mathrm{abs}}=\frac{\omega\epsilon_0}{2}\sum_{i,j=1}^{3}E_i^*\eta_{ij}E_j.$
 
 $$\alpha_m=2\Im(q_m).$$
 
-這個 $`\alpha_m`$ 依 propagation direction、eigenmode、波長及材料狀態而變；它不是對所有偏振都相同的 scalar absorption coefficient。若總場包含多個具有不同 $`q_m`$ 的相干 eigenmodes，交叉項會使 Poynting flux 不再是單一 exponential，須直接計算總場的 $`\frac12\Re(\mathbf E\times\mathbf H^*)`$ 或量測實際光譜透射，而不能任意擬合一個唯一 $`\alpha`$。
+這個 $`\alpha_m`$ 依 propagation direction、eigenmode、波長及材料狀態而變；它不是對所有偏振都相同的 scalar absorption coefficient。若總場包含多個具有不同 $`q_m`$ 的相干 eigenmodes，交叉項會使 Poynting flux 不再是單一 exponential，須直接計算總場的 $`\frac12\Re(\mathbf E\times\mathbf H^{\ast})`$ 或量測實際光譜透射，而不能任意擬合一個唯一 $`\alpha`$。
 
 ### 2.2 從各向異性纖維邊界值問題到散射量
 
@@ -116,7 +116,7 @@ $$H_{i,\alpha}+r_sH_{r,s,\alpha}+r_pH_{r,p,\alpha}=t_1H_{t,1,\alpha}+t_2H_{t,2,\
 
 振幅係數本身不是能量反射率／透射率。對每側總場使用 time-averaged Poynting vector：
 
-$$\mathbf S=\frac12\Re(\mathbf E\times\mathbf H^*).$$
+$$\mathbf S=\frac12\Re(\mathbf E\times\mathbf H^{\ast}).$$
 
 在上述法線方向約定下，入射功率通量為 $`\Phi_i=\mathbf S_i\cdot\mathbf n>0`$；反射功率通量為 $`-\mathbf S_r\cdot\mathbf n`$；透射功率通量為 $`\mathbf S_t\cdot\mathbf n`$。因此：
 
@@ -188,7 +188,7 @@ Yamada 與 Kurosaki 的纖維集合體研究以單纖維表面鏡面反射及 Fr
 
 $$S_0=|E_1|^2+|E_2|^2,\qquad S_1=|E_1|^2-|E_2|^2.$$
 
-$$S_2=2\Re(E_1E_2^*),\qquad S_3=-2\Im(E_1E_2^*).$$
+$$S_2=2\Re(E_1E_2^{\ast}),\qquad S_3=-2\Im(E_1E_2^{\ast}).$$
 
 $`S_0`$ 表示總強度；$`S_1`$、$`S_2`$ 描述線偏振分量，$`S_3`$ 描述圓偏振分量。$`S_3`$ 的正負依選定橫向基底及 handedness convention；整份資料庫、入射方向與出射方向的基底轉換必須一致。對非完全偏振或不相干照明，Stokes components 應由適當的時間／統計平均取得，而不是將不相干場振幅直接相加。
 
