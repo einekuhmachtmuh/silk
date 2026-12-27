@@ -118,3 +118,16 @@ https://blog.github.com/news-insights/product-news/math-support-in-markdown/
 2. 數學內容中的 `[...](` 會符合 GFM inline-link 結構，可能把公式方括號／函數參數解析成連結；改用 `] (`（例如 `D[\chi] (\eta)`）。TeX math mode 忽略一般空白，因此不改變公式間距；`\left[...\right](` 仍含 `](`，不是安全替代。本專案仍優先維持單行 `$$...$$`。
 
 依據：CommonMark Spec v0.31.2，John MacFarlane，§6.2–6.3，https://spec.commonmark.org/0.31.2/；GitHub Flavored Markdown Spec v0.29-gfm，GitHub，§6.4、§6.6，https://github.github.com/gfm/；GitHub Docs，Writing mathematical expressions（無個人作者署名），https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions；LaTeX2e: An unofficial reference manual（June 2026，未署名且自述非官方、未經維護者審查），§16.6，https://ctan.math.illinois.edu/info/latex2e-help-texinfo/latex2e.html#spacing-in-math-mode
+
+
+九、LaTeX source 與 Markdown parser 的符號安全
+
+1. 數學分隔符只使用本文件第二、三節列出的 GitHub 支援形式。LaTeX 公式內禁止使用 Unicode 裝飾性括弧作為公式外框，包括 ⟪...⟫、⟨...⟩、〈...〉；這些不是 GitHub Math delimiter。若數學意義確實需要角括號，使用 LaTeX 命令 \\langle ... \\rangle；若只是提示或註記，移到公式外的普通文字。這是本 repository 的 source-safety 規則，不宣稱 GitHub 官方文件逐字列出這些字元為禁用字元。
+2. 公式內容不得形成 GFM／CommonMark 的原始 Markdown 語法片段。尤其避免連續字元 ](（可能被解析為 inline link）、表格數學式中的原始 |（可能被解析為欄位分隔）、以及公式內原始 Markdown emphasis 標記 ** 或 __。依數學意義改用 \\mid、\\vert、\\lvert、\\rvert、\\left(、\\right) 等 LaTeX 命令；若只需右括號後接函數呼叫，可在 ] 與 ( 之間加入數學空白或改寫分組。
+3. 公式 source 不得包含 Markdown code span 的反引號；inline math 外框本身已使用反引號時，公式內尤其不得再嵌入反引號。不要把公式的一部分移到 Markdown emphasis、link 或 HTML span 中。花括號、下標、上標及 LaTeX 的反斜線命令是公式語法本身，不因為外觀像 Markdown 符號就一概禁止；只要置於正確 math delimiter 內即可。
+4. 不得把「GitHub 未列出某字元」推論為「GitHub 明文禁止該字元」。GitHub 官方文件列出數學分隔方式及 MathJax 支援範圍，並未提供完整的 LaTeX 禁用字元清單；本節的額外限制是為避免 repository 文件產生歧義解析而制定的專案規則。
+
+本節查核清單新增：
+9. $$...$$、$...$ 或 $`...`$ 內是否完全沒有 ⟪、⟫、⟨、⟩、〈、〉 等 Unicode 裝飾性外框？若確有角括號數學意義，是否改用 \\langle 與 \\rangle？
+10. 公式是否避開原始 ](、表格欄位用 |、**、__ 及反引號等 Markdown parser 衝突片段？
+11. 是否只將 GitHub 官方已明示的分隔語法稱為官方規範，並把其他限制清楚標示為 repository style rule？
