@@ -1,63 +1,70 @@
-# Last Work Report
-
-日期：2026-12-27
-Repository：einekuhmachtmuh/silk
+# LAST_WORK_REPORT
 
 ## 1. 工作範圍
 
-依 native-armv8-dev/docs/WORK_PROMPT.txt，對 repository 全部 8 個 branches 的 docs tree 盤點 Markdown syntax conflict，檢查 GITHUB_MARKDOWN_LATEX_RULES.txt 的分支版本，修正可確認的 CommonMark/GFM strong-emphasis closing delimiter 問題，並統一記錄兩類已確認的 parser conflict。
+- 日期：2026-12-27。
+- 依據：`docs/WORK_PROMPT.txt`（native-armv8-dev，blob `bd5e9bbde0ed3d4c3cac402145f98a5948e7f345`）及 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`（native-armv8-dev，blob `8192623cc34f3ade743a52ab571293140bd4ad75`）。
+- 目標：核對 main 的 `docs/HOSIERY_PHY_MECH_MODEL.md` 物理模型，補上原先以術語簡略帶過的必要物理推導，並檢查各段落之間的推導依賴與假設。
+- 依 WORK_PROMPT 要求先讀取前次工作報告、WORK_STATUS 與 `tests/compile.log`、`tests/debug.log`。兩份測試 log 未修改，也未被當成本輪物理驗證證據。
 
-Branches：main、native-armv8-dev、native-d3d11-dev、native-d3d11-foundation、native-d3d11-stable-0.0、native-d3d12-rtx4060-dev、perf/device-result-optimization-2026-12-23-rebased、perf/device-result-optimization-2026-12-23。
+## 2. 變更摘要
 
-## 2. 規範依據與判定
+main 的 `docs/HOSIERY_PHY_MECH_MODEL.md` 由 384 行增至 470 行。原有章節分段與標題層級保留：H1/H2/H3/H4 = 1/10/18/1。本輪 main 最終 commit：
 
-1. CommonMark Spec v0.31.2，John MacFarlane，§§6.2–6.3：https://spec.commonmark.org/0.31.2/
-2. GitHub Flavored Markdown Spec v0.29-gfm，GitHub，§§6.4、6.6：https://github.github.com/gfm/
-3. GitHub Docs，Writing mathematical expressions（頁面未署個人作者）：https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
-4. LaTeX2e: An unofficial reference manual，June 2026，未署名且文件自述為非官方、未經 LaTeX maintainers 審查，§16.6：https://ctan.math.illinois.edu/info/latex2e-help-texinfo/latex2e.html#spacing-in-math-mode
+- Commit：`4a86c271d974031401a0fbd299f2591e907b2226`
+- Blob：`f5073a1bf067aefe50a9c625db638b1df76e8f96`
+- URL：https://github.com/einekuhmachtmuh/silk/commit/4a86c271d974031401a0fbd299f2591e907b2226
 
-確認兩類衝突：
-- 當 strong emphasis closing ** 前一字是 Unicode punctuation、後一字又是非空白非標點字元時，不符合 right-flanking delimiter 條件。例如 **標籤：**文字。正確形式為 **標籤**：文字。規則不只適用全形冒號，也涵蓋其他標點。
-- 數學內容中的 ]( 可符合 GFM inline-link grammar，導致方括號內容被當成 link text、後續括號被當成 destination。使用 ] ( 可解除 token 衝突；\left[...\right](...) 仍保留 ](，不是安全替代。
+主要修訂如下：
 
-## 3. 分支規則文件
+1. **Homogenization 與代表性尺度**：加入 RVE 尺度分離及微結構代表性條件；說明 loop rotation、yarn nonlinearity、contact／sliding 主導時，不能只調高 homogenized stiffness。
+2. **有限面內運動學**：釐清 wale/course angle、伸長比、Green–Lagrange directional strain、mixed shear component、面積倍率及 material objectivity；修正 Green–Lagrange strain 與小應變線性近似的概念區分。
+3. **能量至膜內力合力**：由方向向量長度與夾角的微分推導 `W_m` 對 `F_s` 的 chain rule；指出 `sin(theta)` 接近零時的退化／病態條件，避免把奇異導數截斷誤作材料物理。
+4. **Membrane、bending 與 coupling**：以 Kirchhoff–Love 型厚度展開及厚度積分說明 `A/M/D` stiffness resultant 的來源、單位及對稱條件；明確指出厚度不對稱時 membrane–bending coupling 未必為零。補充 `E_b`、`W_{mb}` 及其弱變分對 shell force 的定義，避免總勢能列入 coupling、但後續變分漏掉 coupling。
+5. **彈性、黏性與動量平衡**：區分 `P_s^e`、以 `C_s=F_s^T F_s` 的客觀 rate measure 建立的 `P_s^v`，以及動量平衡使用的總 resultant；說明此局部 viscous potential 的假設與不能取代 permanent set／cyclic history internal variables 的限制。
+6. **穿著預應變**：將 circumference ratio 解讀為平均 course stretch 的條件明確化；區分鬆弛參考構形、穿著預應變與相對穿著狀態的增量伸長。
+7. **曲率法向壓力及接觸**：從 surface divergence 的法向投影推導 `N_s:b`，列出含法向慣性與其他外力的平衡式，並以圓柱及球面檢查單位與係數。負支撐壓力代表完全貼合假設與單邊接觸不相容，須解除接觸並重新求解。
+8. **Contact multiplier 與摩擦**：保留並銜接 `p_phys=lambda_phi |grad phi_b|` 的換算，說明未作換算的 implicit-field multiplier 不可直接當 Pa；補上 Coulomb slip 的非正切向功率及 stick friction cone。
+9. **實作與驗收**：把 bending／coupling 測量、客觀 rate-dependent dissipation、接觸摩擦耗散分別納入實作次序及驗收要求。
 
-- 7 個非 main branches 均有 docs/GITHUB_MARKDOWN_LATEX_RULES.txt；已確認／同步加入上述兩項簡潔規則，沒有複製既有 inline/display math、單行 display、operatorname 等既有規定。
-- main 沒有此規則檔。依 WORK_PROMPT 的 branch policy，未在 main 新建重複規則副本。
-- native-armv8-dev 原有第九節保留；其餘舊版規則文件補入相同核心條目。
+## 3. 新增／補充的同行評審文獻
 
-## 4. 文件修正
+新增 [7]–[13] 七筆同行評審期刊文獻；逐項核對作者、題名、期刊卷期／頁碼或 article number、DOI 及出版者書目紀錄。英文原題保留，並附繁體中文譯名。沒有使用長段直接引文。
 
-- main：docs/HOSIERY_PHY_OPTICS_MODEL.md，修正 4 個標籤的粗體標點位置。HOSIERY_PHY_MECH_MODEL.md 保留先前已完成的 15 個 label 修正及 15 個數學 ] ( 修正。
-- native-d3d11-dev：修正 docs/FEET_RECONSTR.md、HOSIERY_DENIER_AND_RENDERING.md、HOSIERY_PHYSICS_ROADMAP.md、IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md、SILK_REF.md、WORK_STATUS.md、TIGHTS_SHADER_TO_REAL.md、GARMENT_RECOVER.md。
-- native-d3d11-stable-0.0：修正 docs/FEET_RECONSTR.md、HOSIERY_DENIER_AND_RENDERING.md、HOSIERY_PHYSICS_ROADMAP.md、IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md、SILK_REF.md、WORK_STATUS.md。
-- native-d3d11-foundation：修正 docs/HOSIERY_DENIER_AND_RENDERING.md。
-- native-armv8-dev：掃描並修正 Android normative docs 中符合條件的強調標記；選定文件回讀後未再檢出同型命中。
-- 兩個 perf branches：修正掃描命中的 HOSIERY／implementation／SILK_REF／WORK_STATUS 文件。
-- native-d3d12-rtx4060-dev：抽查該 branch docs 文件未發現需修正的同型命中。
-- 未改寫 WORK_LOG 等 append-only 歷史紀錄中的歷史敘述；字面語法示例不當作正文錯誤。未修改 source、HTML、shader、build、tests、runtime assets。
+7. A. U. Loginov, S. A. Grishanov, R. J. Harwood (2002), “Modelling the Load–Extension Behaviour of Plain-knitted Fabric: Part I: A Unit-cell Approach towards Knitted-fabric Mechanics.” *The Journal of The Textile Institute*, 93(3), 218–238. DOI: https://doi.org/10.1080/00405000208630566
+8. Ka Fai Choi, Tin Yee Lo (2006), “The Shape and Dimensions of Plain Knitted Fabric: A Fabric Mechanical Model.” *Textile Research Journal*, 76(10), 777–786. DOI: https://doi.org/10.1177/0040517507069030
+9. Hideo Morooka, Yoichi Matsumoto, Harumi Morooka (1998), “A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder.” *Textile Research Journal*, 68(12), 930–936. DOI: https://doi.org/10.1177/004051759806801208
+10. David J. Steigmann (2008), “Two-dimensional models for the combined bending and stretching of plates and shells based on three-dimensional linear elasticity.” *International Journal of Engineering Science*, 46(7), 654–676. DOI: https://doi.org/10.1016/j.ijengsci.2008.01.015
+11. Xiang Yu, Yibin Fu, Hui-Hui Dai (2020), “A refined dynamic finite-strain shell theory for incompressible hyperelastic materials: equations and two-dimensional shell virtual work principle.” *Proceedings of the Royal Society A: Mathematical, Physical and Engineering Sciences*, 476(2237), Article 20200031. DOI: https://doi.org/10.1098/rspa.2020.0031
+12. H. M. Verhelst, M. Möller, J. H. Den Besten (2025), “A wrinkling model for general hyperelastic materials based on tension field theory.” *Computer Methods in Applied Mechanics and Engineering*, 441, Article 117955. DOI: https://doi.org/10.1016/j.cma.2025.117955
+13. Takashi Iwasa (2018), “Experimental verification on wrinkling behavior given by wrinkling analysis using the tension field theory.” *International Journal of Solids and Structures*, 136–137, 1–12. DOI: https://doi.org/10.1016/j.ijsolstr.2017.11.028
 
-## 5. 靜態掃描與驗證範圍
+文獻樣本包括 plain knit、圓編褲襪線圈幾何、醫療／壓力襪、針織複合材料及連續體 shell；它們提供力學方法和尺度分析依據，不表示各研究的材料係數可以直接套用到本專案褲襪。原有 [1]–[6] 保留，未藉新增文獻改寫其研究對象。
 
-- 由 branches API 列舉 8 個 branches；各 branch 的 recursive docs tree 均回報 truncated=false。
-- 以 Git tree/blob inventory 去重後，掃描 Markdown／TXT 文件中的兩類語法模式；strong-emphasis 掃描先排除 inline code，數學掃描檢查單行 display math 與 repository inline-math 形式。
-- 文件修正以逐行、排除 inline-code spans 的保守文字替換完成，僅把 closing ** 前的標點移出粗體範圍；不改變文字內容或章節順序。
-- 已掃描的數學區段未發現新的 ]( 命中；main mechanics model 先前修正的 15 個 ] ( 保持不變。
-- 每個修改檔先讀取當前內容及 blob SHA，再經 GitHub Contents API 寫回；native-armv8-dev/docs/android/WORK_STATUS.md 新增第 88 節；本檔依工作提示完整覆寫。
+## 4. 靜態檢查
 
-## 6. 最終 branch HEAD
+對 main 最終回讀的 470 行 source 執行下列檢查：
 
-- main：a6e3aa63afb0a1715e93e9a0a44fc802a491bf47
-- native-armv8-dev：3f25428ac2aa3cc73ab7af14947a743c44d12c20
-- native-d3d11-dev：a405ecf74eb032effaa9e56fb7e457c70e940897
-- native-d3d11-foundation：1e3c625bd515de906d5c9193a7fdb3d3d8582e2c
-- native-d3d11-stable-0.0：8d402b9743e58f540a888fccda0080eff48b90a0
-- native-d3d12-rtx4060-dev：7153d95a1de75ddbeac6f5b93060dd714b53b9d2
-- perf/device-result-optimization-2026-12-23-rebased：f2455fe3cc19617ed09e348401ae028571b46efa
-- perf/device-result-optimization-2026-12-23：36675d8b06d7dd1cdff4680221f1416e1c95b3d0
+- H1/H2/H3/H4 = 1/10/18/1，原分段保留。
+- 413 個 inline/display math expression 的 TeX 大括號群組全部平衡。
+- 47 個 display-math block 全部維持單一實體行；沒有 malformed display block。
+- 366 組 repository inline-math delimiter 開啟／關閉數相等。
+- 公式中沒有 `\\operatorname`；display math 中沒有 raw `](` 連結語法衝突。
+- 參考文獻共 13 項，main 文件中既有 12 行 Markdown table 保留。
 
-## 7. 限制與未執行項目
+這些是 GitHub Markdown／LaTeX source-level 靜態檢查，不等同於 TeX engine 編譯或 GitHub production renderer 的目視驗收。
 
-- 本輪沒有取得 GitHub browser-rendered HTML，因此不能宣稱 GitHub production renderer 的 live visual verification PASS。語法規則依 CommonMark/GFM 規格判定，未做每一頁的瀏覽器目視驗收。
-- 沒有執行 Pandoc regression fixture、Android／Windows build、host regression suite、SPIR-V validation、APK audit、install 或實機測試；不得把文件靜態掃描描述為 build/runtime PASS。
-- tests/compile.log 與 tests/debug.log 已依 WORK_PROMPT 完整讀取，沒有修改；它們是舊 source revision 的證據，不是本輪測試結果。
+## 5. 工作紀錄與提交
+
+- 已將本輪紀錄追加至 native-armv8-dev 的 `docs/android/WORK_STATUS.md` 第 89 節。
+- WORK_STATUS commit：`40229c68703b0fdb7e3c30591be56a3764354a2e`；blob：`91a5c7069234d30ead430be8c828e5edfb5047e7`。
+- 本檔依 WORK_PROMPT 的要求完整覆寫，不沿用上一輪掃描報告的舊內容。
+
+## 6. 限制與未執行項目
+
+- 尚無本專案目標褲襪的 yarn composition、filament count／diameter、loop geometry、wale/course uniaxial/biaxial/shear tests、bending tests 或 cyclic rate data；因此沒有推造或宣稱任何目標材料參數已校準。
+- 120D 只代表線密度，不能由此直接推得厚度、孔隙率、透明度或 bending stiffness；舊版 UI `elastic=65` 也不是材料本構係數。
+- Tension-field 是大尺度平均拉力及鬆弛應變近似，不能解析真實皺褶波長與局部表面形貌；要保留局部皺褶須使用具 bending regularization 的 shell。
+- 以簡化的局部 viscous potential 描述 rate dependence，不能取代有 permanent set、stress relaxation、cyclic softening 或歷史效應的 internal-variable model。
+- 尚未執行 TeX engine、GitHub browser rendered preview、build、host regression suite、SPIR-V validation、APK audit、install 或 Android 實機測試。沒有把舊的 `tests/compile.log` 或 `tests/debug.log` 當作本輪 PASS 證據。
+- 本輪為文件及推導修訂，沒有宣稱物理模型已經過目標材料實驗校準或實機物理驗證。
