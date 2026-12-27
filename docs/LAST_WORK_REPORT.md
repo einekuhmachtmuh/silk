@@ -1,70 +1,68 @@
 # LAST_WORK_REPORT
 
-## 1. 工作範圍
+## 1. 工作範圍與分支
 
 - 日期：2026-12-27。
-- 依據：`docs/WORK_PROMPT.txt`（native-armv8-dev，blob `bd5e9bbde0ed3d4c3cac402145f98a5948e7f345`）及 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`（native-armv8-dev，blob `8192623cc34f3ade743a52ab571293140bd4ad75`）。
-- 目標：核對 main 的 `docs/HOSIERY_PHY_MECH_MODEL.md` 物理模型，補上原先以術語簡略帶過的必要物理推導，並檢查各段落之間的推導依賴與假設。
-- 依 WORK_PROMPT 要求先讀取前次工作報告、WORK_STATUS 與 `tests/compile.log`、`tests/debug.log`。兩份測試 log 未修改，也未被當成本輪物理驗證證據。
+- 依據：docs/WORK_PROMPT.txt（native-armv8-dev，blob bd5e9bbde0ed3d4c3cac402145f98a5948e7f345）與 docs/GITHUB_MARKDOWN_LATEX_RULES.txt（native-armv8-dev，blob 8192623cc34f3ade743a52ab571293140bd4ad75）。
+- 依工作指引先讀取上一份工作報告、docs/android/WORK_STATUS.md、tests/compile.log、tests/debug.log；這兩份 log 未修改，也沒有當成這次物理或 renderer 驗證的證據。
+- 目標文件：main/docs/HOSIERY_PHY_OPTICS_MODEL.md。工作紀錄維持在 native-armv8-dev；未把工作報告寫入 main。
 
-## 2. 變更摘要
+## 2. 提交與影響範圍
 
-main 的 `docs/HOSIERY_PHY_MECH_MODEL.md` 由 384 行增至 470 行。原有章節分段與標題層級保留：H1/H2/H3/H4 = 1/10/18/1。本輪 main 最終 commit：
+main 起始 HEAD 為 4a86c271d974031401a0fbd299f2591e907b2226。最終 main commit：
 
-- Commit：`4a86c271d974031401a0fbd299f2591e907b2226`
-- Blob：`f5073a1bf067aefe50a9c625db638b1df76e8f96`
-- URL：https://github.com/einekuhmachtmuh/silk/commit/4a86c271d974031401a0fbd299f2591e907b2226
+- 首輪修訂：6280c6a3205f78f3e65810eccf606aed05014ea8
+- 最終修正：40bc27035fdc76c4378cc7e20344392f5b41900b
+- 最終目標 blob：0f0a00588a862cae966479b1891cc3a617d455d7
 
-主要修訂如下：
+GitHub compare 起始與最終 commit 的結果只有一個 changed file：docs/HOSIERY_PHY_OPTICS_MODEL.md，兩個 commit 合計 63 additions／37 deletions。沒有修改 silk.html、HOSIERY_PHY_MECH_MODEL.md、shader、source、assets、build scripts 或 tests。讀取並核實 optics／mechanics 文件互相連結仍有效，兩文件的範圍分工沒有改變。
 
-1. **Homogenization 與代表性尺度**：加入 RVE 尺度分離及微結構代表性條件；說明 loop rotation、yarn nonlinearity、contact／sliding 主導時，不能只調高 homogenized stiffness。
-2. **有限面內運動學**：釐清 wale/course angle、伸長比、Green–Lagrange directional strain、mixed shear component、面積倍率及 material objectivity；修正 Green–Lagrange strain 與小應變線性近似的概念區分。
-3. **能量至膜內力合力**：由方向向量長度與夾角的微分推導 `W_m` 對 `F_s` 的 chain rule；指出 `sin(theta)` 接近零時的退化／病態條件，避免把奇異導數截斷誤作材料物理。
-4. **Membrane、bending 與 coupling**：以 Kirchhoff–Love 型厚度展開及厚度積分說明 `A/M/D` stiffness resultant 的來源、單位及對稱條件；明確指出厚度不對稱時 membrane–bending coupling 未必為零。補充 `E_b`、`W_{mb}` 及其弱變分對 shell force 的定義，避免總勢能列入 coupling、但後續變分漏掉 coupling。
-5. **彈性、黏性與動量平衡**：區分 `P_s^e`、以 `C_s=F_s^T F_s` 的客觀 rate measure 建立的 `P_s^v`，以及動量平衡使用的總 resultant；說明此局部 viscous potential 的假設與不能取代 permanent set／cyclic history internal variables 的限制。
-6. **穿著預應變**：將 circumference ratio 解讀為平均 course stretch 的條件明確化；區分鬆弛參考構形、穿著預應變與相對穿著狀態的增量伸長。
-7. **曲率法向壓力及接觸**：從 surface divergence 的法向投影推導 `N_s:b`，列出含法向慣性與其他外力的平衡式，並以圓柱及球面檢查單位與係數。負支撐壓力代表完全貼合假設與單邊接觸不相容，須解除接觸並重新求解。
-8. **Contact multiplier 與摩擦**：保留並銜接 `p_phys=lambda_phi |grad phi_b|` 的換算，說明未作換算的 implicit-field multiplier 不可直接當 Pa；補上 Coulomb slip 的非正切向功率及 stick friction cone。
-9. **實作與驗收**：把 bending／coupling 測量、客觀 rate-dependent dissipation、接觸摩擦耗散分別納入實作次序及驗收要求。
+## 3. 物理核對與修訂內容
 
-## 3. 新增／補充的同行評審文獻
+1. **複數介電響應與 bulk absorption**：從線性 polarization／complex susceptibility 連到 complex permittivity 和 complex refractive index；以指定時間因子從波振幅衰減平方導出單纖維材料吸收係數。分清纖維本體 mu_a,f、有限纖維的吸收截面及紗束 homogenized transport coefficient。
+2. **Fresnel transmission**：由 Maxwell tangential boundary conditions 推導 s-polarization Fresnel amplitude coefficients；由 time-averaged Poynting flux 法向分量推導功率透射率，明示 |t_s|² 一般不等於透射功率率，以及局部平面、非磁性、入射側無吸收等條件。
+3. **Fiber-to-yarn homogenization**：區分三維 cross-section、per-unit-length cross-section 與 yarn bulk coefficient 的定義與單位；以纖維中心線長度密度及方向分布推導有效吸收／散射係數。明示密集紗束的 near-field coupling、packing correlation、纖維接觸可能破壞 independent-scattering 近似。
+4. **雙側 BSDF／BTDF**：由入射微分光譜功率導出雙側 radiance equation，限定 elastic scattering 及 polarization-averaged convention，指出跨不同介質時的 BTDF Jacobian／折射率因子不能混用。
+5. **Pixel footprint**：將開孔與紗線覆蓋區分為互斥子區域，從 weighted radiance integral 得到 pixel 混合等式；補上子區 weighted mean 及零開孔／全開孔時的邊界條件。說明開孔比例依 view、變形、遮蔽及 pixel filter 改變，不等同 denier 或靜態 UV alpha。
+6. **Passivity／reciprocity**：從出射 hemispherical power 推導反射＋透射能量比例不大於入射能量；正確區分兩個傳輸方向的 BTDF kernels，分開被動性與互易性假設。
+7. **變形幾何與光學方向**：由 surface deformation gradient 的 right Cauchy–Green metric 推出 wale/course stretches 及當前夾角；澄清面積倍率不等於孔隙率或紗線直徑／厚度變化；強化「先更新 loop geometry、再求 view-ray visibility、最後 pixel integration」的邏輯。
+8. **Radiative transfer**：補上方向分布與方向相關 RTE，說明 out-scattering 與 in-scattering 項來源及 phase-function normalization；將纖維到紗束的係數聚合假設明列，不能將 RTE 當成相干 Maxwell solver。
+9. **CIE／顯示輸出**：分開絕對 photopic luminance 與共同 reference-white 相對 normalization；說明光譜密度積分步長和 XYZ → linear RGB → tone mapping／display encoding 的次序。
+10. **Implementation audit**：將 yarn transport aggregation 與 yarn shading aggregation 分開；說明 integrating sphere 只取得 hemispherical quantity，不單獨提供完整角度 lobe。更新 main silk.html 現況表中的 alpha／heuristic 限制，沒有把目前 shader 公式描述成已校準物理材質。
 
-新增 [7]–[13] 七筆同行評審期刊文獻；逐項核對作者、題名、期刊卷期／頁碼或 article number、DOI 及出版者書目紀錄。英文原題保留，並附繁體中文譯名。沒有使用長段直接引文。
+## 4. 研究來源核對
 
-7. A. U. Loginov, S. A. Grishanov, R. J. Harwood (2002), “Modelling the Load–Extension Behaviour of Plain-knitted Fabric: Part I: A Unit-cell Approach towards Knitted-fabric Mechanics.” *The Journal of The Textile Institute*, 93(3), 218–238. DOI: https://doi.org/10.1080/00405000208630566
-8. Ka Fai Choi, Tin Yee Lo (2006), “The Shape and Dimensions of Plain Knitted Fabric: A Fabric Mechanical Model.” *Textile Research Journal*, 76(10), 777–786. DOI: https://doi.org/10.1177/0040517507069030
-9. Hideo Morooka, Yoichi Matsumoto, Harumi Morooka (1998), “A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder.” *Textile Research Journal*, 68(12), 930–936. DOI: https://doi.org/10.1177/004051759806801208
-10. David J. Steigmann (2008), “Two-dimensional models for the combined bending and stretching of plates and shells based on three-dimensional linear elasticity.” *International Journal of Engineering Science*, 46(7), 654–676. DOI: https://doi.org/10.1016/j.ijengsci.2008.01.015
-11. Xiang Yu, Yibin Fu, Hui-Hui Dai (2020), “A refined dynamic finite-strain shell theory for incompressible hyperelastic materials: equations and two-dimensional shell virtual work principle.” *Proceedings of the Royal Society A: Mathematical, Physical and Engineering Sciences*, 476(2237), Article 20200031. DOI: https://doi.org/10.1098/rspa.2020.0031
-12. H. M. Verhelst, M. Möller, J. H. Den Besten (2025), “A wrinkling model for general hyperelastic materials based on tension field theory.” *Computer Methods in Applied Mechanics and Engineering*, 441, Article 117955. DOI: https://doi.org/10.1016/j.cma.2025.117955
-13. Takashi Iwasa (2018), “Experimental verification on wrinkling behavior given by wrinkling analysis using the tension field theory.” *International Journal of Solids and Structures*, 136–137, 1–12. DOI: https://doi.org/10.1016/j.ijsolstr.2017.11.028
+各研究題名、作者、期刊資訊及 DOI 已按 publisher／學術資料庫頁面核對；期刊同儕審查制度另查核官方期刊政策。沒有新增長段直接引文。
 
-文獻樣本包括 plain knit、圓編褲襪線圈幾何、醫療／壓力襪、針織複合材料及連續體 shell；它們提供力學方法和尺度分析依據，不表示各研究的材料係數可以直接套用到本專案褲襪。原有 [1]–[6] 保留，未藉新增文獻改寫其研究對象。
+1. Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka (1999), “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” Textile Research Journal, 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111. Publisher: https://journals.sagepub.com/doi/10.1177/004051759906900111. SAGE peer-review policy: https://journals.sagepub.com/author-instructions/trj. SAGE 指引明列 double-anonymized review，並規定一般稿件需兩份獨立審查才可進入 revise／accept 決策（Letters to the Editor 例外）。本次 publisher page 的直接 open 失敗，但搜尋到的 SAGE publisher metadata／abstract 顯示作者、題名、卷期頁碼及研究摘要；未讀取全文或圖表。
+2. Jun Yamada, Yasuo Kurosaki (1993), “Radiation Transfer in Fibrous Media with Large Size Parameters,” Transactions of the Japan Society of Mechanical Engineers Series B, 59(566), 3187–3194. DOI: https://doi.org/10.1299/kikaib.59.3187. J-STAGE article: https://www.jstage.jst.go.jp/article/kikaib1979/59/566/59_566_3187/_article/-char/en. 期刊 peer-review 標示: https://www.jstage.jst.go.jp/browse/kikaib/_pubinfo. Article page 核對作者／年份／卷期／頁碼及摘要；J-STAGE journal information 明確標示 JOURNAL PEER REVIEWED。
+3. Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo (2017), “An Appearance Model for Textile Fibers,” Computer Graphics Forum, 36(4), 35–45. DOI: https://doi.org/10.1111/cgf.13222. Wiley: https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222.
+4. Junqiu Zhu, Zahra Montazeri, Julien Aubry, Ling-Qi Yan, Andrea Weidlich (2023), “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” Computer Graphics Forum, 42(4), e14894. DOI: https://doi.org/10.1111/cgf.14894. Wiley: https://onlinelibrary.wiley.com/doi/full/10.1111/cgf.14894. Eurographics record: https://diglib.eg.org/items/9d4215f2-6395-4679-a411-bc81df88ab24.
+5. Apoorv Khattar, Jean-Marie Aubry, Ling-Qi Yan, Zahra Montazeri (2026), “A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics,” Computer Graphics Forum, 45(2), e70356. DOI: https://doi.org/10.1111/cgf.70356. Eurographics record: https://diglib.eg.org/items/0be71589-7d03-4135-b6e3-359634627d99.
+6. CIE (2019), “Colour-matching functions of CIE 1931 standard colorimetric observer,” DOI: https://doi.org/10.25039/CIE.DS.xvudnb9b. Official dataset: https://www.cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer. CIE dataset identifies 2° observer and 1 nm wavelength steps; this is an official data source, not a journal paper.
+7. Peer-review process for references 3–5: Eurographics, https://www.eg.org/wp/eurographics-publications/cgf/computer-graphics-forum-faq/review-and-decision/; Wiley CGF author guidelines: https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html. Eurographics explains AE assignment, external reviewers’ evaluation and recommendations, followed by editorial decision.
 
-## 4. 靜態檢查
+The repository path ref/morooka1999.pdf exists, but its PDF pages and figures were not parsed in this task. No numeric data or visual conclusion was inferred from that file. The Morooka bibliographic record and abstract were checked against the publisher metadata as stated above.
 
-對 main 最終回讀的 470 行 source 執行下列檢查：
+## 5. Markdown／LaTeX 靜態檢查
 
-- H1/H2/H3/H4 = 1/10/18/1，原分段保留。
-- 413 個 inline/display math expression 的 TeX 大括號群組全部平衡。
-- 47 個 display-math block 全部維持單一實體行；沒有 malformed display block。
-- 366 組 repository inline-math delimiter 開啟／關閉數相等。
-- 公式中沒有 `\\operatorname`；display math 中沒有 raw `](` 連結語法衝突。
-- 參考文獻共 13 項，main 文件中既有 12 行 Markdown table 保留。
+對最終 main blob 重新讀回後，結果如下：
 
-這些是 GitHub Markdown／LaTeX source-level 靜態檢查，不等同於 TeX engine 編譯或 GitHub production renderer 的目視驗收。
+- 299 lines；H1/H2/H3/H4 = 1/11/12/0；原有 11 個 H2 主章節標題與順序保留。
+- 20 display-math blocks；每個 block 均位於單一實體行，且前後留空行。
+- 129 個 repository inline-math delimiters，開啟／關閉數相等；所有數學式的 TeX curly braces 平衡。
+- 無 heading gap、display-math delimiter mismatch、數學內容 raw ]( 連結衝突或 operatorname。
+- 16 個 HTTPS Markdown links；main 文件 read-back 與提交內容逐字一致。
 
-## 5. 工作紀錄與提交
+這些是 source-level 靜態檢查，不等同於 TeX engine 編譯或 GitHub production renderer 的目視驗收。
 
-- 已將本輪紀錄追加至 native-armv8-dev 的 `docs/android/WORK_STATUS.md` 第 89 節。
-- WORK_STATUS commit：`40229c68703b0fdb7e3c30591be56a3764354a2e`；blob：`91a5c7069234d30ead430be8c828e5edfb5047e7`。
-- 本檔依 WORK_PROMPT 的要求完整覆寫，不沿用上一輪掃描報告的舊內容。
+## 6. 工作紀錄
 
-## 6. 限制與未執行項目
+- 已將本輪紀錄追加至 native-armv8-dev 的 docs/android/WORK_STATUS.md 第 90 節。
+- 本報告依工作指引完整覆寫 docs/LAST_WORK_REPORT.md，不沿用上一輪 mechanics 任務報告作為本輪結果。
 
-- 尚無本專案目標褲襪的 yarn composition、filament count／diameter、loop geometry、wale/course uniaxial/biaxial/shear tests、bending tests 或 cyclic rate data；因此沒有推造或宣稱任何目標材料參數已校準。
-- 120D 只代表線密度，不能由此直接推得厚度、孔隙率、透明度或 bending stiffness；舊版 UI `elastic=65` 也不是材料本構係數。
-- Tension-field 是大尺度平均拉力及鬆弛應變近似，不能解析真實皺褶波長與局部表面形貌；要保留局部皺褶須使用具 bending regularization 的 shell。
-- 以簡化的局部 viscous potential 描述 rate dependence，不能取代有 permanent set、stress relaxation、cyclic softening 或歷史效應的 internal-variable model。
-- 尚未執行 TeX engine、GitHub browser rendered preview、build、host regression suite、SPIR-V validation、APK audit、install 或 Android 實機測試。沒有把舊的 `tests/compile.log` 或 `tests/debug.log` 當作本輪 PASS 證據。
-- 本輪為文件及推導修訂，沒有宣稱物理模型已經過目標材料實驗校準或實機物理驗證。
+## 7. 限制與未執行項目
+
+- 沒有目標絲襪的複數折射率／吸收光譜、fiber cross-section、yarn packing／方向分布、針織 loop geometry、伸長狀態或角度解析 BRDF／BTDF 實測；因此文件仍是研究模型與校準方案，不是已校準材料規格。
+- 未執行 Maxwell numerical simulation、TeX engine、GitHub live rendered-page visual check、renderer build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
+- tests/compile.log 與 tests/debug.log 已按指引讀取，但屬先前 source revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的歷史 build/device 記錄，未修改，也不是本輪 PASS 證據。
