@@ -3109,3 +3109,55 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 沒有目標褲襪的複數折射率／吸收光譜、纖維直徑與截面、紗線 packing、方向分布、針織 loop geometry、伸長狀態或角度解析 BRDF／BTDF 實測；故未提供或宣稱任何目標絲襪材料參數已校準。
 - 本輪為文件模型與來源查核；未修改 renderer／shader／solver，也未執行 Maxwell simulation、TeX engine、GitHub live rendered-page 視覺檢查、build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
 - tests/compile.log 與 tests/debug.log 已依工作指引讀取，但屬先前 source revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的歷史 build/device 記錄；未修改，亦不是本輪測試 PASS 證據。
+
+
+## 91. 2026-12-27 HOSIERY_PHY_OPTICS_MODEL 各向異性 Maxwell 模型重整與 LaTeX 規則補強
+
+### 工作範圍與依據
+
+- 依 native-armv8-dev/docs/WORK_PROMPT.txt 執行；修改前已讀取 WORK_PROMPT、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、tests/compile.log 及 tests/debug.log。
+- LaTeX 規則與工作紀錄留在 native-armv8-dev；光學模型只修改 main/docs/HOSIERY_PHY_OPTICS_MODEL.md。
+- main 起始模型 revision 為 40bc27035fdc76c4378cc7e20344392f5b41900b；最終 commit 為 f9966e257ea33d786f28b0bd68cd5b31afd583d6，最終 blob 為 cc1ee80b313d1cb18251959a19c2c946d3ddf6e7。
+- native-armv8-dev 的 docs/GITHUB_MARKDOWN_LATEX_RULES.txt 新增第九節，最終 rule commit 為 a77190276444182859635714e415e27cdd554bee，blob 為 852e0cbc6c8f84d20097aa7d54cab83a4efef40b。
+
+### LaTeX／Markdown 規則
+
+- 新增禁止在 LaTeX 公式內用 ⟪...⟫、⟨...⟩、〈...〉作為公式外框的 repository rule；有真正角括號數學意義時改用 \\langle 與 \\rangle。
+- 新增針對 GFM／CommonMark 衝突片段的明確規則：公式內避免 raw ](、表格數學式 raw |、Markdown emphasis 標記 **／__ 及巢狀反引號；列出相應 LaTeX 替代表示。
+- 明確區分 GitHub 官方支援的數學分隔語法與本 repository 的額外 source-safety convention；不宣稱 GitHub 官方文件明文禁止上述 Unicode 字元。官方說明：https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+
+### 光學模型重整
+
+- main/docs/HOSIERY_PHY_OPTICS_MODEL.md 重寫為 437 lines、11 個 H2 主章節與 12 個 H3 小節；原有光譜、纖維／紗線／針織、pixel footprint、XYZ、RTE、校準、silk.html audit 內容重組並補上推導。
+- 將原本 isotropic scalar complex refractive index 與 Fresnel 推導改為複數介電張量 \\varepsilon_{ij} 的各向異性單色 Maxwell 解；逐項列出無源 Maxwell 分量式、平面波代入、消去磁場所得 wave equation、三條齊次場分量方程及展開的六項 scalar dispersion condition，未使用矩陣或 determinant notation。
+- 補充兩個非退化 eigenmodes、主軸例子、複數波數的衰減分支、模式疊加與干涉；明確指出任意偏振總場一般不服從單一 Beer–Lambert exponential。
+- 從 polarization current 推導 Hermitian dissipative part 與局部吸收功率密度；以 Poynting vector 及單一 eigenmode 衰減推導 mode-specific attenuation coefficient，禁止將其當成所有偏振共用的 scalar coefficient。
+- 將 isotropic Fresnel amplitude 改為各向異性介質的相位匹配、切向 E／H continuity、四條 scalar mode-amplitude boundary equations，並用 Poynting flux 定義功率反射／透射。
+- 將 BSDF／BTDF 擴展至 Stokes components 與 Mueller kernel elements 的求和表示；說明何種偏振平均條件才容許 scalar rendering reduction，並補充兩側功率通量的 passivity bound 與 reciprocity 假設。
+- 由 deformation gradient 更新 wale／course 方向、正交化 optical frame 及介電張量座標；分開幾何主軸與聚合物本徵 optical principal axes，並明示 strain-optic coefficient 必須量測。
+- 更新 pixel footprint、方向分布 homogenization、anisotropic RTE、光譜 XYZ、離線／執行期 pipeline、校準資料與 denier 限制；120D 仍只代表線質量密度，elastic=65 仍只是舊 UI 設定。
+- silk.html 審計確認 knitDetail、fiberRetention、openCoverage、stripReflection 及 yarnShadows 的 heuristic／procedural 特性；沒有將現有方向性反光誤稱為 Maxwell 或偏振解析求解。
+
+### 文獻核對
+
+新增四篇同行評審光學／材料論文，並在模型 references [7]–[10] 記錄 DOI 與 bibliographic URL：
+
+- B. K. P. Scaife、J. K. Vij (2005)，The Journal of Chemical Physics 122(17), 174901，DOI 10.1063/1.1874833；複數二階介電張量的吸收各向異性傳播理論。AIP JCP editorial policy：https://pubs.aip.org/aip/jcp/pages/policies
+- J. M. Diñeiro、M. Berrogui、S. Alfonso、C. Alberdi、B. Hernández、C. Sáenz (2007)，JOSA A 24(6), 1767–1775，DOI 10.1364/JOSAA.24.001767；吸收單軸介質中的複數傳播方向與偏振。Optica JOSA A peer-reviewed journal information：https://opg.optica.org/content/journal/about/item/josaa/about
+- Afaf M. Ali (2019)，Microscopy Research and Technique 82(11), 1922–1927，DOI 10.1002/jemt.23360；nylon 66 cold drawing、鏈段取向與 birefringence。Wiley journal author guidelines：https://analyticalsciencejournals.onlinelibrary.wiley.com/hub/journal/10970029/homepage/forauthors.html
+- Chris Sturm、Marius Grundmann (2025)，physica status solidi (RRL) 19(11), 2400402，DOI 10.1002/pssr.202400402；兩 eigenmodes 的相位、消光、干涉與 Stokes polarization 演化。Wiley RRL peer-review policy：https://onlinelibrary.wiley.com/page/journal/18626270/homepage/author-guidelines
+
+- 以上各篇 title、authors、journal metadata、DOI 及主要摘要論點已對照 publisher／PubMed／Optica／Eurographics bibliographic pages；相關期刊審查政策亦以 publisher／society 官方頁核對。原 references [1]–[5] 的 hosiery、纖維及 textile shading 文獻保留；[6] CIE 是官方標準資料集，不冒稱同行評審期刊論文。
+- native-armv8-dev/ref/morooka1999.pdf 檔案存在，但本輪 PDF 讀取端點無法取得頁面內容；沒有讀取或推論其圖表數值，也沒有把它列作本輪已使用的全文證據。
+
+### 影響檢查與驗證
+
+- GitHub compare main 起始至最終 revision 顯示唯一變更檔案是 docs/HOSIERY_PHY_OPTICS_MODEL.md：282 additions、144 deletions。HOSIERY_PHY_MECH_MODEL.md、silk.html、shader、source、assets、build、tests 均未修改。
+- 最終模型 source-level 靜態檢查：437 lines；H1/H2/H3/H4 = 1/11/12/0；169 組 inline-math delimiters 開啟／關閉數相等；39 個 display-math blocks 均各自位於單一實體行；inline／display math 的花括號平衡；無 ⟪／⟫、⟨／⟩、〈／〉、raw ](、inline raw |、operatorname、matrix environment 或未閉合 math block。
+- GitHub rendered-page 讀取端點不可用，因此未宣稱 production MathJax rendered preview PASS。這些數值是 source-level parser-oriented static checks，不是 TeX engine compilation。
+- tests/compile.log 與 tests/debug.log 已讀取但未改動。前者是先前 Android APK package/signature 檢查紀錄；後者記錄 2026-12-26 的 Android 12、AArch64、Vulkan 1.1 session，最後有 cleanup events 但沒有 SESSION_END。兩者都不是本輪測試證據。
+
+### 限制與未執行項目
+
+- 缺少目標褲襪的 polymer／dye composition、complex permittivity tensor、fiber cross-section、filament count／DPF、yarn packing／orientation distribution、loop geometry、伸長狀態及偏振／角度解析 BRDF／BTDF 實測；故模型仍為研究框架與校準計畫，沒有捏造任何材料係數。
+- 未執行 Maxwell numerical solve、TeX engine、GitHub live rendered-page visual inspection、renderer／shader build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
