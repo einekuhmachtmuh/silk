@@ -54,6 +54,12 @@ $$\mu_a(\lambda)=2k_0\kappa(\lambda)=\frac{4\pi\kappa(\lambda)}{\lambda_0}.$$
 
 若截面近似圓形且纖維足夠長，可採 infinite-cylinder scattering 解；截面或材料更複雜時，可考慮 T-matrix、FEM 或 FDTD。求解結果應轉成可量測的 differential scattering cross section、吸收／散射 cross section，或在指定入射與出射方向下的散射核。這一步把「電磁場」轉成「光如何離開單根纖維」；尚未包含多根纖維在紗束中的遮蔽、接觸與多重散射。
 
+在局部界面可近似為平面、且兩側為均勻介質時，Maxwell boundary conditions 會導出 Fresnel amplitude coefficients。以 s polarization 為例，令入射介質折射率為 $n_1$、纖維介質為 $\tilde n_2$，入射角與透射角為 $\theta_i$、$\theta_t$，則：
+
+$r_s=\frac{n_1\cos\theta_i-\tilde n_2\cos\theta_t}{n_1\cos\theta_i+\tilde n_2\cos\theta_t},\qquad t_s=\frac{2n_1\cos\theta_i}{n_1\cos\theta_i+\tilde n_2\cos\theta_t}.$
+
+其中角度由 Snell relation $n_1\sin\theta_i=\tilde n_2\sin\theta_t$ 決定；吸收介質中 $\theta_t$ 一般可為複數。反射率為 $R_s=|r_s|^2$；透射功率不能一律寫成 $|t_s|^2$，而須由透射側與入射側的 time-averaged Poynting flux 法向分量之比計算。p polarization 有不同的 boundary-condition coefficient。若纖維表面曲率半徑與波長同量級，局部平面 Fresnel approximation 不足以描述整體繞射，應回到 cylinder／full-wave scattering problem。
+
 ### 2.3 波動尺度與近似選擇
 
 對特徵半徑為 $a$ 的纖維截面，定義無因次 size parameter：
@@ -133,6 +139,18 @@ Reciprocity 來自線性、被動且時間反演對稱的電磁傳輸條件；�
 | Deformation | 物理 solver 的 deformation gradient F、course／wale 方向伸長及 shear | 更新線圈間距、紗線方向、孔隙率、幾何與光學統計 |
 | Pixel／scale | view、light、pixel footprint、可見微結構分布 | 積分後的 spectral BSDF／BTDF、有效 roughness／visibility 與穩定遠景外觀 |
 
+### 4.1 從 deformation gradient 推導紗線方向與開孔變化
+
+令 $\mathbf X=(X_1,X_2)$ 是布面在參考構形中的局部 material coordinates，$\boldsymbol\chi(\mathbf X)$ 是變形後的三維位置。局部 deformation gradient $\mathbf F$ 定義為對任一切向量 $\mathbf v$ 的線性映射 $\mathbf F\mathbf v=D\boldsymbol\chi(\mathbf X)[\mathbf v]$；因此原本的 wale／course tangent $\mathbf t_w$、$\mathbf t_c$ 變形後分別為 $\mathbf F\mathbf t_w$、$\mathbf F\mathbf t_c$，再正規化才得到當前方向。這直接說明方向性光學參數必須跟隨變形後的紗線方向，而不能永遠沿用 rest UV tangent。
+
+若參考布面兩個獨立切向量為 $\mathbf t_1$、$\mathbf t_2$，變形後局部面積倍率為：
+
+$J_s=\frac{|(\mathbf F\mathbf t_1)\times(\mathbf F\mathbf t_2)|}{|\mathbf t_1\times\mathbf t_2|}.$
+
+這個量只描述布面局部面積如何改變；它本身不等於孔隙率。孔隙邊界也會隨 loop geometry、紗線直徑、接觸／遮蔽及局部旋轉一起變化。故正確程序是先用 $\boldsymbol\chi$ 或 $\mathbf F$ 更新 loop／yarn geometry，再沿實際 view ray 投影並計算可見開孔區，最後依 pixel footprint 定義的 $\phi_{\mathrm{open}}$ 做積分。不能只把面積倍率或 scalar stretch 直接代入 alpha。
+
+
+
 纖維→ply→yarn 的分層聚合已有可借鑑的 cloth shading 研究。Zhu 等人使用 dual-scattering 理論解析聚合 fiber-level light simulation，以較有效率的方式得到 ply／yarn shading。[參考文獻 4] Aliaga 等人的纖維模型則把單纖維散射連結到低層級光學及幾何參數，並與真實 yarn scattering measurements 比較。[參考文獻 3]
 
 針織幾何可以另以參數化 stitch／loop 表示，而不必在所有觀看距離建立完整三維單絲。Khattar 等人的 knitted-fabric 模型以參數化曲線表達 stitch，並在不同尺度聚合幾何與 visibility；它提供的是幾何／多尺度表示方向，不是已校準的絲襪光譜材質模型。[參考文獻 5]
@@ -160,7 +178,7 @@ Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場�
 
 $$\frac{dL(\mathbf x,\omega)}{ds}=-(\mu_a+\mu_s)L(\mathbf x,\omega)+\mu_s\int_{4\pi}p(\omega'\to\omega)L(\mathbf x,\omega')\,d\omega'.$$
 
-其中 $\mu_s$ 是散射係數，$p$ 是歸一化 phase function（對出射方向積分為 1）；此式假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
+其中 $\mu_s$ 是散射係數，$p$ 是歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $ds$ 的事件平衡導出：在均勻介質中，光在 $ds$ 內未發生吸收或散射的比例為 $1-(\mu_a+\mu_s)ds+o(ds)$；散射進入出射方向 $d\omega$ 的比例則為 $\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $ds$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
 3. **Monte Carlo path tracing：**可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
 4. **Quantum optics／QED：**描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
 
