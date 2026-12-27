@@ -88,13 +88,13 @@ $`W_m`$ 的單位是能量／面積，即 J/m²，等價於 N/m。$`W_w`$、$`W_
 
 $$D\lambda_w[\mathbf F_s] (\mathbf H_s)=\frac{\mathbf a_w\cdot(\mathbf H_s\mathbf t_w)}{|\mathbf a_w||\mathbf t_w|},\qquad D\lambda_c[\mathbf F_s] (\mathbf H_s)=\frac{\mathbf a_c\cdot(\mathbf H_s\mathbf t_c)}{|\mathbf a_c||\mathbf t_c|}.$$
 
-令 $`\cos\theta=(\mathbf a_w\cdot\mathbf a_c)/(|\mathbf a_w||\mathbf a_c|)`$，由 $`d(\cos\theta)=-\sin\theta\,d\theta`$，並微分兩個向量的 dot product 與長度，可得（$`\sin\theta\ne0`$）：
+令 $`\cos\theta=(\mathbf a_w\cdot\mathbf a_c)/(|\mathbf a_w||\mathbf a_c|)`$，由 $`d(\cos\theta)=-\sin\theta\thinspace d\theta`$，並微分兩個向量的 dot product 與長度，可得（$`\sin\theta\ne0`$）：
 
 $$D\theta[\mathbf F_s] (\mathbf H_s)=-\frac{(\mathbf H_s\mathbf t_w)\cdot\mathbf a_c+\mathbf a_w\cdot(\mathbf H_s\mathbf t_c)}{|\mathbf a_w||\mathbf a_c|\sin\theta}+\cot\theta\left(\frac{\mathbf a_w\cdot(\mathbf H_s\mathbf t_w)}{|\mathbf a_w|^2}+\frac{\mathbf a_c\cdot(\mathbf H_s\mathbf t_c)}{|\mathbf a_c|^2}\right).$$
 
 參考角 $`\theta_0`$ 固定，故 $`D\gamma=D\theta`$；將這些方向導數代入總能量的 chain rule：
 
-$$DW_m[\mathbf F_s] (\mathbf H_s)=\partial_{\lambda_w}W_m\,D\lambda_w[\mathbf F_s] (\mathbf H_s)+\partial_{\lambda_c}W_m\,D\lambda_c[\mathbf F_s] (\mathbf H_s)+\partial_{\gamma}W_m\,D\theta[\mathbf F_s] (\mathbf H_s).$$
+$$DW_m[\mathbf F_s] (\mathbf H_s)=\partial_{\lambda_w}W_m\thinspace D\lambda_w[\mathbf F_s] (\mathbf H_s)+\partial_{\lambda_c}W_m\thinspace D\lambda_c[\mathbf F_s] (\mathbf H_s)+\partial_{\gamma}W_m\thinspace D\theta[\mathbf F_s] (\mathbf H_s).$$
 
 因此 $`\mathbf P_s^{\mathrm e}`$ 是與 $`\mathbf H_s`$ 作功共軛的 reference surface first Piola stress resultant。這組公式在 $`\sin\theta`$ 接近零時會病態；該情況表示 wale/course 方向退化，應拒絕該構形或改用非退化的完整 metric invariant，而非把奇異導數截斷當成材料物理。
 
@@ -110,17 +110,17 @@ $`K_w`$、$`K_c`$、$`K_{wc}`$、$`K_s`$ 是該狀態附近的 tangent stiffness
 
 若需表達彎曲，必須說明 $`W_b`$ 不是由 denier 或 membrane stiffness 自動推出的額外項，而是對 shell 的 through-thickness mechanics 作降階後得到的 effective energy。以 Kirchhoff–Love 型運動學作局部說明：令 $`z`$ 是距參考中面的厚度座標，$`h`$ 是厚度，$`\boldsymbol\varepsilon^0`$ 是中面的面內應變，$`\Delta\mathbf b`$ 是曲率變化；小厚度展開的一階項可寫成 $`\boldsymbol\varepsilon(z)\approx\boldsymbol\varepsilon^0+z\Delta\mathbf b`$，正負號依第二基本形式的定義固定。若厚度內增量三維能量密度在工作點附近可作局部二次近似，並以已消去 transverse stress 的有效面內 tangent stiffness $`\mathbb C(z)`$ 表示，則每單位中面面積的 shell energy 為：
 
-$$W_{\mathrm{shell}}=\frac12\int_{-h/2}^{h/2}(\boldsymbol\varepsilon^0+z\Delta\mathbf b):\mathbb C(z):(\boldsymbol\varepsilon^0+z\Delta\mathbf b)\,\mathrm dz.$$
+$$W_{\mathrm{shell}}=\frac12\int_{-h/2}^{h/2}(\boldsymbol\varepsilon^0+z\Delta\mathbf b):\mathbb C(z):(\boldsymbol\varepsilon^0+z\Delta\mathbf b)\thinspace \mathrm dz.$$
 
 展開厚度積分後，可辨認 membrane、membrane-bending coupling 與 bending 三類項：
 
 $$W_{\mathrm{shell}}=\frac12\boldsymbol\varepsilon^0:\mathbb A:\boldsymbol\varepsilon^0+\boldsymbol\varepsilon^0:\mathbb M:\Delta\mathbf b+\frac12\Delta\mathbf b:\mathbb D:\Delta\mathbf b.$$
 
-其中 $`\mathbb A=\int_{-h/2}^{h/2}\mathbb C(z)\,\mathrm dz`$、$`\mathbb M=\int_{-h/2}^{h/2}z\mathbb C(z)\,\mathrm dz`$、$`\mathbb D=\int_{-h/2}^{h/2}z^2\mathbb C(z)\,\mathrm dz`$；三者依序具有 N/m、N、N·m 的單位。若厚度方向剛性關於所選中面對稱，即 $`\mathbb C(z)=\mathbb C(-z)`$，奇函數積分使 $`\mathbb M=0`$；若 plating、covering 或其他紗線配置造成厚度不對稱，$`\mathbb M`$ 未必為零。這個推導只說明 shell 降階的來源，不代表褲襪可視為均質三維彈性體；實際有效剛性仍須由對應 knit geometry 的測試或 meso-scale homogenization 取得。[10,11]
+其中 $`\mathbb A=\int_{-h/2}^{h/2}\mathbb C(z)\thinspace \mathrm dz`$、$`\mathbb M=\int_{-h/2}^{h/2}z\mathbb C(z)\thinspace \mathrm dz`$、$`\mathbb D=\int_{-h/2}^{h/2}z^2\mathbb C(z)\thinspace \mathrm dz`$；三者依序具有 N/m、N、N·m 的單位。若厚度方向剛性關於所選中面對稱，即 $`\mathbb C(z)=\mathbb C(-z)`$，奇函數積分使 $`\mathbb M=0`$；若 plating、covering 或其他紗線配置造成厚度不對稱，$`\mathbb M`$ 未必為零。這個推導只說明 shell 降階的來源，不代表褲襪可視為均質三維彈性體；實際有效剛性仍須由對應 knit geometry 的測試或 meso-scale homogenization 取得。[10,11]
 
 因此一般 shell 不應先驗地把 membrane 與 bending 完全解耦。若量測或細觀模型證明 coupling 可忽略，才採 $`W_{\mathrm{shell}}=W_m+W_b`$；否則須保留 $`W_{mb}`$ 並以組合拉伸／彎曲資料識別。當 wale/course 方向與主曲率方向近似對齊、且 coupling 可忽略時，可用下列局部 orthotropic bending energy：
 
-此處的 $`W_b`$ 定義為每單位參考面積的彎曲能量密度，因此總勢能使用 $`W_b\,\mathrm dA_0`$。若另以每單位目前面積定義彎曲能量密度 $`W_b^t`$，則換算至參考面積時必須改用 $`J_sW_b^t\,\mathrm dA_0`$，不可混用兩種面積測度。
+此處的 $`W_b`$ 定義為每單位參考面積的彎曲能量密度，因此總勢能使用 $`W_b\thinspace \mathrm dA_0`$。若另以每單位目前面積定義彎曲能量密度 $`W_b^t`$，則換算至參考面積時必須改用 $`J_sW_b^t\thinspace \mathrm dA_0`$，不可混用兩種面積測度。
 
 $$W_b=\frac12B_w(\Delta\kappa_w)^2+\frac12B_c(\Delta\kappa_c)^2+B_{wc}\Delta\kappa_w\Delta\kappa_c+\frac12B_s(\Delta\kappa_s)^2$$
 
@@ -131,7 +131,7 @@ $`\Delta\kappa_w`$、$`\Delta\kappa_c`$、$`\Delta\kappa_s`$ 分別是相對參�
 
 以下先固定連續模型的數學範圍。假設參考中面 $`S_0`$ 是緊緻、具 Lipschitz 邊界的二維 $`C^2`$ 曲面，面積元素為 $`\mathrm dA_0`$；所有映射均以幾乎處處意義定義。令 $`q>2`$，膜模型的變形空間及齊次虛位移空間為：
 
-$$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\mathrm{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D\}.$$
+$$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\lbrace \boldsymbol\eta\in X_m:\mathrm{Tr}\boldsymbol\eta=0\text{ on }\Gamma_D \rbrace.$$
 
 $`\mathrm{Tr}`$ 表示 Sobolev trace operator，$`\mathrm{rank}`$ 表示線性映射的 rank；$`\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分。若沒有位移型邊界條件，則 $`V_m=X_m`$。因 $`q>2`$ 且 $`S_0`$ 為二維有界 Lipschitz 曲面，$`X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 $`\mathrm{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set $`\mathcal A_m`$，而非所有 $`X_m`$ 元素都自動是可容許變形。
 
@@ -139,7 +139,7 @@ $`\mathrm{Tr}`$ 表示 Sobolev trace operator，$`\mathrm{rank}`$ 表示線性�
 
 先在函數空間 $`X_m`$ 的開鄰域 $`U_m`$ 上，藉由能量密度的 $`C^1`$ 延拓定義膜能量泛函 $`E_m:U_m\to\mathbb R`$；實際可行的變形再限制於 $`\mathcal A_m\subset U_m`$。該延拓在 $`\mathcal A_m`$ 上須與所選物理能量一致；它在 $`U_m\setminus\mathcal A_m`$ 上只用於建立可微泛函，不代表那些點是物理可容許構形：
 
-$$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$$
+$$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\thinspace \mathrm dA_0.$$
 
 要保證該積分泛函在 $`U_m`$ 上為 $`C^1`$，須假設能量密度對 $`\mathbf F`$ 連續可微，並具足以使導數 Nemytskii operator 連續的成長條件；例如 $`|W_m(\mathbf F)|\leq C(1+|\mathbf F|^q)`$ 及 $`|D_{\mathbf F}W_m(\mathbf F)|\leq C(1+|\mathbf F|^{q-1})`$。此處延拓只需在 $`U_m`$ 上滿足上述可微條件，物理上的 rank、trace 與接觸限制仍由 $`\mathcal A_m`$ 及可行集合施加；不可把這些限制集合誤當成整個 Banach space 的開集。$`DE_m[\boldsymbol\chi]`$ 原本是 $`X_m`$ 上的有界線性泛函，弱變分中使用它在 $`V_m`$ 上的 restriction；其方向導數為：
 
@@ -161,11 +161,11 @@ $$\dot{\mathbf C}_s=\dot{\mathbf F}_s^T\mathbf F_s+\mathbf F_s^T\dot{\mathbf F}_
 
 由 $`\mathbf F_s(\boldsymbol\chi)`$ 對 $`\boldsymbol\chi`$ 的線性依賴，任一 $`\boldsymbol\eta\in V_m`$ 的變分滿足 $`D\mathbf F_s[\boldsymbol\chi] (\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
 
-$$DE_m[\boldsymbol\chi] (\boldsymbol\eta)=\int_{S_0}\mathbf P_s^{\mathrm e}:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+$$DE_m[\boldsymbol\chi] (\boldsymbol\eta)=\int_{S_0}\mathbf P_s^{\mathrm e}:\nabla_{S_0}\boldsymbol\eta\thinspace \mathrm dA_0.$$
 
 其中 $`:`$ 表示切平面分量的內積收縮；此變分只來自儲存能 $`W_m`$，故使用彈性 resultant $`\mathbf P_s^{\mathrm e}`$，不把耗散勢誤當成位能。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 $`\mathbf P_s^{\mathrm e}\in H(\mathrm{Div}_{S_0};S_0)`$，即可對儲存能虛功使用 surface integration by parts：
 
-$$\int_{S_0}\mathbf P_s^{\mathrm e}:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\mathrm{Div}_{S_0}\mathbf P_s^{\mathrm e}\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s^{\mathrm e}\boldsymbol\nu_0,\mathrm{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
+$$\int_{S_0}\mathbf P_s^{\mathrm e}:\nabla_{S_0}\boldsymbol\eta\thinspace \mathrm dA_0=-\int_{S_0}\mathrm{Div}_{S_0}\mathbf P_s^{\mathrm e}\cdot\boldsymbol\eta\thinspace \mathrm dA_0+\langle\mathbf P_s^{\mathrm e}\boldsymbol\nu_0,\mathrm{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
 
 $`H(\mathrm{Div}_{S_0};S_0)`$ 表示 $`\mathbf P_s^{\mathrm e}`$ 與其 surface divergence 均為平方可積的場；$`\boldsymbol\nu_0`$ 是參考曲面的外 conormal，邊界 pairing 是適當 trace space 間的對偶配對。對 $`\Gamma_D`$ 上的虛位移，trace 為零，該部分邊界項消失；未指定位移的邊界則由自然 traction condition 決定。若場足夠光滑，上式退化為通常的邊界線積分。故儲存能的強式內力密度為 $`\mathrm{Div}_{S_0}\mathbf P_s^{\mathrm e}`$；若此場不具上述 divergence regularity，仍可保留前一個弱式，不能逕自宣稱已得到逐點成立的強式。耗散 resultant $`\mathbf P_s^{\mathrm v}`$ 若也具 divergence regularity，則在動量平衡中以總 resultant $`\mathbf P_s`$ 的 divergence 出現；否則同樣應保留弱形式的虛功，而非強行指定 pointwise force density。
 
@@ -181,9 +181,9 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。
 
-純 membrane 模型不含 $`E_b`$。若採 shell，定義補充能量 $`E_b[\boldsymbol\chi]=\int_{S_0}(W_b+W_{mb})\,\mathrm dA_0`$；其中 $`W_{mb}`$ 同時依賴中面伸長與曲率，其變分會同時產生 membrane-like 與 bending-like 貢獻。以下將這些 shell 補充能量的弱變分統一記為 $`DE_b`$，不把 coupling 的導數漏掉或重複計入 $`\mathbf P_s`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設 $`W_b+W_{mb}`$ 的能量密度及其成長條件足以使 shell 補充能量在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi] (\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+純 membrane 模型不含 $`E_b`$。若採 shell，定義補充能量 $`E_b[\boldsymbol\chi]=\int_{S_0}(W_b+W_{mb})\thinspace \mathrm dA_0`$；其中 $`W_{mb}`$ 同時依賴中面伸長與曲率，其變分會同時產生 membrane-like 與 bending-like 貢獻。以下將這些 shell 補充能量的弱變分統一記為 $`DE_b`$，不把 coupling 的導數漏掉或重複計入 $`\mathbf P_s`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設 $`W_b+W_{mb}`$ 的能量密度及其成長條件足以使 shell 補充能量在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi] (\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
-$$DE_b[\boldsymbol\chi] (\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
+$$DE_b[\boldsymbol\chi] (\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\thinspace \mathrm dA_0+\text{boundary terms}.$$
 
 此處 $`\mathbf f_b^0`$ 代表 $`E_b`$（包括 $`W_b`$ 與 $`W_{mb}`$）經弱式及合法分部積分後的等效 shell force density；若它尚不能表示成普通可積函數，則 $`DE_b`$ 應保留為對偶空間中的弱作用量，不可先假設存在 pointwise bending force density。相應的高階自然邊界條件仍須由所選 shell model 指定。當上述面力密度存在時，參考構形上的強式動量平衡為：
 
@@ -220,7 +220,7 @@ $`120D`$ 只約束名目 yarn linear density；它不決定針織物的等效剛
 
 $$\bar\lambda_c\approx\frac{C_b}{C_0}.$$
 
-這只是一個 circumference-based initial estimate，不是局部真實 strain；它忽略軸向伸長、線圈滑移、非圓截面、縫合／褲底幾何及雙軸耦合。若整個 course 確實沿腿部截面閉合、保持拉緊且沒有接縫／紗線滑移，則 $`C_b=\int_{\Gamma_{c,0}}\lambda_c\,\mathrm ds_0`$，故 $`C_b/C_0`$ 是沿該 course 參考弧長的平均伸長；一旦上述條件不成立，連這個平均關係也只能作估算。褲襪線圈在圓柱上的幾何會隨半徑、yarn diameter、course／wale 數與 covered height 改變，因此穿著映射需保留 stitch geometry 與人體截面的 material correspondence，而非只比對單一圓周。[1,2,9]
+這只是一個 circumference-based initial estimate，不是局部真實 strain；它忽略軸向伸長、線圈滑移、非圓截面、縫合／褲底幾何及雙軸耦合。若整個 course 確實沿腿部截面閉合、保持拉緊且沒有接縫／紗線滑移，則 $`C_b=\int_{\Gamma_{c,0}}\lambda_c\thinspace \mathrm ds_0`$，故 $`C_b/C_0`$ 是沿該 course 參考弧長的平均伸長；一旦上述條件不成立，連這個平均關係也只能作估算。褲襪線圈在圓柱上的幾何會隨半徑、yarn diameter、course／wale 數與 covered height 改變，因此穿著映射需保留 stitch geometry 與人體截面的 material correspondence，而非只比對單一圓周。[1,2,9]
 
 正式初始狀態應由參考網格到人體表面的 material correspondence 求出 $`\mathbf F_s`$，再計算 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 及 $`J_s`$。此處 $`S_0`$ 仍是鬆弛參考構形；若動畫從已穿著平衡狀態開始，初始 $`\mathbf F_{s,\mathrm{wear}}`$ 已包含穿著預應變。拖曳時若只想顯示相對穿著姿態的額外伸長，可用 $`\lambda_{w,\mathrm{inc}}=\lambda_w(t)/\lambda_{w,\mathrm{wear}}`$ 與 $`\lambda_{c,\mathrm{inc}}=\lambda_c(t)/\lambda_{c,\mathrm{wear}}`$ 作增量指標；但 constitutive energy 仍須相對鬆弛參考構形計算，除非模型明確引入新的 stress-free reference 或塑性／內部變數更新。
 
@@ -238,13 +238,13 @@ $$\bar\lambda_c\approx\frac{C_b}{C_0}.$$
 
 在 frictionless、quasi-static 的初始穿著問題中，選定的膜／殼 admissible space 上定義總勢能泛函：
 
-$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b+W_{mb}\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b+W_{mb}\right)\thinspace \mathrm dA_0+E_g[\boldsymbol\chi].$$
 
 此處 $`W_{mb}`$ 表示 membrane–bending coupling energy；若厚度對稱或量測證明 coupling 可忽略，取 $`W_{mb}=0`$。純 membrane 模型則取 $`W_b=W_{mb}=0`$。若 $`\mathbf g`$ 是固定重力加速度、$`\rho_A^0`$ 是單位參考面積質量，則重力位能及其方向導數分別為：
 
-$$E_g[\boldsymbol\chi]=-\int_{S_0}\rho_A^0\mathbf g\cdot\boldsymbol\chi\,\mathrm dA_0,\qquad DE_g[\boldsymbol\chi] (\boldsymbol\eta)=-\int_{S_0}\rho_A^0\mathbf g\cdot\boldsymbol\eta\,\mathrm dA_0.$$
+$$E_g[\boldsymbol\chi]=-\int_{S_0}\rho_A^0\mathbf g\cdot\boldsymbol\chi\thinspace \mathrm dA_0,\qquad DE_g[\boldsymbol\chi] (\boldsymbol\eta)=-\int_{S_0}\rho_A^0\mathbf g\cdot\boldsymbol\eta\thinspace \mathrm dA_0.$$
 
-所以參考面積上的重力面力密度為 $`\mathbf f_g^0=\rho_A^0\mathbf g`$；若 $`\rho_A^0`$ 隨材料組分改變，應使用其實測空間分布。總勢能的其他項須有限且在所選 admissible neighbourhood 內 Fréchet differentiable。記 $`D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
+所以參考面積上的重力面力密度為 $`\mathbf f_g^0=\rho_A^0\mathbf g`$；若 $`\rho_A^0`$ 隨材料組分改變，應使用其實測空間分布。總勢能的其他項須有限且在所選 admissible neighbourhood 內 Fréchet differentiable。記 $`D\Pi[\boldsymbol\chi]\in V^{\ast}`$ 為其導數，則：
 
 $$D\Pi[\boldsymbol\chi] (\boldsymbol\eta)=DE_m[\boldsymbol\chi] (\boldsymbol\eta)+DE_b[\boldsymbol\chi] (\boldsymbol\eta)+DE_g[\boldsymbol\chi] (\boldsymbol\eta).$$
 
@@ -254,15 +254,15 @@ $$D\Pi[\boldsymbol\chi] (\boldsymbol\eta)=0.$$
 
 這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
 
-有 body non-penetration 時，令 $`G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field；若 collider field $`\phi_b`$ 為 $`C^1`$ 且人體 collider 固定，則 $`DG[\boldsymbol\chi] (\boldsymbol\eta)=\nabla\phi_b(\boldsymbol\chi)\cdot\boldsymbol\eta`$。若 body pose 也是未知量，gap variation 還須包含 body 位移的反向項，並將接觸反力同步放入 body equilibrium；把動畫 body 當作 fixed kinematic collider 是單向耦合假設，不是雙向人體－衣物平衡。定義 feasible set $`K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足局部 variational inequality（$`\boldsymbol\zeta`$ 取自 $`\boldsymbol\chi`$ 的一個可行鄰域）：
+有 body non-penetration 時，令 $`G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field；若 collider field $`\phi_b`$ 為 $`C^1`$ 且人體 collider 固定，則 $`DG[\boldsymbol\chi] (\boldsymbol\eta)=\nabla\phi_b(\boldsymbol\chi)\cdot\boldsymbol\eta`$。若 body pose 也是未知量，gap variation 還須包含 body 位移的反向項，並將接觸反力同步放入 body equilibrium；把動畫 body 當作 fixed kinematic collider 是單向耦合假設，不是雙向人體－衣物平衡。定義 feasible set $`K=\lbrace \boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0 \rbrace`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足局部 variational inequality（$`\boldsymbol\zeta`$ 取自 $`\boldsymbol\chi`$ 的一個可行鄰域）：
 
 $$D\Pi[\boldsymbol\chi] (\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K\cap U(\boldsymbol\chi).$$
 
-只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 $`G`$ 的值域取 $`C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 $`J_s p\,\mathrm dA_0`$，其中 $`p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為；以下 $`J_s p`$ 是在候選平衡態定義的 reference-area multiplier density，在取 $`D\Pi`$ 與 $`DG`$ 時視為固定的 multiplier，不對它再作變分：
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 $`G`$ 的值域取 $`C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 $`J_s p\thinspace \mathrm dA_0`$，其中 $`p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為；以下 $`J_s p`$ 是在候選平衡態定義的 reference-area multiplier density，在取 $`D\Pi`$ 與 $`DG`$ 時視為固定的 multiplier，不對它再作變分：
 
-$$D\Pi[\boldsymbol\chi] (\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi] (\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+$$D\Pi[\boldsymbol\chi] (\boldsymbol\eta)-\int_{S_0}J_s p\thinspace DG[\boldsymbol\chi] (\boldsymbol\eta)\thinspace \mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
 
-此處 $`DG[\boldsymbol\chi] (\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；$`J_s`$ 是目前／參考面積比，故 $`J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 $`\int_{S_0}G\,\mathrm d\mu_0=0`$ 表達，不應寫成逐點壓力函數。KKT 是在適當 constraint qualification 下的必要條件，並非單由 $`G\geq0`$ 就自動成立。
+此處 $`DG[\boldsymbol\chi] (\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；$`J_s`$ 是目前／參考面積比，故 $`J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 $`\int_{S_0}G\thinspace \mathrm d\mu_0=0`$ 表達，不應寫成逐點壓力函數。KKT 是在適當 constraint qualification 下的必要條件，並非單由 $`G\geq0`$ 就自動成立。
 
 只有在該解穩定且能量局部極小時，才可稱為局部能量 minimum；非線性模型不應預設全域唯一最小值。若使用非保守摩擦或有載入歷史，則需另外處理 friction state／history，不能只靠這個能量式。
 
