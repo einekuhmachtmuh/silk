@@ -3122,14 +3122,14 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 ### LaTeX／Markdown 規則
 
-- 新增禁止在 LaTeX 公式內用 ⟪...⟫、⟨...⟩、〈...〉作為公式外框的 repository rule；有真正角括號數學意義時改用 \\langle 與 \\rangle。
+- 新增禁止在 LaTeX 公式內用 ⟪...⟫、⟨...⟩、〈...〉作為公式外框的 repository rule；有真正角括號數學意義時改用 \langle 與 \rangle。
 - 新增針對 GFM／CommonMark 衝突片段的明確規則：公式內避免 raw ](、表格數學式 raw |、Markdown emphasis 標記 **／__ 及巢狀反引號；列出相應 LaTeX 替代表示。
 - 明確區分 GitHub 官方支援的數學分隔語法與本 repository 的額外 source-safety convention；不宣稱 GitHub 官方文件明文禁止上述 Unicode 字元。官方說明：https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
 
 ### 光學模型重整
 
 - main/docs/HOSIERY_PHY_OPTICS_MODEL.md 重寫為 437 lines、11 個 H2 主章節與 12 個 H3 小節；原有光譜、纖維／紗線／針織、pixel footprint、XYZ、RTE、校準、silk.html audit 內容重組並補上推導。
-- 將原本 isotropic scalar complex refractive index 與 Fresnel 推導改為複數介電張量 \\varepsilon_{ij} 的各向異性單色 Maxwell 解；逐項列出無源 Maxwell 分量式、平面波代入、消去磁場所得 wave equation、三條齊次場分量方程及展開的六項 scalar dispersion condition，未使用矩陣或 determinant notation。
+- 將原本 isotropic scalar complex refractive index 與 Fresnel 推導改為複數介電張量 \varepsilon_{ij} 的各向異性單色 Maxwell 解；逐項列出無源 Maxwell 分量式、平面波代入、消去磁場所得 wave equation、三條齊次場分量方程及展開的六項 scalar dispersion condition，未使用矩陣或 determinant notation。
 - 補充兩個非退化 eigenmodes、主軸例子、複數波數的衰減分支、模式疊加與干涉；明確指出任意偏振總場一般不服從單一 Beer–Lambert exponential。
 - 從 polarization current 推導 Hermitian dissipative part 與局部吸收功率密度；以 Poynting vector 及單一 eigenmode 衰減推導 mode-specific attenuation coefficient，禁止將其當成所有偏振共用的 scalar coefficient。
 - 將 isotropic Fresnel amplitude 改為各向異性介質的相位匹配、切向 E／H continuity、四條 scalar mode-amplitude boundary equations，並用 Poynting flux 定義功率反射／透射。
