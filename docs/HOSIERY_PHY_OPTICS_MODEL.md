@@ -120,7 +120,7 @@ $$\mathbf S=\frac12\Re(\mathbf E\times\mathbf H^*).$$
 
 $$R=\frac{-\mathbf S_r\cdot\mathbf n}{\mathbf S_i\cdot\mathbf n},\qquad T=\frac{\mathbf S_t\cdot\mathbf n}{\mathbf S_i\cdot\mathbf n}.$$
 
-$`\mathbf S_r`$、$`\mathbf S_t`$ 必須由各側總場計算；若多個相干模式同時存在，不可只分別加總各模式的 $`|t_m|^2`$ 而忽略交叉項。對無源、被動的有限樣本，將所有反射及透射出射通道完整計入後，剩餘比例才是吸收；半無限吸收介質的界面透射通量則會在材料內持續耗散，並不是穿過某個有限厚度樣本後的總透射率。
+$`\mathbf S_r`$、$`\mathbf S_t`$ 必須由各側總場計算；若多個相干模式同時存在，不可只分別加總各模式的 $`\lvert t_m\rvert^2`$ 而忽略交叉項。對無源、被動的有限樣本，將所有反射及透射出射通道完整計入後，剩餘比例才是吸收；半無限吸收介質的界面透射通量則會在材料內持續耗散，並不是穿過某個有限厚度樣本後的總透射率。
 
 對長度為 $`\ell`$ 的有限纖維段，令 $`P_{\mathrm{abs}}`$ 為吸收功率、$`P_{\mathrm{sca}}`$ 為散射至所有已定義出射方向的功率，$`I_{\mathrm{inc}}`$ 為入射 irradiance。有限纖維段的三維截面定義為：
 
@@ -275,7 +275,7 @@ $`J_s`$ 只描述布面局部面積變化；它本身不等於開孔率，也不
 
 ## 5. 從光譜到人眼與顯示器
 
-令 $`L_o(\lambda)`$ 為指定視線方向到達觀察者的 spectral radiance，單位為 $`\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}`$；$`\bar x,\bar y,\bar z`$ 是所選標準觀察者的 colour-matching functions。CIE XYZ 是由完整出射光譜作線性加權積分：
+令 $`L_o(\lambda)`$ 為指定視線方向到達觀察者的 spectral radiance，單位為 $`\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}}`$；$`\bar x,\bar y,\bar z`$ 是所選標準觀察者的 colour-matching functions。CIE XYZ 是由完整出射光譜作線性加權積分：
 
 $$X=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{x}(\lambda)\,d\lambda,\qquad Y=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{y}(\lambda)\,d\lambda,\qquad Z=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{z}(\lambda)\,d\lambda.$$
 
