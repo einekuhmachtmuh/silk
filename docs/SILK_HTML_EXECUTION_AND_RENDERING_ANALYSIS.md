@@ -139,17 +139,13 @@ wardrobe 回傳 brushed wool、四種 stockings 及四種 skirts。初始 fabric
 
 令 landmark 為 $`(x_i,y_i)`$，其中 $`x_i`$ 嚴格遞增。相鄰 secant slope 定義為 $`a_i=(y_i-y_{i-1})/(x_i-x_{i-1})`$ 及 $`b_i=(y_{i+1}-y_i)/(x_{i+1}-x_i)`$。若兩側 slope 符號不一致或任一為零，節點 tangent 設為零，避免局部反向過衝；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$，則：
 
-$$
-m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}
-$$
+$$m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}$$
 
 對被插值的 ordinate（k>0），兩端 tangent 採相鄰單側 secant；資料第 0 欄是獨立變數，其 tangent 在程式中回傳 0，且 sampleCurve() 不以它作為 ordinate。內部節點採 weighted harmonic mean 並在相鄰 secant 反號或為零時設零 tangent，降低局部過衝；本文不把這個有限規則擴張成任意資料集的全域 shape-preserving 或曲率最小保證。
 
 在區間 $`[x_i,x_{i+1}]`$ 內，令 $`h=x_{i+1}-x_i`$、$`t=(x-x_i)/h`$、$`q=t^2`$，並將 t 裁切到 $`[0,1]`$。取樣值為：
 
-$$
-f(x)=(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}
-$$
+$$f(x)=(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}$$
 
 程式會先搜尋所在區間；若 x 在 landmark 外，t 會被 clamp，因此取值固定於端點，不外插。資料必須提供至少兩個不同 x 的有效 landmark，否則區間長度或 tangent 計算會退化；原始 profile 資料本身沒有重複 x。
 
@@ -157,9 +153,7 @@ $$
 
 幾何過渡大量使用 cubic smoothstep。當 $`b>a`$ 時，令 $`t=\min(1,\max(0,(x-a)/(b-a)))`$：
 
-$$
-S(a,b,x)=t^2(3-2t)
-$$
+$$S(a,b,x)=t^2(3-2t)$$
 
 其一階導數在兩端為零，適合用來做區域權重淡入淡出；若 a=b，原始公式會除以零，因此呼叫端應保證上下界不同。頁面各主要呼叫使用不同且有序的界限。
 
@@ -177,9 +171,7 @@ UV 與位置是一對一 vertex attribute；同一個幾何位置若屬不同 UV
 
 若 triangle 頂點為 $`p_0,p_1,p_2`$，點位於其平面內且權重非負時，其內點可表為：
 
-$$
-p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\qquad \lambda_0+\lambda_1+\lambda_2=1
-$$
+$$p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\qquad \lambda_0+\lambda_1+\lambda_2=1$$
 
 $`\lambda_i`$ 是 barycentric weights。原始碼在 ray hit 後用 Three.js Triangle.getBarycoord() 求權重；briefs、hem attachment、skirt pin 等也用相同概念將三角形表面點映射至來源幾何或 simulation nodes。退化 triangle 沒有唯一 barycentric solution；本頁幾何正常建構時依賴非退化 triangle，部分自訂投影路徑另有 determinant threshold，未達 threshold 就跳過該投影。
 
@@ -282,7 +274,7 @@ briefs 的 waist 及 leg openings 最後使用 bind() 生成截面厚度。每�
 
 所有主要 shader 共用下列函式：
 
-- band(phase)：週期 cosine weave function，乘上依 fwidth(phase) 的 exponential footprint attenuation。令 q 為傳入的 phase，則 $`B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)`$。遠離鏡頭時降低超出 pixel sampling frequency 的高頻線條，抑制 aliasing。
+- band(phase)：週期 cosine weave function，乘上依 fwidth(phase) 的 exponential footprint attenuation。令 q 為傳入的 phase，則 $`B(q)=\cos(2\pi q)\exp(-3.2\thinspace fwidth(q)^2)`$。遠離鏡頭時降低超出 pixel sampling frequency 的高頻線條，抑制 aliasing。
 - hash()、noise()：hash 將 fractional coordinate 映成 scalar pseudo-random value；noise 先以 $`f\leftarrow f^2(3-2f)`$ 平滑 cell 內座標，再對四個 lattice hash 值做 bilinear interpolation。
 - bell()：Gaussian scalar field，$`G(x;c,r)=\exp(-((x-c)/r)^2)`$；r 為正的空間尺度。
 - hemLight()：按 world point 的 polar azimuth 取樣 edgeTexture，還原 skirt hem height、radius 與 air gap，再計算布料下方的 illumination transition。
@@ -290,13 +282,9 @@ briefs 的 waist 及 leg openings 最後使用 bind() 生成截面厚度。每�
 - seatCavity()、seatContact()：根據位置及 normal 對骨盆／腿後側遮蔽與接觸區域做 lighting attenuation。
 
 hemLight() 取樣的是短裙 edgeTexture，不等同 shadow map。令取樣 channel 為 $`(e_h,e_r)`$，令 $`r=(p_x,p_z+0.048)`$，則 $`h=2.1+1.9e_h`$、$`a=\min(0.55,\max(0,1.95e_r-\lVert r\rVert))`$、$`b=h-p_y`$。它先計算 legacy illumination：
-$$
-L_0=0.50+0.36S(-0.018,0.11+0.36a,b)+0.14S(0.012,0.05+0.18a,b)
-$$
+$$L_0=0.50+0.36S(-0.018,0.11+0.36a,b)+0.14S(0.012,0.05+0.18a,b)$$
 再計算 opening illumination：
-$$
-\eta=0.10+0.59a,\qquad L_1=0.52+0.12a+0.43S(-\eta,0.25+\eta,b)+0.05S(0,\eta,b)
-$$
+$$\eta=0.10+0.59a,\qquad L_1=0.52+0.12a+0.43S(-\eta,0.25+\eta,b)+0.05S(0,\eta,b)$$
 最終值為 $`L=(1-S(2.64,2.99,p_y))L_0+S(2.64,2.99,p_y)\min(1,L_1)`$。這是依最低裙擺輪廓估算的解析式陰影／透光邊界近似。
 
 ### 7.3 Skin material
@@ -306,14 +294,8 @@ photo、grain、dermis 三個 raster textures 以 data URI 內嵌於 HTML，再�
 skinAtUV() 讀取 dermis 的不同尺度 sample，分出 blood／perfusion、pigment 及 follicle height 等 channel，組成 albedo；grain sample 與 dermis blue-channel 差分形成 tangent／bitangent slope，擾動 skin normal。roughness 由 dryness、field 與 broad sample 混合並 clamp 至 0.37…0.64。
 
 令 N、V、L 為單位 normal、view、light 向量，$`H=(V+L)/\lVert V+L\rVert`$，$`n_l=\max(0,N\cdot L)`$、$`n_v=\max(0.025,N\cdot V)`$、$`n_h=\max(0,N\cdot H)`$。若 roughness 為 r，則 $`\alpha_2=r^4+0.017`$、$`q=n_h^2(\alpha_2-1)+1`$，shader 的 distribution、visibility 與 Fresnel 分別為：
-$$
-D=\frac{\alpha_2}{\pi q^2},\qquad
-G=\frac{0.5}{\max(0.001,n_v\sqrt{n_l^2(1-\alpha_2)+\alpha_2}+n_l\sqrt{n_v^2(1-\alpha_2)+\alpha_2})}
-$$
-$$
-F=0.031+0.969(1-\min(1,\max(0,V\cdot H)))^5,\qquad
-R=D\,G\,F\,n_l
-$$
+$$D=\frac{\alpha_2}{\pi q^2},\qquad G=\frac{0.5}{\max(0.001,n_v\sqrt{n_l^2(1-\alpha_2)+\alpha_2}+n_l\sqrt{n_v^2(1-\alpha_2)+\alpha_2})}$$
+$$F=0.031+0.969(1-\min(1,\max(0,V\cdot H)))^5,\qquad R=D\thinspace G\thinspace F\thinspace n_l$$
 illuminateSkin() 混合 direct diffuse、subsurface-like scatter、兩組 dielectric microfacet reflection、edge light、上身 fill 及 rear softbox。這是此頁自訂的近似 shading model，不應稱為完整物理正確的 skin BSSRDF。
 
 腿部 skin fragment 另按 UV／height 計算 knee warmth、inner thigh、back knee、patella hollow 及 thigh form，並在上端混合 pelvicSkin。最後乘以 hemLight 與 seatContact，輸出不透明 skin color。
@@ -328,30 +310,20 @@ knitDetail() 以週期 band 建立 wale/course pattern；fwidth 算出 screen-sp
 
 基礎密度與 view angle compensation 為：
 
-$$
-b=0.246+0.0060d,\qquad \rho_0=1-(1-b)^{1/\max(0.20,\lvert n\cdot v\rvert^{0.71})}
-$$
+$$b=0.246+0.0060d,\qquad \rho_0=1-(1-b)^{1/\max(0.20,\lvert n\cdot v\rvert^{0.71})}$$
 
 其中 d 為 denier，n 為視角修正前的單位法線，v 為 shader sightLine 單位向量。這使斜視角的 apparent coverage 增加；不是物理上改變紗線數量。
 
 stretch retention 定義為：
 
-$$
-r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}
-$$
+$$r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}$$
 
 其中 e 是頂點 stretch attribute。拉伸越大，保留的纖維 coverage 越小。絲襪 density 再加入 knit、slub、loops、tear lip、pattern coverage 及 denier 相關項目。非 patterned fabric 使用 thin-sheet 轉換；patterned fabric 使用 yarn coverage 與 thread relief。令 $`\tilde{\rho}`$ 為已加入 knit、slub、loops 及 tear-lip 後、進行 thin-sheet 轉換前的 density，p 為 patterned uniform，K 為 stretchedKnit，$`r(e)`$ 為 fiber retention。兩種 coverage 分別為：
-$$
-\rho_s=1-(1-\min(0.992,\max(0.001,\tilde{\rho})))^{r(e)},\qquad
-\rho_p=\tilde{\rho}(0.60r(e)+0.40\sqrt{r(e)})
-$$
+$$\rho_s=1-(1-\min(0.992,\max(0.001,\tilde{\rho})))^{r(e)},\qquad \rho_p=\tilde{\rho}(0.60r(e)+0.40\sqrt{r(e)})$$
 最終 density 為 $`\rho_f=(1-p)\rho_s+p\rho_p+0.094K(1-r(e))\sqrt{r(e)}(1-p)`$；fragment alpha 為 $`\alpha=\min(0.98,\max(0,\rho_f I))`$，其中 I 是 integrity mask 的 surviving-yarn channel。
 
 黑色與 ivory dye 分別選擇不同 base color。反射方向性由 UV screen derivatives 建立切線，投影 restWale 到表面切平面，再計算 wale／course frame。令 $`W`$ 為 wale 單位切線、$`T=W\times N`$ 為 course frame、$`H=(L+V)/\lVert L+V\rVert`$，則 stripReflection() 計算：
-$$
-s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
-R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H)
-$$
+$$s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H)$$
 其中 w 與 $`\ell`$ 分別是 course、wale 方向的 lobe width。softbox、silk lobe 及 rim light 分別相加。這是各向異性 yarn highlight，而不是 isotropic Phong highlight。
 
 patterned material 另外由 yarn coverage 的 screen derivative 推算坡度，再沿 surface normal 偏移，形成微細 thread relief。當圖案細節已小於 screen pixel 時，fwidth 會降低該細節的可見度，避免遠距離 moiré。
@@ -369,32 +341,16 @@ skirtPile 重用 skirt geometry，vertex position 沿 normal 偏移 .0048；frag
 ### 8.1 fittedPleat 幾何
 
 短裙 render grid 為 576 columns × 36 rows，即 $`(576+1)(36+1)=21,349`$ 個 render vertices。u 跨 18 個 pleat sectors；v=0 位於下方 hem、v=1 位於 waistband seam。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $`(0,0,0.035)`$、$`(0.065,0.061,0.027)`$、$`(0.14,0.108,0.002)`$、$`(0.24,0.151,-0.095)`$、$`(0.30,0.196,-0.109)`$、$`(0.40,0.29,-0.045)`$、$`(0.50,0.40,-0.012)`$、$`(0.67,0.56,0.008)`$、$`(0.86,0.82,0.021)`$、$`(1,1,0.035)`$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $`F(f)`$，第三分量經 $`(x+0.109)/0.144`$ 正規化為 $`F_d=foldDepth(f)`$。pleating amount 為 $`A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))`$。令 $`s=\min(17,\lfloor18u\rfloor)`$、$`f=18u-s`$，則：
-$$
-\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
-$$
+$$\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v$$
 角度及截面為：
-$$
-a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)
-$$
-$$
-w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad
-q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)
-$$
-$$
-r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad
-n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}
-$$
+$$a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)$$
+$$w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)$$
+$$r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}$$
 高度偏移由 arc、panel sag、fold depth 及 hem balance 組成：
-$$
-y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
-$$
+$$y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)$$
 其中 $`y_s`$ 是方向 $`(n_x,n_z)`$ 的 waist seam height；$`A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)`$；$`A_s=-0.032\sin^2(\pi\min(1,\max(0,(f-0.29)/0.71)))`$；$`F_d`$ 為 foldDepth(f)；$`A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a`$。
 令 $`h`$ 為呼叫 `dressHull.sample(nx, y, zc + nz, true)` 所得的 hanging-field 取樣值再加上 0.023；fold lip 為 $`l=0.128A(0.94+0.06\sin(3b+0.4))`$，gutter 為 $`g=r_0-0.099A`$，則 valley radius 與 layer separation 為：
-$$
-r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
-\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad
-r=r_v+\delta F_d
-$$
+$$r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad \delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d$$
 最後以 waistFit(y) 將半徑混合至 fittedWaistRadius(y,n_x,n_z)+seamThickness。position 為 $`(n_xr,y,z_c+n_zr)`$。
 
 ### 8.2 dressHull 的 polar envelope
@@ -405,9 +361,7 @@ dressHull 是短裙 collision support 的離散 polar field。高度方向 Y=144
 
 對方向角 a_k，令方向單位向量 q_k=(sin a_k,cos a_k)，section point 集合為 P。support 值為：
 
-$$
-h_k=\max_{p\in P}(q_k\cdot p)
-$$
+$$h_k=\max_{p\in P}(q_k\cdot p)$$
 
 對要查詢的方向 q，程式只考慮 dot 大於 .05 的 support direction，取 $`h_k/(q\cdot q_k)`$ 的最小值作 convex hull radius 近似。之後與實際 surface、brief／stocking liners 取最大值，再扣除 bridge allowance 並加 padding。這是離散 support-plane envelope，並非連續曲面精確 Minkowski sum。
 
@@ -422,9 +376,7 @@ deposit(x,y,z) 將 tights patch 的變形節點向 hull contact field 投影。�
 ### 8.4 waistband、hem facing 與 abdomen
 
 waistband top 是以方向 nx/nz 決定的非水平曲線。waistRadius 以 torso section 的橢圓截面求 ray radius。令橢圓半寬為 w、半深為 d、中心 z 為 c，射線方向 $`(n_x,n_z)`$ 為單位向量，$`o=z_c-c`$，則 $`A=n_x^2/w^2+n_z^2/d^2`$、$`B=o n_z/d^2`$，外側交點半徑為：
-$$
-r_w=\frac{-B+\sqrt{B^2+A(1-o^2/d^2)}}{A}
-$$
+$$r_w=\frac{-B+\sqrt{B^2+A(1-o^2/d^2)}}{A}$$
 若 A 為零則公式退化，而有效的水平截面 width/depth 為正，正常方向不會落入該情況。waistSupport 取 skin 與 dressHull 支撐的較大半徑，再於 tightsTop 上方逐步淡出外層 garment support。
 
 fittedWaistRadius 用上下 y ± .021 的 chord average 修正 seam 附近半徑突變。waistband geometry 從 skirt 最上排褶面取點，沿曲線向上翻折並形成 seam thickness；這是實際幾何轉折。
@@ -440,11 +392,8 @@ abdomenGeometry 為 168×100 grid，將較高 topology density 放在 navel 區�
 drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。folds 有 10 個 landmarks，排除最後一個週期 endpoint 後有 9 個 phases；水平節點數 $`N=18\times9=162`$，垂直節點數 $`M=18`$，總節點數 $`N(M+1)=3,078`$。水平 index 週期 wrap；垂直 index 的 j=0 是 hem、j=M 是 waistband，腰側節點因 mobility 權重趨近零而固定。
 
 每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。令水平差向量為 $`t_i`$、垂直差向量為 $`s_i`$，則節點面積估計為 $`A_i=0.25\lVert t_i\times s_i\rVert`$，平均面積為 $`\bar A=\frac{1}{N(M+1)}\sum_i A_i`$。令 row index 為 j，程式使用 inverse-density／air-response factor $`R_i=1/(1.22+0.93\exp(-j/1.35))`$，mobility 為：
-$$
-m_i=\min(1,\max(0,7(0.97-v_i)))\,
-\min(1.32,\max(0.55,\bar A/\max(0.00001,A_i)))R_i
-$$
-hem weight 為 $`h_i=(1-v_i)^{1.27}`$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $`v_i\geq0.97`$ 降至零。clearance 為 $`c_i=0.016\\,foldDepth(phase_i)\\,pleating(v_i)`$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
+$$m_i=\min(1,\max(0,7(0.97-v_i)))\thinspace  \min(1.32,\max(0.55,\bar A/\max(0.00001,A_i)))R_i$$
+hem weight 為 $`h_i=(1-v_i)^{1.27}`$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $`v_i\geq0.97`$ 降至零。clearance 為 $`c_i=0.016\thinspace foldDepth(phase_i)\thinspace pleating(v_i)`$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
 
 每條 link 保存兩端 node、rest length 及 stiffness。水平相鄰節點的 stiffness 為 .86；水平隔一個節點為 .21；跨一個 pleat phase group 的記憶連接為 .042；垂直相鄰節點為 .95；兩條斜向 shear links 各為 .38；垂直隔一 row 的 bending link 為 .35。因此 solver 並非只用水平／垂直 structural springs；它有 shear、bend 及跨 fold phase 的軟連結。
 
@@ -454,9 +403,7 @@ hem weight 為 $`h_i=(1-v_i)^{1.27}`$，因此它在下方 hem 最大，往 wais
 
 若 render vertex 基準位置為 $`r_i`$，四個關聯 simulation nodes 為 $`q_{i,k}`$，權重為 $`w_{i,k}`$，simulation 位移為 $`d_{i,k}=q_{i,k}-q^{rest}_{i,k}`$，則：
 
-$$
-r_i^{current}=r_i+\sum_{k=0}^{3}w_{i,k}d_{i,k},\qquad \sum_{k=0}^{3}w_{i,k}=1
-$$
+$$r_i^{current}=r_i+\sum_{k=0}^{3}w_{i,k}d_{i,k},\qquad \sum_{k=0}^{3}w_{i,k}=1$$
 
 這表示 solver topology 與 render topology 不相同；render vertex 的密度可高於 simulation node 密度。
 
@@ -474,9 +421,7 @@ stillAir 勾選時 windStrength 為 0；一般為 1，reduced-motion 時為 .32�
 
 設當前座標分量為 x，前一時刻座標為 $`x^{-}`$，時間步長為 $`\Delta t`$，阻尼因子 D，rest spring、calmPose correction 與外力合成 acceleration 為 A，則原始碼的分量更新等價於：
 
-$$
-x^{new}=x+D(x-x^{-})+A(\Delta t)^2,\qquad x^{-new}=x
-$$
+$$x^{new}=x+D(x-x^{-})+A(\Delta t)^2,\qquad x^{-new}=x$$
 
 D 為 $`\exp(-c\Delta t)`$，pinch 時 $`c=4.3`$，沒有 pinch 時 $`c=3.85`$。A 包含 rest-position memory $`m(x_{rest}-x)`$，其中 $`m=3.8+12.2(1-h)^2`$；若 calmPose 存在，另加 $`(4.5+2.5(1-h))(x_{calm}-x)`$；最後加入 gravity／wind／stocking drag。這是 damped Verlet-style position integration，不是 velocity-first semi-implicit Euler。
 
@@ -486,13 +431,9 @@ D 為 $`\exp(-c\Delta t)`$，pinch 時 $`c=4.3`$，沒有 pinch 時 $`c=3.85`$�
 
 對端點 a、b，令 $`d=p_b-p_a`$、$`\ell=\lVert d\rVert`$、rest length 為 $`\ell_0`$、stiffness 為 k、mobility 為 $`m_a,m_b`$。若 $`\ell`$ 大於 $`10^{-6}`$ 且 $`m_a+m_b>0`$，則定義：
 
-$$
-c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
-$$
+$$c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}$$
 
-$$
-p_a\leftarrow p_a+m_acd,\qquad p_b\leftarrow p_b-m_bcd
-$$
+$$p_a\leftarrow p_a+m_acd,\qquad p_b\leftarrow p_b-m_bcd$$
 
 兩端 mobility 同為零則不更新；$`\ell<10^{-6}`$ 則跳過該 link，避免除以零。k 只控制當輪 correction 佔長度誤差的比例，三輪後不保證完全滿足全部 constraints。多條 link 會共享頂點，故先前 link 的修正會影響後續 link。
 
@@ -548,9 +489,7 @@ physics(dt) 對每個 patch node 計算目標拉力與鄰接相對位移。sprin
 
 node velocity 更新可寫為：
 
-$$
-v_i^{new}=D\left(v_i+\left[k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i)\right]\Delta t\right)
-$$
+$$v_i^{new}=D\left(v_i+\left[k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i)\right]\Delta t\right)$$
 
 其中 $`d_i`$ 是目前位移，$`f`$ 是 target displacement／force，$`w_i`$ 是 node weight，$`N(i)`$ 是 patch adjacency，k 是 spring stiffness，c 是 coupling，D 是指數阻尼因子。原始碼把 x、y、z 分量分開計算。rise patch 在套用 spring 前，會將 load 分解成 normal 與 tangential components，依 lift 決定 slide friction，再組合 outward／shear force；這讓 rise fabric 可在被抬起時滑動，受壓時仍較貼合支撐面。
 
@@ -630,7 +569,7 @@ orthographic zoom factor 限制在 1…8。令 stage aspect ratio 為 $`A_s`$、
 
 wheel 以 exponential factor 改變 zoom。touch two-finger 使用兩指距離比值控制 zoom，中心點追蹤 anchor；middle mouse 或 Alt+left drag 在固定 zoom 下移動 anchor，形成 pan。一般左鍵點到空背景會 orbit；右鍵或 Shift+left 進入 orbit。右鍵 context menu 被取消。
 
-pointer orbit 的目標更新為 $`\theta_g=\theta_0-\Delta x\,2\pi/\max(340,0.9W)`$、$`\phi_g=\min(0.17,\max(-0.13,\phi_0+0.0021\Delta y))`$，W 是 stage 寬度。鍵盤方向鍵以每次 $`\pi/18`$ 或 .04 改變目標 yaw／pitch。view buttons 依 0、$`\pi/2`$ 選定預設角度，再以最短角差更新。positionCamera() 亦依 $`0.78\sin\theta+0.10\cos\theta`$ 的符號，交換兩條透明絲襪 mesh 的 renderOrder 1／2，使較近一側先後次序隨視角改變。
+pointer orbit 的目標更新為 $`\theta_g=\theta_0-\Delta x\thinspace 2\pi/\max(340,0.9W)`$、$`\phi_g=\min(0.17,\max(-0.13,\phi_0+0.0021\Delta y))`$，W 是 stage 寬度。鍵盤方向鍵以每次 $`\pi/18`$ 或 .04 改變目標 yaw／pitch。view buttons 依 0、$`\pi/2`$ 選定預設角度，再以最短角差更新。positionCamera() 亦依 $`0.78\sin\theta+0.10\cos\theta`$ 的符號，交換兩條透明絲襪 mesh 的 renderOrder 1／2，使較近一側先後次序隨視角改變。
 
 ### 12.2 Stocking drag 與 skirt pinch
 
