@@ -3200,3 +3200,41 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - tests/compile.log 完整讀取：它記錄 Windows host、NDK 30.0.16248370、Android SDK Platform 31、Vulkan 1.1／SPIR-V 1.3 pipeline 與舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的 APK alignment/signature/payload/ELF checks。這是歷史 build evidence，不是本輪測試。
 - tests/debug.log 完整讀取：時間為 2026-12-26 UTC，裝置為 Xiaomi Android 12／SDK 31、AArch64，GPU 為 Mali-G57 MC2、Vulkan 1.1.177。紀錄包含舊版 surface／swapchain initialization、texture upload、scene renderer initialization 及 stocking/skirt/camera interactions；尾端只有 cleanup stages，沒有 SESSION_END。不可單獨由此判定 crash 或正常結束，也不是本輪測試證據。
 - 兩份 log 均未修改；沒有執行 TeX engine、GitHub rendered-page 測試、build、host regression、SPIR-V validation、APK audit 或 Android 實機測試。
+
+## 93. 2026-12-27 LaTeX ASCII 標點型 control symbol 規則與光學模型修正
+
+### 工作範圍與分支
+
+- 依 native-armv8-dev/docs/WORK_PROMPT.txt 執行；修改前已完整讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、GITHUB_MARKDOWN_LATEX_RULES、tests/compile.log 與 tests/debug.log。
+- 規則檔位於 native-armv8-dev；光學模型位於 main。未修改 source、shader、assets、build、tests 或 runtime。
+- native-armv8-dev 規則檔 commit：0fdea34064cfacd6b7a27248f9a4a79b66c2e1dd；blob：76164804101b616b43872ddf91cd470b34771fa7。
+- main 光學模型 commit：674442e36a08484c183f08396adcf51769acfdfe；blob：af27d6e9dedf3d1ebbb74eccccc48171d7d9cfb8。
+
+### LaTeX／Markdown 規則
+
+- 在第十節新增禁令：數學公式內不得使用反斜線直接接 ASCII 標點的 LaTeX control symbol，以免 Markdown backslash escape 在 MathJax 前移除反斜線。
+- 列出細空格 \,、中／粗空格 \:／\;、集合括號 \{／\}、雙豎線範數 \| 的命名命令替代：\thinspace、\medspace／\thickspace、\lbrace／\rbrace、\lVert／\rVert。
+- 說明命令後接字母時須以空格或空群組終止 command name；新增 checklist item 13。原 item 5 順延為 item 6，其他章節不變。
+- 這是 repository source-safety rule，不宣稱為 GitHub 官方 LaTeX 禁用清單。
+
+### main 光學模型檢查與修正
+
+- 修改前掃描整份 437-line 文件的 inline／display math，找到 32 個反斜線緊接 ASCII 標點的序列：30 個 \,，以及各 1 個 \{、\}；全部位於數學區域。沒有發現 \;、\: 或 \|。
+- 將 30 個細空格改成 \thinspace，並在後續字母前保留分隔空格；集合括號改成 \lbrace 與 \rbrace，亦保留命令字與後續字母的分隔。沒有改動數學變數、算子、物理假設或推導關係。
+- main compare（base 5809a6c5574803cafaf8ef90c45b6a96d89f49a3；head 674442e36a08484c183f08396adcf51769acfdfe）只有 docs/HOSIERY_PHY_OPTICS_MODEL.md 一個檔案變更：18 additions、18 deletions。
+- 遞迴檢查 HOSIERY_PHY_MECH_MODEL.md 的 reciprocal link 與光學／力學範圍聲明；連結仍指向本模型，僅更改 LaTeX source spelling，不需同步更動相依文件。未發現需要修改 source、shader、build 或 tests 的影響。
+
+### 靜態驗證
+
+- 最終模型 read-back：437 lines；H1/H2/H3/H4 = 1/11/12/0。
+- Inline math 169 組、display math 39 組；所有公式的 TeX brace groups 平衡，未出現未閉合 math delimiter。
+- 數學區域反斜線緊接 ASCII 標點序列：0；\,、\{、\}：0；\thinspace：30；\lbrace／\rbrace：各 1。
+- 既有檢查保持：數學區域 raw asterisk 0、^{\ast} 7、raw ]( 0；公式括號平衡。
+- 規則檔 read-back 確認新增規則、替代命令及 checklist item 13；第十節標題無重複。
+- 以上均為 GitHub source-level 靜態檢查。未執行 TeX engine compilation 或 GitHub production MathJax rendered-page visual check。
+
+### 歷史 logs 與未執行項目
+
+- tests/compile.log SHA-256-like Git blob SHA：5d4fff7b5ac2ded5fa62b71dc6ed691e08f9ce9a；完整讀取，未修改。內容是 Windows host、NDK 30.0.16248370、Android SDK Platform 31、Vulkan 1.1／SPIR-V 1.3 與舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的 APK alignment／signature／payload／ELF 驗證紀錄，不是本輪 build。
+- tests/debug.log blob SHA：6d965c3c69b802045a7b2c2b39706035886f2974；完整讀取，未修改。內容記錄 2026-12-26 UTC 的 Xiaomi Android 12／SDK 31、AArch64、Mali-G57 MC2、Vulkan 1.1.177 session；末尾有 cleanup stages，沒有 SESSION_END，不能單獨判定 crash 或正常結束，也不是本輪實機測試。
+- 未執行 TeX engine、GitHub rendered-page 視覺檢查、Maxwell simulation、renderer／shader build、host regression、SPIR-V validation、APK audit／install 或 Android 實機測試；不得將靜態掃描視為上述測試 PASS。
