@@ -150,7 +150,7 @@ NativeActivity 不需要專案自有 Java/Kotlin Activity source；Manifest 設 
 
 GameActivity AAR 包含 Java component 與連接 Java/native 的 bridge code；官方常見的 Gradle/AGP Prefab integration 會把 native component link 進 app target，但這不是目前 ndk-build/NativeActivity package path 的依賴，也不代表系統提供一個可任意直連的 libgameactivity.so。未來若改用 GameActivity，必須先決定以明確的 AAR/Prefab extraction-and-link steps 擴充 ndk-build scripts，或額外引入 Gradle/AGP；不得在未實作前假定兩種方式可直接互換。Project core 保持 C11；若 bridge 或其他依賴引入 C++ object，必須檢查最終 runtime 是否需要 libc++_shared.so。若需要，該 runtime 必須作為 APK packaged dependency 納入 ABI／版本／license／size audit；不得仍宣稱 APK 只有一個 .so。選擇 static C++ runtime 也必須檢查重複 runtime、binary size、exceptions/RTTI 與 ABI 邊界，不得僅為少一個檔案而決定。
 
-**Vulkan 的「直接呼叫」特例：**Android Vulkan loader 位於 public libvulkan.so。可在 instance/device 建立後使用 vkGetInstanceProcAddr／vkGetDeviceProcAddr 取得所需 function pointers，建立明確且版本／extension-aware 的 dispatch table；依 Android Vulkan loader 文件，經 proc-address 得到的指標可避免部分 exported trampoline／dispatch 成本。這只是在 Vulkan loader 所管理的正式路徑內減少呼叫層，不是繞過 loader、HAL 或 driver，也不是直接 link vendor driver。Extension function 必須先確認 extension 已枚舉並 enable，取得非 NULL function pointer 後才能呼叫。禁止手動 dlopen vendor Vulkan driver。
+**Vulkan 的「直接呼叫」特例**：Android Vulkan loader 位於 public libvulkan.so。可在 instance/device 建立後使用 vkGetInstanceProcAddr／vkGetDeviceProcAddr 取得所需 function pointers，建立明確且版本／extension-aware 的 dispatch table；依 Android Vulkan loader 文件，經 proc-address 得到的指標可避免部分 exported trampoline／dispatch 成本。這只是在 Vulkan loader 所管理的正式路徑內減少呼叫層，不是繞過 loader、HAL 或 driver，也不是直接 link vendor driver。Extension function 必須先確認 extension 已枚舉並 enable，取得非 NULL function pointer 後才能呼叫。禁止手動 dlopen vendor Vulkan driver。
 
 Release package 不能包含：debug symbols、shader compiler、GLSL source（除非明確開發 build）、Vulkan validation layers、test fixtures、Windows .cso、EXE、MinGW DLL 或不使用 texture。Debug package 可帶診斷資訊，但不應把 validation-layer dependency 帶進 production.
 
@@ -328,7 +328,7 @@ The 1/90 s simulation frequency is a model decision inherited from existing base
 
 ### 6.1 silk_jobs_init / silk_jobs_parallel_for / silk_jobs_wait / silk_jobs_shutdown
 
-**Threading decision:**保留多執行緒。Android Developers 的遊戲效能指引建議 Game Thread 與 Render Thread 分工，並視 workload 使用 worker threads；這是架構建議，不是執行緒數量或性能提升的保證。NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU workers 必須各自有明確 owner。現行 NativeActivity smoke entry 尚未建立獨立 Render Thread；platform owner 現在以一個 worker 啟動 `silk_jobs_init(1u)`，供 CPU scene build 同步 fork-join。此數量僅為初始 bring-up 設定，並非經實機 profiling 選出的最佳值。
+**Threading decision**:保留多執行緒。Android Developers 的遊戲效能指引建議 Game Thread 與 Render Thread 分工，並視 workload 使用 worker threads；這是架構建議，不是執行緒數量或性能提升的保證。NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU workers 必須各自有明確 owner。現行 NativeActivity smoke entry 尚未建立獨立 Render Thread；platform owner 現在以一個 worker 啟動 `silk_jobs_init(1u)`，供 CPU scene build 同步 fork-join。此數量僅為初始 bring-up 設定，並非經實機 profiling 選出的最佳值。
 
 Android 官方遊戲 threading 文件建議 Game Thread／Render Thread 與 worker 分工，但不指定 native app 必須使用 pthread。因本專案採 native C11，backend 選用 NDK/Bionic 的 POSIX pthread primitives（pthread_create、mutex、condition variable、join），不使用 Windows HANDLE／CRITICAL_SECTION。NDK stable APIs 文件指出 pthread 功能由 libc 提供，不需額外 link libpthread。src/platform/android/android_jobs.c 已建立並加入 Android.mk；src/jobs.h 的 public API 保持不變。
 
