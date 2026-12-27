@@ -128,7 +128,7 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。
 
-純 membrane 模型不含 $`E_b`$。若採 shell，需先區分物理 admissible set 與定義能量導數所需的開鄰域：$`X_b=H^2(S_0;\mathbb R^3)`$ 是二階弱導數的能量空間，但 $`H^2`$ 在二維曲面上本身不保證一階導數連續，故不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須另證其延拓在某個 $`U_b\subset X_b`$ 上為 $`C^1`$；也可在模型需要時採用使一階導數連續的較強拓撲（例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並對 metric 非退化給出一致下界）。實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設曲率能量密度及其成長條件足以使其在所選 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+純 membrane 模型不含 $`E_b`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設曲率能量密度及其成長條件足以使 bending energy 在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
 $$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
