@@ -830,3 +830,11 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 遞迴檢查範圍：pixel-shader entrypoint／detail lanes／coverage-alpha 輸出、C/HLSL constant-buffer 與 vertex ABI、renderer blend/depth/cull、far/near leg order、yarn-shadow／skin receiver、runtime resource ownership；本次 source diff 僅在 hosiery PS 常數與 lane response 項。未修改 C source、silk.html、textures、CSO、tests、shader entrypoints 或 runtime resource lifecycle。
 - 本輪僅完成 source-level replacement／差異檢查與 GitHub read-back；未在本環境執行 UCRT64 Debug／Release build、SM5.0 D3DCompile、Windows D3D11.1 runtime、GPU timing 或新的實機截圖。現有 `tests/compile.log`（3,388,966 assertions、19 shader entries）與 `tests/debug.log`（FL 11_1 runtime）為本次修改前的最新人工紀錄，不代表新 shader 已通過驗收；兩份 log 均未修改。
 - 下一個 gate：目標 Windows/UCRT64 重新執行 `scripts/build.sh debug` 與 `scripts/build.sh release`，再以與 debug1／debug2 相同相機、姿勢、viewport 取得近／遠距新圖，判斷色調與紋理是否改善。
+
+## 2026-12-27 Markdown／LaTeX 全 branches 文件規則查核
+
+- 依本 branch WORK_PROMPT 與 native-armv8-dev 的 GITHUB_MARKDOWN_LATEX_RULES，完成 repository 全 8 branches、40 份非核心文字文件掃描；本 branch 2 份文件命中。
+- docs/HOSIERY_DENIER_AND_RENDERING.md：7 個一般美元符號 inline math 改成 repository 反引號形式；1 個細空格簡寫改為 thinspace。Commit 30644e7627cceddbe8f84959dc934ee365bb7e5c；blob ac358a41abdb862ca1bdeb507cb788290a8d4477。
+- docs/deepseek_markdown_20261223_28c703.md：1 個一般美元符號 inline math 改為 repository 反引號形式。Commit 0fa7326fdb0cc534c4dac23230aacb2960c91002；blob 58a0eb7a721b745fcc434090109edf0f88d11354。
+- 最終 read-back：兩文件分別含 15、25 個 math spans，違規均為 0。沒有更動其物理／shader 內容、程式碼範例、章節或連結。
+- tests/compile.log、tests/debug.log 已完整讀取且未修改；本輪未執行 build、regression、D3DCompile、D3D11 runtime 或實機驗收。只完成 source-level 靜態掃描與 read-back。
