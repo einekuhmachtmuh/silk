@@ -3064,3 +3064,48 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - tension-field 是大尺度鬆弛應變／平均拉力近似，不會解析真實皺褶波長或局部表面形貌；需解析皺褶時須使用具 bending regularization 的 shell。
 - 未執行 TeX engine、GitHub browser rendered preview、build、host tests、SPIR-V validation、APK audit、install 或 Android 實機測試。
 - tests/compile.log 與 tests/debug.log 已依工作提示讀取但沒有修改；其內容是先前 source revision 的歷史 build/device 記錄，不是本輪物理模型或 renderer 驗證結果。
+
+## 90. 2026-12-27 HOSIERY_PHY_OPTICS_MODEL 物理查核與推導補強
+
+### 範圍、分支與影響檢查
+
+- 依 native-armv8-dev/docs/WORK_PROMPT.txt、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、上一份 LAST_WORK_REPORT.md、WORK_STATUS.md 及兩份測試歷史 logs 執行。工作指引／報告／測試紀錄依既有分支規則留在 native-armv8-dev；目標模型只修改 main。
+- main 起始 HEAD：4a86c271d974031401a0fbd299f2591e907b2226。最終 main commit：40bc27035fdc76c4378cc7e20344392f5b41900b；目標 blob：0f0a00588a862cae966479b1891cc3a617d455d7。過程包含首輪模型修訂 commit 6280c6a3205f78f3e65810eccf606aed05014ea8 及後續推導順序／文字修正 commit 40bc27035fdc76c4378cc7e20344392f5b41900b。
+- 比較起始與最終 main commits，唯一變更檔案為 docs/HOSIERY_PHY_OPTICS_MODEL.md（兩次 commit 合計 63 additions／37 deletions）。silk.html、HOSIERY_PHY_MECH_MODEL.md、shader、source、assets、build 與 tests 均未修改。
+- 已檢查文件相互連結：optics 文件仍連至 HOSIERY_PHY_MECH_MODEL.md，mechanics 文件反向連至 optics 文件；兩者的範圍分工仍一致。對 mechanics 文件只作相依性讀取，沒有修改。
+
+### 物理核對與修改
+
+1. **複數介電響應與纖維本體吸收**：從線性 polarization／complex susceptibility 導出複數 permittivity 與 complex refractive index；在指定時間因子下由波振幅衰減平方導出 mu_a,f = 4 pi kappa/lambda_0，並以吸收功率密度說明它是纖維本體 bulk coefficient，而非紗線衰減或有限纖維吸收截面。
+2. **單纖維邊界與 Fresnel transmission**：由 Maxwell tangential boundary conditions 得到 s-polarization 的 Fresnel amplitude coefficients；進一步由 time-averaged Poynting flux 法向分量推導 T_s，避免把 |t_s|^2 當成透射功率率。明列局部平面、非磁性、入射側無吸收等限制。
+3. **纖維散射量與尺度轉換**：分開 finite-fiber cross-sections（m²）、長圓柱 per-unit-length cross-sections（m）與 yarn bulk transport coefficients（m⁻¹）。補上纖維 orientation dependence，避免將單纖維 mu_a,f 直接套用整根紗線。
+4. **雙側 BSDF／BTDF 與 pixel aperture average**：由入射微分光譜功率導出雙側 radiance equation；明確限定 elastic／polarization-averaged convention，避免 BTDF 折射率／方向 Jacobian 混用。將孔隙／覆蓋的 pixel blend 改為互斥 footprint regions 的 weighted integral partition，補上兩區 weighted mean 及零開孔／全開孔邊界條件。
+5. **被動性與互易性**：由 hemispherical outgoing power 導出反射＋透射功率不大於入射功率的條件；明確區分背側入射到正側出射與正側入射到背側出射的 transmission kernels，並區分 passivity 與 reciprocity。
+6. **變形幾何至光學方向**：以 surface deformation gradient 的 right Cauchy–Green metric 推導 wale／course stretch 及當前夾角；說明 surface area ratio 只代表面積倍率，不直接等於孔隙率、紗線直徑或厚度改變。將「先更新 loop geometry、再作 view-ray visibility、最後 pixel integration」的依賴順序寫明。
+7. **Radiative transfer 降階**：以纖維中心線長度密度乘上 per-unit-length cross-sections，推導 yarn effective absorption／scattering coefficients；加入 orientation distribution 與方向相關 RTE，並明示 independent-scattering、弱 near-field coupling 及相關性忽略的條件。密集接觸紗束不符合該假設時，要求使用 yarn-level solve 或量測校準。
+8. **光譜到 CIE XYZ**：分開絕對 photopic luminance normalization 與共同 reference-white 相對 normalization；寫明 1 nm／nm spectral-density 積分的一致性，以及 XYZ、linear RGB、tone mapping、display encoding 的處理次序。
+9. **實作及現況審計**：pipeline 分離 yarn transport homogenization 與 yarn shading aggregation；說明 integrating sphere 只提供 hemispherical quantity，角度 lobe 仍需 gonioreflectometer。silk.html 審計維持為 heuristic renderer 的事實描述，明確區分 fragment alpha、孔隙幾何及光譜 BTDF。
+
+### 文獻與來源核對
+
+- [1] Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka (1999), “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” Textile Research Journal 69(1), 68–74, DOI 10.1177/004051759906900111。SAGE publisher metadata／abstract 確認題名、作者序列、卷期頁碼及褲襪反射研究對象；SAGE 官方 TRJ peer-review policy 明列 double-anonymized review 及兩份獨立審查要求（Letters to the Editor 例外）。論文 publisher page 的直接 open 在本次工具回傳 inaccessible，未讀取全文或圖表。
+- [2] Jun Yamada, Yasuo Kurosaki (1993), “Radiation Transfer in Fibrous Media with Large Size Parameters,” Transactions of the Japan Society of Mechanical Engineers Series B 59(566), 3187–3194, DOI 10.1299/kikaib.59.3187。J-STAGE article page 核對作者、題名、卷期、頁碼與摘要；J-STAGE 期刊資訊明列 JOURNAL PEER REVIEWED。論文中的 size parameter > 50 及 absorption index > 0.1 只屬該近似與 comparison 的適用條件，文件已明示不是所有絲襪纖維的通用 solver 門檻。
+- [3] Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo (2017), “An Appearance Model for Textile Fibers,” Computer Graphics Forum 36(4), 35–45, DOI 10.1111/cgf.13222。Wiley publisher metadata 核對題名、作者、卷期頁碼與摘要。
+- [4] Junqiu Zhu, Zahra Montazeri, Julien Aubry, Ling-Qi Yan, Andrea Weidlich (2023), “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” Computer Graphics Forum 42(4), e14894, DOI 10.1111/cgf.14894。Wiley／Eurographics metadata 核對完整作者及文章資料；摘要描述由 fiber-level light simulation 聚合到 ply／yarn shading。
+- [5] Apoorv Khattar, Jean-Marie Aubry, Ling-Qi Yan, Zahra Montazeri (2026), “A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics,” Computer Graphics Forum 45(2), e70356, DOI 10.1111/cgf.70356。Eurographics Digital Library record 核對題名、作者、年份及摘要。它支持 parametric stitch／multi-scale knitted-fabric rendering 的表示方式，不代表絲襪光譜參數已校準。
+- [6] CIE (2019), “Colour-matching functions of CIE 1931 standard colorimetric observer,” DOI 10.25039/CIE.DS.xvudnb9b。CIE 官方資料集確認 2° observer、x_bar/y_bar/z_bar 及 1 nm wavelength steps；這是官方標準資料集，不冒稱為 peer-reviewed journal article。
+- 期刊審查政策另由 SAGE TRJ 官方 peer-review policy、J-STAGE Series B journal information、Eurographics CGF Review and Decision 及 Wiley CGF Author Guidelines 核實。全文沒有新增長段直接引文；故沒有需要逐字翻譯的外文引文。
+- 本輪確認 repository ref/morooka1999.pdf 路徑存在，但未解析 PDF 頁面／圖表；沒有從該 PDF 圖表推定數值，也沒有把 PDF 未讀內容當成證據。書目與研究摘要依 SAGE publisher record 核對。
+
+### Markdown／LaTeX 靜態驗證與提交
+
+- 最終 main 文件：299 行；heading counts 為 H1/H2/H3/H4 = 1/11/12/0；原有 11 個 H2 主章節標題及順序保持不變。
+- 20 個 display-math blocks 均為單一實體行且前後有空行；129 個 repository inline-math delimiters 開啟／關閉數相等；TeX curly braces 全數平衡。
+- 沒有 heading gap、display-math delimiter 錯誤、raw ]( math-link conflict 或 operatorname；16 個 HTTPS Markdown links 保留可解析 source form。
+- 最終 GitHub Contents API read-back 與提交內容逐字一致；main HEAD 與最終 commit SHA 相同。
+
+### 限制與未執行項目
+
+- 沒有目標褲襪的複數折射率／吸收光譜、纖維直徑與截面、紗線 packing、方向分布、針織 loop geometry、伸長狀態或角度解析 BRDF／BTDF 實測；故未提供或宣稱任何目標絲襪材料參數已校準。
+- 本輪為文件模型與來源查核；未修改 renderer／shader／solver，也未執行 Maxwell simulation、TeX engine、GitHub live rendered-page 視覺檢查、build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
+- tests/compile.log 與 tests/debug.log 已依工作指引讀取，但屬先前 source revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的歷史 build/device 記錄；未修改，亦不是本輪測試 PASS 證據。
