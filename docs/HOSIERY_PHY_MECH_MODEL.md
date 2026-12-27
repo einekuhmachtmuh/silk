@@ -94,7 +94,7 @@ $`\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；�
 
 $$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$$
 
-要使用 Fréchet derivative，取包含所考慮變形的開鄰域 $`U_m\subset X_m`$，並假設能量密度在此處有 $`C^1`$ 延拓；例如其成長可滿足 $`|W_m(\mathbf F)|\leq C(1+|\mathbf F|^q)`$ 及 $`|D_{\mathbf F}W_m(\mathbf F)|\leq C(1+|\mathbf F|^{q-1})`$。這使積分泛函在 $`U_m`$ 上可定義 Fréchet derivative。實際 admissible set $`\mathcal A_m`$ 仍須另外施加 trace、非退化及接觸條件；不能把這些限制集合誤當成整個 Banach space 的開集。對 $`\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative $`DE_m[\boldsymbol\chi]`$ 是作用於 $`V_m`$ 的有界線性泛函；其方向導數為：
+要使用 Fréchet derivative，並假設能量密度在此處有 $`C^1`$ 延拓；例如其成長可滿足 $`|W_m(\mathbf F)|\leq C(1+|\mathbf F|^q)`$ 及 $`|D_{\mathbf F}W_m(\mathbf F)|\leq C(1+|\mathbf F|^{q-1})`$。這使積分泛函在 $`U_m`$ 上可定義 Fréchet derivative。實際 admissible set $`\mathcal A_m`$ 仍須另外施加 trace、非退化及接觸條件；不能把這些限制集合誤當成整個 Banach space 的開集。對 $`\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative $`DE_m[\boldsymbol\chi]`$ 是作用於 $`V_m`$ 的有界線性泛函；其方向導數為：
 
 $$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$$
 
@@ -124,7 +124,9 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。
 
-若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。純 membrane 模型不含 $`E_b`$。若採 shell，並限制在 immersion 且 surface metric 非退化的 admissible neighbourhood，假設曲率能量密度及其成長條件使 bending energy 成為 $`C^1`$ 泛函 $`E_b:U_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。
+
+純 membrane 模型不含 $`E_b`$。若採 shell，並限制在 immersion 且 surface metric 非退化的 admissible neighbourhood，假設曲率能量密度及其成長條件使 bending energy 成為 $`C^1`$ 泛函 $`E_b:U_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
 $$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
@@ -197,7 +199,7 @@ $$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
 
 $$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K\cap U(\boldsymbol\chi).$$
 
-只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 $`G`$ 的值域取 $`C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 $`J_s p\,\mathrm dA_0`$，其中 $`p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
+只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 $`G`$ 的值域取 $`C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 $`J_s p\,\mathrm dA_0`$，其中 $`p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為；以下 $`J_s p`$ 是在候選平衡態定義的 reference-area multiplier density，在取 $`D\Pi`$ 與 $`DG`$ 時視為固定的 multiplier，不對它再作變分：
 
 $$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
 
