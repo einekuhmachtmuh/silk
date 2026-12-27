@@ -46,7 +46,7 @@ $$I(z,\lambda)=I(0,\lambda)e^{-2k_0\kappa(\lambda)z}=I(0,\lambda)e^{-\mu_a(\lamb
 
 $$\mu_a(\lambda)=2k_0\kappa(\lambda)=\frac{4\pi\kappa(\lambda)}{\lambda_0}.$$
 
-這裡的 $\mu_a$ 單位是 $\mathrm{m}^{-1}$，描述光在均勻材料內因吸收而產生的強度衰減；它不是反射率、透射率，也不是整根紗線的有效衰減係數。若採用相反的時間相位慣例，複數折射率虛部的符號也會相反，但可觀測的衰減率仍須為正。實際纖維的 $n(\lambda)$、$\kappa(\lambda)$ 取決於 polymer chemistry、dye、溫度及材料狀態，不能由「nylon」或 denier 單獨決定。
+這裡的 $\mu_a$ 單位是 $\mathrm{m}^{-1}$，描述光在均勻材料內因吸收而產生的強度衰減；它不是反射率、透射率，也不是整根紗線的有效衰減係數。若採用相反的時間相位慣例，複數折射率虛部的符號也會相反，但可觀測的衰減率仍須為正。實際纖維的 $n(\lambda)$、$\kappa(\lambda)$ 取決於 polymer chemistry、dye、溫度及材料狀態，不能由「nylon」或 denier 單獨決定。若拉伸取向造成可量測的 birefringence／anisotropy，scalar $\tilde n$ 假設便不成立，必須改用 tensor dielectric response，並保留 polarization dependence。
 
 ### 2.2 從纖維邊界值問題到散射量
 
@@ -127,7 +127,7 @@ $L_{\mathrm{pore}}$ 是孔隙後方場景沿該觀察方向提供的 radiance；
 
 被動材料不會憑空增加能量。固定波長與入射方向後，必須把所有反射與透射出射方向的功率積分，並依所採 BSDF／BTDF convention 正確處理 cosine 與介質折射率因子；反射功率加透射功率不得超過入射功率，差額才可歸於吸收或其他已建模損耗。不能把每個方向上的 BSDF 與 BTDF 數值直接相加並要求等於 1。
 
-Reciprocity 來自線性、被動且時間反演對稱的電磁傳輸條件；但跨越不同折射率介質時，radiance-form BSDF／BTDF 的互易關係會含有 convention-dependent 的折射率與方向因子。因此驗證時應先固定方向定義、介質與 radiance convention，再檢查相應的 generalized reciprocity relation；不可不加條件地要求 $f_t^{-+}(\omega_i,\omega_o)=f_t^{+-}(\omega_o,\omega_i)$。
+Reciprocity 要求材料的線性 constitutive response 具有 reciprocal symmetry；例如存在 magneto-optic bias 或非對稱 constitutive tensor 時，不能直接假定互易性。被動性是能量不增益條件，與互易性是不同假設。跨越不同折射率介質時，radiance-form BSDF／BTDF 的互易關係還會含有 convention-dependent 的折射率與方向因子。因此驗證時應先固定方向定義、介質與 radiance convention，再檢查相應的 generalized reciprocity relation；不可不加條件地要求 $f_t^{-+}(\omega_i,\omega_o)=f_t^{+-}(\omega_o,\omega_i)$。
 
 ## 4. 分層幾何與光學模型
 
