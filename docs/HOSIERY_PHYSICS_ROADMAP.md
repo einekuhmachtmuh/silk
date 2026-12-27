@@ -10,10 +10,10 @@
 
 最終 hosiery model 必須同時處理：
 
-- **Mechanical response：**wale／course 方向拉伸、shear、彎曲、局部皺褶、載荷傳遞、回彈、循環 hysteresis 與可能的 residual deformation。
-- **Body contact：**貼膚、法向支撐、摩擦、滑移、局部 lift、雙腿與 rise／gusset 區域的連續性，以及避免穿透。
-- **Garment geometry：**穿著伸長後的 course／wale 方向、loop／yarn 結構、局部 covering 與皺褶尺度；不能只把粒子偏移當成布面應變。
-- **Optical appearance：**黑色染色纖維的 absorption／reflection、紗線方向性、針織 loop／pore coverage 與 transmission 必須分開建模，再依尺度聚合至即時 renderer。
+- **Mechanical response**：wale／course 方向拉伸、shear、彎曲、局部皺褶、載荷傳遞、回彈、循環 hysteresis 與可能的 residual deformation。
+- **Body contact**：貼膚、法向支撐、摩擦、滑移、局部 lift、雙腿與 rise／gusset 區域的連續性，以及避免穿透。
+- **Garment geometry**：穿著伸長後的 course／wale 方向、loop／yarn 結構、局部 covering 與皺褶尺度；不能只把粒子偏移當成布面應變。
+- **Optical appearance**：黑色染色纖維的 absorption／reflection、紗線方向性、針織 loop／pore coverage 與 transmission 必須分開建模，再依尺度聚合至即時 renderer。
 
 最終物理真實度仍以可追溯材料資料、受控測量與實物對照為高證據標準；但本專案不把取得完整 tech pack／實驗室數據設為開始工作的前置條件。第一輪採現有 body geometry + 研究先驗 + 固定條件 runtime 畫面作推估校準，所有猜測標示 VISUAL_PRIOR／LITERATURE_PRIOR／uncalibrated；有實物資料時再更新，而不把猜測偽稱為測量。
 
@@ -58,13 +58,13 @@
 
 至少要能分辨：
 
-- **Inertia／mass：**以一致 SI units 表示，不得把 model-space units 當成 m。
-- **Membrane deformation：**沿 wale、course 方向的 tensile response 與方向耦合。
-- **In-plane shear：**course／wale 夾角改變時的抗力。
-- **Bending：**薄型針織片材在曲面、膝部與皺褶處的彎曲阻力；不得把 bending resistance 與 membrane stiffness 混為一個 spring 常數。
-- **Rate dependence／hysteresis：**載入、卸載、循環與等待時間可能產生不同 response；若資料支持，使用 viscoelastic/internal-state model 表示，而不是單靠調大 damping 假裝重現。
-- **Contact／friction：**法向不可穿透條件、切向摩擦、stick–slip 或可滑移行為，並處理腿部曲率、相鄰腿與 rise topology。
-- **Boundary／seam：**腰部固定、腳部／開口邊界、rise／gusset 接合及 chart copies 的幾何連續性。
+- **Inertia／mass**：以一致 SI units 表示，不得把 model-space units 當成 m。
+- **Membrane deformation**：沿 wale、course 方向的 tensile response 與方向耦合。
+- **In-plane shear**：course／wale 夾角改變時的抗力。
+- **Bending**：薄型針織片材在曲面、膝部與皺褶處的彎曲阻力；不得把 bending resistance 與 membrane stiffness 混為一個 spring 常數。
+- **Rate dependence／hysteresis**：載入、卸載、循環與等待時間可能產生不同 response；若資料支持，使用 viscoelastic/internal-state model 表示，而不是單靠調大 damping 假裝重現。
+- **Contact／friction**：法向不可穿透條件、切向摩擦、stick–slip 或可滑移行為，並處理腿部曲率、相鄰腿與 rise topology。
+- **Boundary／seam**：腰部固定、腳部／開口邊界、rise／gusset 接合及 chart copies 的幾何連續性。
 
 ### 4.2 建議先評估的模型族
 
@@ -72,10 +72,10 @@
 
 同時評估以下選項，不預先宣告哪一個必勝：
 
-1. **Discrete cloth／mass-spring：**開發成本低、適合快速互動原型；但需證明其能正確表達方向性、面積／網格依賴、shear、bending 與 hysteresis，不能沿用 HTML 常數便稱為物理模型。
-2. **Continuum／FEM shell：**較容易將量測到的 stress–strain 與方向性材料資料映射到 membrane response；必須評估非線性、接觸、數值穩定性與即時成本。
-3. **Yarn／loop-level model：**可在離線、局部 patch 或較低解析度 prototype 中研究紗線與 loop 幾何、接觸及力學；不預設每根 yarn 都要在 runtime 顯式求解。
-4. **Hybrid model：**以 shell 作全局即時模型，以 yarn／loop-level data 或離線模擬提供 constitutive response、微結構及外觀參數。
+1. **Discrete cloth／mass-spring**：開發成本低、適合快速互動原型；但需證明其能正確表達方向性、面積／網格依賴、shear、bending 與 hysteresis，不能沿用 HTML 常數便稱為物理模型。
+2. **Continuum／FEM shell**：較容易將量測到的 stress–strain 與方向性材料資料映射到 membrane response；必須評估非線性、接觸、數值穩定性與即時成本。
+3. **Yarn／loop-level model**：可在離線、局部 patch 或較低解析度 prototype 中研究紗線與 loop 幾何、接觸及力學；不預設每根 yarn 都要在 runtime 顯式求解。
+4. **Hybrid model**：以 shell 作全局即時模型，以 yarn／loop-level data 或離線模擬提供 constitutive response、微結構及外觀參數。
 
 候選模型應用相同材料資料、邊界條件與測試輸入比較。選型依據包括測量擬合能力、穩定性、網格／時間步敏感度、接觸品質、可校準性與端到端成本。
 
@@ -143,7 +143,7 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 |---|---|---|
 | P0. Scene geometry extraction | 從目前 leg charts、pelvic saddle、rise graph 抽取 body ring circumference、axial path、curvature 與 topology | 所有 length/area ratios 可重現；模型單位未確認前不報告虛構的 cm／Pa |
 | P1. Visual/literature priors | 固定 120D／elastic 65 的專案 preset；用褲襪研究給 weak priors，以 VISUAL_PRIOR ranges 建立 zone fit | 每個數值有 provenance、搜尋範圍與低／中／高可信度；不得標成 measured |
-| P2. Intrinsic material rest | 由 body-support triangles 與 UV differential 建立 per-element rest metric、zone priors provenance、course/wale basis 與 canonical rise mapping | **Source partial／bake blocked：**metric intermediate／serializer／diagnostic source 已接入；現行 production geometry 的第一個 rise-bridge triangle 產生近零 support area，body metric 不再 positive-definite，故 intrinsic asset 尚不能成功 bake。需先判定 apex zero-area face 的 topology policy；production UCRT64 build、幾何 regression 與 target acceptance pending；不宣稱 garment dressing 完成 |
+| P2. Intrinsic material rest | 由 body-support triangles 與 UV differential 建立 per-element rest metric、zone priors provenance、course/wale basis 與 canonical rise mapping | **Source partial／bake blocked**：metric intermediate／serializer／diagnostic source 已接入；現行 production geometry 的第一個 rise-bridge triangle 產生近零 support area，body metric 不再 positive-definite，故 intrinsic asset 尚不能成功 bake。需先判定 apex zero-area face 的 topology policy；production UCRT64 build、幾何 regression 與 target acceptance pending；不宣稱 garment dressing 完成 |
 | P3. Build-time dressing bake | 用 body geometry、intrinsic material metric、anisotropic shell、gravity、contact/friction 與 boundary conditions 求 worn equilibrium，寫 deterministic asset | 收斂／穿透／seam／hash checks 通過；重複 bake 輸出一致 |
 | P4. Runtime incremental solver | 載入 worn equilibrium，處理 body pose、drag、local strain、slip/contact、release recovery | 不再執行全局初次 dressing；drag/release 與 pose 連續，contact 不穿透 |
 | P5. Optical prior integration | 由局部 strain/RUC lookup 推 projected coverage、pore fraction；分開 transmission/reflection/shadow | 固定條件下對畫面作 visual fit；不把 cover factor 當 visible-light transmittance |
@@ -151,9 +151,9 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 | P7. Optional measurement refinement | 若日後取得樣本／廠商資料，替換或縮窄 visual/literature prior | 來源、單位、測量條件與 uncertainty 可追溯；保留舊 preset 供 A/B |
 | P8. Profiling／release | 量測 CPU/GPU end-to-end 與 build/package | 先證明瓶頸；UCRT／D3D11.1／asset validation 全部通過 |
 
-**2026-12-22 Stage 2 source checkpoint：**目前新增 src/hosiery_intrinsic.c、src/hosiery_intrinsic.h 與 tools/hosiery_intrinsic_bake.c，從現有兩腿 support chart 與 SilkRiseStitchGraph 建立 per-triangle intrinsic metric intermediate；Makefile 將專用 regression 接入 make test，但普通 app/package 不依賴此中介檔。該資料不包含 worn_equilibrium、不產生 worn_rest_v1.bin、沒有 runtime loader。U→course、V→wale 及 lambda midpoint 仍是未校準 VISUAL_PRIOR。因未能在目標 UCRT64 環境跑 production geometry，P2 暫列 source partial，不能標 PASS；P3 quasi-static dressing bake 仍完全 planned。
+**2026-12-22 Stage 2 source checkpoint**：目前新增 src/hosiery_intrinsic.c、src/hosiery_intrinsic.h 與 tools/hosiery_intrinsic_bake.c，從現有兩腿 support chart 與 SilkRiseStitchGraph 建立 per-triangle intrinsic metric intermediate；Makefile 將專用 regression 接入 make test，但普通 app/package 不依賴此中介檔。該資料不包含 worn_equilibrium、不產生 worn_rest_v1.bin、沒有 runtime loader。U→course、V→wale 及 lambda midpoint 仍是未校準 VISUAL_PRIOR。因未能在目標 UCRT64 環境跑 production geometry，P2 暫列 source partial，不能標 PASS；P3 quasi-static dressing bake 仍完全 planned。
 
-**2026-12-22 production geometry diagnostic checkpoint：**使用者提供的 item 34176 是 left chart 第一個 rise-bridge triangle；vertex IDs 解碼為 (row 123,column 80)、(row 122,column 80)、(row 115,column 81)。UV determinant 已大於原 guard，但 p0/p2 幾乎重合、support area 約 1.11e-19。以已提供 body metric components 計算，body determinant 約 -4.6566e-10、relative determinant 約 -3.7650e-16；故 code 20 是在後段 rest metric guard 才暴露的分類，不是 zone λ 造成的負 determinant。新 code 40 在 body metric 層明確報告非正定，並輸出 edge lengths／triangle quality／grid coordinate／bridge band context。這輪沒有改 mesh geometry、indices、UV、winding 或 element set；first bridge face 的 zero-area policy 尚待輸出與 topology semantics 共同判斷。目標 UCRT64 尚未實際執行。
+**2026-12-22 production geometry diagnostic checkpoint**：使用者提供的 item 34176 是 left chart 第一個 rise-bridge triangle；vertex IDs 解碼為 (row 123,column 80)、(row 122,column 80)、(row 115,column 81)。UV determinant 已大於原 guard，但 p0/p2 幾乎重合、support area 約 1.11e-19。以已提供 body metric components 計算，body determinant 約 -4.6566e-10、relative determinant 約 -3.7650e-16；故 code 20 是在後段 rest metric guard 才暴露的分類，不是 zone λ 造成的負 determinant。新 code 40 在 body metric 層明確報告非正定，並輸出 edge lengths／triangle quality／grid coordinate／bridge band context。這輪沒有改 mesh geometry、indices、UV、winding 或 element set；first bridge face 的 zero-area policy 尚待輸出與 topology semantics 共同判斷。目標 UCRT64 尚未實際執行。
 
 ### 8.1 Build-time wearing bake
 
@@ -166,7 +166,7 @@ Build-time 是由 make 執行一個 CPU-only bake executable 的 data-generation
 5. 收斂後計算 normals、tangent frames、prestrain、contact binding、zone fields 與 optical coverage LUT coordinates。
 6. 將 intrinsic_material_rest 與 worn_equilibrium 分開序列化，做 read-back validation，再由 package 複製至 runtime data directory。
 
-**幾何／狀態界線：**這個計畫不是「保持一個鬆垮的幾何不動，只把 shader 或纖維資料拉伸到 skin 上」。mesh topology、vertex identity 與 triangle connectivity 可以固定，但 build-time dressing solve 必須更新 garment vertex positions，求出穿著平衡下的形狀、方向性 prestrain、接觸／滑移 binding 等狀態；否則沒有真正得到 worn equilibrium。Runtime 不重跑全局 dressing solve，也不重建 topology，但 body pose、drag 與 contact 仍可能更新現有 vertices 的 positions。Fiber／reflection／coverage 等 optical quantities 是由材料結構與局部 deformation state 另行推導／校準的 render data，不是以 shader 位移替代 garment geometry。未建模的腳掌不在這張目前的 stocking surface 中，也不應用推測的 foot geometry 補出。
+**幾何／狀態界線**：這個計畫不是「保持一個鬆垮的幾何不動，只把 shader 或纖維資料拉伸到 skin 上」。mesh topology、vertex identity 與 triangle connectivity 可以固定，但 build-time dressing solve 必須更新 garment vertex positions，求出穿著平衡下的形狀、方向性 prestrain、接觸／滑移 binding 等狀態；否則沒有真正得到 worn equilibrium。Runtime 不重跑全局 dressing solve，也不重建 topology，但 body pose、drag 與 contact 仍可能更新現有 vertices 的 positions。Fiber／reflection／coverage 等 optical quantities 是由材料結構與局部 deformation state 另行推導／校準的 render data，不是以 shader 位移替代 garment geometry。未建模的腳掌不在這張目前的 stocking surface 中，也不應用推測的 foot geometry 補出。
 
 Runtime 只載入 bake asset 並由 worn_equilibrium 初始化位置；不重新執行全局 dressing solve。但仍需以每個 fixed step 處理 body pose、drag handle、local incremental strain、normal contact、friction/slip、skin collision 與 recovery。若將 runtime 描述成完全沒有 contact／pose，只剩一個 stretch scalar，會漏掉身體移動時必需的約束。
 
