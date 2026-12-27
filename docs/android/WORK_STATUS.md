@@ -2817,3 +2817,41 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - No build, host regression, SPIR-V validation, APK audit, install, Android device test, screenshot comparison or performance test was run.
 - Existing compile/debug logs were read but not modified; they are historical evidence, not this task's verification.
 - No source/header, shader, runtime asset, build script/checker, test source/log or ref/ binary was modified.
+
+
+## 83. 2026-12-27 HOSIERY_PHY_MECH_MODEL 物理推導與 GitHub Markdown 澄清
+
+### 範圍與依據
+
+- 依 `docs/WORK_PROMPT.txt` 先完整讀取前一份 `docs/LAST_WORK_REPORT.md`、本狀態文件、`tests/compile.log`（78 行）及 `tests/debug.log`（429 行）；另讀取 GitHub LaTeX 規則、hosiery physics roadmap、denier/rendering research、legacy source audit 及 main `silk.html` 相關實作。
+- main 目標文件起始 blob：`1a008e788bd531b1c98ba44e5d12ecbff4edf7c3`；`silk.html` 參考 blob：`a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57`。
+- 本輪依 branch policy 只修改 main 的 `docs/HOSIERY_PHY_MECH_MODEL.md`；本狀態與報告只更新於 `native-armv8-dev`。沒有把文件研究描述成 Android implementation。
+
+### 物理內容澄清
+
+- 收斂 homogenization 適用條件：求解尺度須大於 stitch pitch；若 loop rotation、yarn contact／sliding 主導局部行為，則需回到 meso-scale model。
+- 統一 surface kinematics：以 `F_s` 映射 wale/course tangent，從 tangent length ratio 得到方向伸長；shear 明確定義為同一法線慣例下有向夾角變化 `gamma = theta - theta_0`，不再把 cosine 誤稱為 shear angle。面積倍率 `J_s` 僅為中面面積比，不等同 pore fraction 或厚度變化。
+- 定義 membrane energy 為單位參考面積能量（J/m² = N/m），說明無應力參考構形、局部二次近似及其穩定條件；bending energy 獨立於 membrane energy，並標明係數須實測校準。
+- 修正構形混用：分開 reference first-Piola stress resultant `P_s` 與 current membrane resultant `N_s = J_s^{-1} P_s F_s^T`；動量平衡改用 `Div_{S_0} P_s` 與每單位參考面積外力，並補入 shell bending variation 的等效面力。逐項標明單位，沒有把 N/m 的膜內力合力稱作 Pa 的三維 Cauchy stress。
+- rate dependence 以耗散勢表示時，限縮其適用條件；permanent set、stress relaxation、cyclic softening 等歷史效應需 internal variables，不能由單一 scalar damping 推出。
+- 穿著平衡補上 frictionless quasi-static potential energy 及一階變分條件，區分 stationary solution 與穩定局部 minimum；幾何投影到腿面不等於已求得材料平衡。
+- 由微小曲面面片兩側 tension 方向隨曲率轉動的法向合力，推導 `p ≈ N_1 kappa_1 + N_2 kappa_2`；再說明 wale/course 對齊的特例、含 shear 的 tensor-curvature contraction、量綱及圓柱／球面 sanity check。明確限定忽略局部 bending force 的薄膜近似與有號曲率慣例。
+- contact 部分區分 complementarity、求解方式及材料本構；normal projection 改為一般 implicit function 的 gradient-normal Newton step，精確 signed-distance 情況才有 unit-gradient 簡化；friction 區分 static／kinetic coefficient 及 slip direction。
+- §7 重新對照目前 main `silk.html` 實際的 local drag patch、radial collider、face samples、visual strain proxy、contact-skin relief、pose deformation 與 skirt-only PBD，並維持 legacy heuristic 不等同實測材料力學的界線。
+- 保留原有 10 個主章節及章節先後；調整章內推導順序與必要的定義，沒有將文件改寫成新的章節架構。
+
+### 引用、文件格式與靜態驗證
+
+- 保留六篇同行評審期刊論文，核對作者、原文標題、出版資料及 DOI／出版社紀錄；英文題名附本文繁體中文譯名。樣本為 compression hosiery、medical stocking、knitted implant、reinforced knit 或一般 cloth solver，文件明示不可直接移植其材料係數到目標黑色褲襪。
+- 對照 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt` 與 GitHub 官方 mathematical expressions、Markdown formatting 及 table 指引。
+- 最終 main 文件回讀 blob：`262ac55d8aef35194923426c00f27cdc58dd3989`；324 行、10 個 H2 主章節、18 個 H3 子章節、23 個單行 display-math blocks、129 個 repository-format inline-math spans。
+- 靜態檢查：23 個 display blocks 都只佔一個實體行，且前後有空行；沒有 `\\operatorname`、未配對／未包裹的美元符號或 fenced code block；H1 唯一；表格保留三欄結構，程式識別符以 Markdown code spans 標示；相對連結目標仍存在。
+- 曾在一次中間小修訂的 GitHub 回讀中發現 JavaScript replacement token 將文件前綴插入能量段落；該中間狀態未視為成果，已於後續 commit 修復。最終回讀確認重複標題與重複內容均已消失。
+- main 比較起始 commit `7b74d9e3942bc0568086274c297011003bfe5c8c` 至最終 commit `1c938a21853d3f21c98ea0050258e2f50418cdda`：唯一變更檔案為 `docs/HOSIERY_PHY_MECH_MODEL.md`（92 additions／48 deletions）。最終 target blob 如上。
+
+### 驗證界線與影響
+
+- 本輪完成 GitHub API read-back、來源程式碼檢視及 Markdown／LaTeX 靜態檢查；沒有在瀏覽器直接查看 GitHub 最終 rendered page，因此不宣稱 live-render visual inspection 已通過。
+- 沒有目標褲襪實物、biaxial／cyclic／shear／bending 測試、leg-form 壓力量測或已校準 friction data；文件仍是研究模型與 legacy source review，並非已校準材料規格。
+- 沒有執行 build、host regression、SPIR-V validation、APK audit、install、Android 實機測試、性能測試或 image comparison。既有 compile/debug logs 只作為先前歷史紀錄；兩份 log 未修改，也不能證明本輪文件內容或物理模型。
+- 沒有修改 C／header、GLSL／SPIR-V、renderer／simulation source、build script／checker、tests source/log、runtime assets、`silk.html` 或 `ref/` binary。
