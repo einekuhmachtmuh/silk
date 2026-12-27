@@ -172,14 +172,14 @@ Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場�
 
 應區分四個計算層級：
 
-1. **Maxwell field solver：**解複數電磁場，保留相位，可處理單根纖維或小型紗束的 diffraction、interference、polarization 與近場耦合。
-2. **Radiative transfer：**當大量散射事件的相位關係在量測／觀察尺度上已被平均，改以 radiance、吸收係數、散射係數與 phase function 描述能量傳輸。其典型形式為：
+1. **Maxwell field solver**：解複數電磁場，保留相位，可處理單根纖維或小型紗束的 diffraction、interference、polarization 與近場耦合。
+2. **Radiative transfer**：當大量散射事件的相位關係在量測／觀察尺度上已被平均，改以 radiance、吸收係數、散射係數與 phase function 描述能量傳輸。其典型形式為：
 
    $$\frac{dL(\mathbf x,\omega)}{ds}=-(\mu_a+\mu_s)L(\mathbf x,\omega)+\mu_s\int_{4\pi}p(\omega'\to\omega)L(\mathbf x,\omega')\,d\omega'.$$
 
    其中 $`\mu_s`$ 是單位為 $`\mathrm{m}^{-1}`$ 的散射係數，$`p`$ 是單位為 $`\mathrm{sr}^{-1}`$ 的歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $`ds`$ 的事件平衡導出：在均勻介質中，光在 $`ds`$ 內未發生吸收或散射的比例為 $`1-(\mu_a+\mu_s)ds+o(ds)`$；散射進入出射方向 $`d\omega`$ 的比例則為 $`\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)`$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $`ds`$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
-3. **Monte Carlo path tracing：**可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
-4. **Quantum optics／QED：**描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
+3. **Monte Carlo path tracing**：可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
+4. **Quantum optics／QED**：描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
 
 對一般寬頻照明下的染色 hosiery，合理的模型階層是：在單纖維或小型紗束尺度，以 Maxwell solver 或經驗證的解析解建立光譜散射資料；在紗束與針織尺度，視相干性與纖維相關性選擇 radiative transfer、dual-scattering、有效 BSDF／BTDF 或量測擬合；最後由 renderer 對 pixel footprint 積分。
 
