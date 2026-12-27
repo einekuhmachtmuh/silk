@@ -17,7 +17,7 @@
 4. 本文件選定的 target model。
 5. silk.html、目前 native shader 與歷史版本只作 legacy baseline、場景起點及差異診斷。
 
-本文把「穿著後褲襪貼合下半身形狀」解讀為：**褲襪本身有獨立的放鬆幾何、負鬆量（negative ease）、針織方向性、區域結構及邊界；穿上後受拉伸、接觸、摩擦、身體曲率及重力共同作用，形成貼身外形。**它不是先複製皮膚表面，再把一層均勻薄片貼在皮膚上。
+本文把「穿著後褲襪貼合下半身形狀」解讀為：**褲襪本身有獨立的放鬆幾何、負鬆量（negative ease）、針織方向性、區域結構及邊界；穿上後受拉伸、接觸、摩擦、身體曲率及重力共同作用，形成貼身外形**。它不是先複製皮膚表面，再把一層均勻薄片貼在皮膚上。
 
 ## 1. 目標模型決策
 
@@ -62,8 +62,8 @@ Shell 的 material coordinates 代表放鬆針織布的 course／wale 方向與�
 
 必須分開建立：
 
-- **Garment rest state：**褲襪未穿著、無外力、放鬆後的尺寸與幾何。以 material coordinates $`(\xi,\eta)`$（單位 m）定義；保存各區域的實際長度、周長、針織方向及 topology。
-- **Worn/equilibrium state：**褲襪穿在指定 body pose 上，經 shell mechanics、contact、friction、邊界與重力求得的平衡形狀。它不是 rest mesh 的逐頂點皮膚投影。
+- **Garment rest state**：褲襪未穿著、無外力、放鬆後的尺寸與幾何。以 material coordinates $`(\xi,\eta)`$（單位 m）定義；保存各區域的實際長度、周長、針織方向及 topology。
+- **Worn/equilibrium state**：褲襪穿在指定 body pose 上，經 shell mechanics、contact、friction、邊界與重力求得的平衡形狀。它不是 rest mesh 的逐頂點皮膚投影。
 
 Rest geometry 不應由 skin mesh 縮放一個固定百分比生成。它應由產品版型／tech pack 的 relaxed POM、樣本掃描或經標示的 provisional pattern 建立；腿筒、臀部／panty、腰頭與 crotch/rise 的負鬆量可不同。
 
@@ -270,10 +270,10 @@ $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 
 ### 7.5 Reflection model 選擇
 
-- **首選研究基礎：**fiber/yarn BCSDF 或可查表的 fiber scattering model，再依 yarn/loop topology 聚合；Aliaga 等人的 textile-fiber appearance model [3] 提供纖維層級外觀模型依據。Morooka 等人的 pantyhose reflectance 實驗 [6] 則顯示 yarn structure 與量測方向／角度需一併考慮，故不能只用一個 isotropic roughness 代表整個樣本。該研究的量測結果仍只適用其樣本與實驗條件，不能直接當成本專案的 BRDF。
-- **即時近似：**對 yarn envelope 使用非金屬介電 microfacet model（例如 anisotropic GGX）作較大尺度反射，再以預計算 fiber/yarn scattering LUT 補足 filament effect。F0、roughness、anisotropy 需用目標樣本量測 fit。
-- **Kajiya–Kay：**適合具明確細長方向的 hair/fiber-like strand highlight，可用於顯式 strand/yarn detail 的局部近似；不宜直接當作整件 knitted fabric 的完整 BRDF，也不能代替孔隙透射。
-- **禁止：**用單一 stylized strip highlight 代替實際 yarn orientation distribution，或以 Fresnel term 產生假 opacity。
+- **首選研究基礎**：fiber/yarn BCSDF 或可查表的 fiber scattering model，再依 yarn/loop topology 聚合；Aliaga 等人的 textile-fiber appearance model [3] 提供纖維層級外觀模型依據。Morooka 等人的 pantyhose reflectance 實驗 [6] 則顯示 yarn structure 與量測方向／角度需一併考慮，故不能只用一個 isotropic roughness 代表整個樣本。該研究的量測結果仍只適用其樣本與實驗條件，不能直接當成本專案的 BRDF。
+- **即時近似**：對 yarn envelope 使用非金屬介電 microfacet model（例如 anisotropic GGX）作較大尺度反射，再以預計算 fiber/yarn scattering LUT 補足 filament effect。F0、roughness、anisotropy 需用目標樣本量測 fit。
+- **Kajiya–Kay**：適合具明確細長方向的 hair/fiber-like strand highlight，可用於顯式 strand/yarn detail 的局部近似；不宜直接當作整件 knitted fabric 的完整 BRDF，也不能代替孔隙透射。
+- **禁止**：用單一 stylized strip highlight 代替實際 yarn orientation distribution，或以 Fresnel term 產生假 opacity。
 
 ## 8. Shader／renderer 的目標資料契約
 
@@ -316,7 +316,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 9.2 同行審查研究中的 nylon pantyhose 實測樣本
 
-**[PAPER] 最接近目標的公開 pantyhose 結構資料。**Tomovska 等人直接測試 nylon pantyhose，樣本包含 pure PA、PA microfiber 及 PA-covered elastane blend；材料由工業 circular knitting machine 製成。研究提供 yarn fineness／filament notation、stitch density、areal mass、thickness、fabric density、air permeability、theoretical porosity，並用 microscope image analysis 量測 stretch 下的 cover factor [4]。下表照論文 Table 1 抄錄；不是本專案 120D 的材料規格。
+**[PAPER] 最接近目標的公開 pantyhose 結構資料**。Tomovska 等人直接測試 nylon pantyhose，樣本包含 pure PA、PA microfiber 及 PA-covered elastane blend；材料由工業 circular knitting machine 製成。研究提供 yarn fineness／filament notation、stitch density、areal mass、thickness、fabric density、air permeability、theoretical porosity，並用 microscope image analysis 量測 stretch 下的 cover factor [4]。下表照論文 Table 1 抄錄；不是本專案 120D 的材料規格。
 
 | Sample | 論文分類 | Yarn notation（dtex） | Stitch density (cm⁻²) | Areal mass (g/m²) | Thickness (mm) | Fabric density (kg/m³) | Air permeability (L/m²/s) | Theoretical porosity (%) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -327,7 +327,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 論文指出 pure PA samples 使用 single-jersey structure；elastane addition 的 sample 使用 knitted hopsack structure。44M／66M 是 microfiber PA sample，88CE 是 PA-covered elastane blend；這些分類不可混成同一種 yarn construction。論文的 44M／66M total yarn fineness 分別為 44／66 dtex，低於本專案 120D（133.33 dtex）；因此可作為結構與量測方法的近似研究樣本，不能按 denier 線性外插成 120D 參數。
 
-**Biaxial extension 與 cover factor。**該研究將 pantyhose 套在 medium model leg 上，再以圓形 template／hoop 施加 biaxial extension。論文報告的 extension columns 0、100、121、144% 對應未套 hoop 的 relaxed 狀態、5 cm reference hoop（19.6 cm²）、5.5 cm hoop（23.7 cm²）、6 cm hoop（28.3 cm）的樣本面積狀態。故 100／121／144% 是相對面積比，不是額外增加 100／121／144% 的工程應變；若假設兩個面內方向等比例，直徑比才約為 1.0／1.1／1.2。實際 wale/course local stretch 仍需由 deformation field 求得。
+**Biaxial extension 與 cover factor**。該研究將 pantyhose 套在 medium model leg 上，再以圓形 template／hoop 施加 biaxial extension。論文報告的 extension columns 0、100、121、144% 對應未套 hoop 的 relaxed 狀態、5 cm reference hoop（19.6 cm²）、5.5 cm hoop（23.7 cm²）、6 cm hoop（28.3 cm）的樣本面積狀態。故 100／121／144% 是相對面積比，不是額外增加 100／121／144% 的工程應變；若假設兩個面內方向等比例，直徑比才約為 1.0／1.1／1.2。實際 wale/course local stretch 仍需由 deformation field 求得。
 
 | Sample | Cover factor at relaxed (0) | 100% area | 121% area | 144% area |
 |---|---:|---:|---:|---:|
@@ -398,15 +398,15 @@ Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺�
 
 目前 body geometry 使用 body-local model-space units；腿部高度範圍為 0–3.92，兩條 leg charts 各有 129 × 141 = 18,189 個頂點，且在 saddle rows 114–123 以 rise bridge 連接。這些值可用來抽取穿著目標的幾何，但 model-space unit 沒有已知的公尺換算。因此可以可靠推導 dimensionless stretch ratios，不能由目前 source 單獨得到真實 cm 周長或 Pa／N/m 絕對材料常數。
 
-**腿筒周長。**在未被 saddle cut 破壞的某個高度 row，令 $`P(j)`$ 為 U chart 第 $`j`$ 個周向頂點，$`j=0,\ldots,128`$，其中 $`P(128)`$ 是 U seam 的 duplicate endpoint。定義：
+**腿筒周長**。在未被 saddle cut 破壞的某個高度 row，令 $`P(j)`$ 為 U chart 第 $`j`$ 個周向頂點，$`j=0,\ldots,128`$，其中 $`P(128)`$ 是 U seam 的 duplicate endpoint。定義：
 
 $$C_{body}(r)=\sum_{j=0}^{127}|P(j+1)-P(j)|$$
 
 這個周長是現有 rendered body chart 的 polygonal circumference；若後續提高 mesh resolution，可對新網格重新計算。不得在 saddle rows 直接把半條腿 chart 當成完整圓周；該處必須沿 left leg、canonical rise stitches、pelvic saddle 與 right leg 的實際連接路徑求 garment boundary／panel path。
 
-**軸向路徑。**固定一個 material column $`u`$，沿 V rows 累加相鄰 body points 的距離，得到該 meridian 的 body path length $`L_{body}(u)`$。臀部、膝窩、腿根處不同 meridians 的路徑長度可能不同；不可只用一條中心線代表整片布。
+**軸向路徑**。固定一個 material column $`u`$，沿 V rows 累加相鄰 body points 的距離，得到該 meridian 的 body path length $`L_{body}(u)`$。臀部、膝窩、腿根處不同 meridians 的路徑長度可能不同；不可只用一條中心線代表整片布。
 
-**方向假設。**第一版暫將 angular U direction 當作 course（環向），V direction 當作 wale（縱向）。這是依圓筒針織褲襪的典型方向作出的 VISUAL_PRIOR，不是由現有 UV field name 證明的事實；應以顯微 loop orientation／近距畫面檢查方向。若目標款式的 knit construction 顯示方向不同，交換兩個 material axes，而不是旋轉 body geometry 來掩蓋錯誤。
+**方向假設**。第一版暫將 angular U direction 當作 course（環向），V direction 當作 wale（縱向）。這是依圓筒針織褲襪的典型方向作出的 VISUAL_PRIOR，不是由現有 UV field name 證明的事實；應以顯微 loop orientation／近距畫面檢查方向。若目標款式的 knit construction 顯示方向不同，交換兩個 material axes，而不是旋轉 body geometry 來掩蓋錯誤。
 
 對每個 zone z，定義 $`\lambda_{course}(z)`$ 為穿著後環向長度與材料放鬆長度之比，$`\lambda_{wale}(z)`$ 為穿著後縱向路徑與材料放鬆長度之比：
 
@@ -433,7 +433,7 @@ $$negativeEase(z)=1-1/\lambda(z)$$
 
 Relaxed circumference 的推算方法是把 mean body circumference 除以對應 lambda_course 的上下界；例如 calf 的 intrinsic relaxed circumference 範圍為 C_body/1.22 至 C_body/1.10。表中所有值仍是 model-space units，不能換算 cm。
 
-**數值的精確性邊界：**這是固定 profile height 的 source-function reconstruction，不是直接讀取已建好的 SilkStockingMesh vertex rows，也不是 runtime build 的精確 ring measurement。實際 stocking builder 會先經過 silk_geometry_sample_tights_course，其 angular course offset 可能使同一 mesh row 的頂點高度隨 U 變化；本表未包含該 course-map correction。故這些數值可用來設定第一輪 garment pattern／zone prior 的起點與驗算尺度，不可當成 exact rendered-mesh circumference 或實物量測。要得到 exact mesh ring，未來 bake tool 必須直接對與 runtime 同一 evaluator 生成的 body/stocking geometry 取樣，並記錄 course-map、rise canonicalization 與 topology hash。
+**數值的精確性邊界**：這是固定 profile height 的 source-function reconstruction，不是直接讀取已建好的 SilkStockingMesh vertex rows，也不是 runtime build 的精確 ring measurement。實際 stocking builder 會先經過 silk_geometry_sample_tights_course，其 angular course offset 可能使同一 mesh row 的頂點高度隨 U 變化；本表未包含該 course-map correction。故這些數值可用來設定第一輪 garment pattern／zone prior 的起點與驗算尺度，不可當成 exact rendered-mesh circumference 或實物量測。要得到 exact mesh ring，未來 bake tool 必須直接對與 runtime 同一 evaluator 生成的 body/stocking geometry 取樣，並記錄 course-map、rise canonicalization 與 topology hash。
 
 
 ### 10.3 第一輪 fit ratio 猜測表
@@ -467,15 +467,15 @@ Tomovska、Hes、Zafirova 的 2023 nylon pantyhose 研究直接包含 PA microfi
 | mu_skin_garment | 0.20–0.40 | VISUAL_PRIOR only；目前未找到與目標黑色 microfiber tights／skin pair 相同表面整理條件的摩擦數據。不得引用作通用皮膚／布料摩擦常數 |
 | tau_recovery | 0.25–0.80 s | VISUAL_PRIOR only，用於第一版 release/recovery 形狀搜尋；論文 cyclic hysteresis index 是無量綱 loading/unloading force ratio，不能直接換算為秒 |
 
-**由研究樣本推算 q 的過程。**44M total yarn 為 44 dtex，即 $`4.4\times10^{-6}`$ kg/m；其 areal mass 為 0.1334 kg/m²，故 $`q`$ 約 30,300 m/m²。66M 的 total 66 dtex 與 0.1364 kg/m² 得約 20,700 m/m²；88CE total 88 dtex 與 0.1642 kg/m² 得約 18,700 m/m²。把這個跨度套在 120D（$`1.3333\times10^{-5}`$ kg/m）才得到約 0.25–0.40 kg/m²。此計算只在 120D 代表有效總紗線且 construction 相近時才成立；若 elastane 是獨立 knitted-in yarn 或 120D 只指 PA ground yarn，必須調整，故可信度低。
+**由研究樣本推算 q 的過程**。44M total yarn 為 44 dtex，即 $`4.4\times10^{-6}`$ kg/m；其 areal mass 為 0.1334 kg/m²，故 $`q`$ 約 30,300 m/m²。66M 的 total 66 dtex 與 0.1364 kg/m² 得約 20,700 m/m²；88CE total 88 dtex 與 0.1642 kg/m² 得約 18,700 m/m²。把這個跨度套在 120D（$`1.3333\times10^{-5}`$ kg/m）才得到約 0.25–0.40 kg/m²。此計算只在 120D 代表有效總紗線且 construction 相近時才成立；若 elastane 是獨立 knitted-in yarn 或 120D 只指 PA ground yarn，必須調整，故可信度低。
 
-**Cover factor 的伸張先驗。**研究中的 44M／66M microfiber samples：未套 hoop 的 relaxed cover factor 約 97.7／98.1%；套上 5 cm reference hoop 的 100% area state 約 92.7／92.5%；hoop area ratio 1.21 時約 87.3／88.7%；area ratio 1.44 時約 81.8／84.5%。用兩個 microfiber samples 平均，reference hoop 的 1.00、1.21、1.44 area states 約為 92.6%、88.0%、83.15%。只在 1.00–1.44 的研究區間內可用線性插值作初步 LUT seed：
+**Cover factor 的伸張先驗**。研究中的 44M／66M microfiber samples：未套 hoop 的 relaxed cover factor 約 97.7／98.1%；套上 5 cm reference hoop 的 100% area state 約 92.7／92.5%；hoop area ratio 1.21 時約 87.3／88.7%；area ratio 1.44 時約 81.8／84.5%。用兩個 microfiber samples 平均，reference hoop 的 1.00、1.21、1.44 area states 約為 92.6%、88.0%、83.15%。只在 1.00–1.44 的研究區間內可用線性插值作初步 LUT seed：
 
 $$C_{proj}(J_A)\approx0.926-0.215(J_A-1)$$
 
 未套 hoop 的 relaxed 狀態是另外一欄，不能把論文的 0、100、121、144 標籤誤解成「stretch 0%、100%、121%、144% 工程應變」；100 是 5 cm reference hoop area，121／144 是該 reference area 的倍數。這條簡化線只表示研究 microfiber samples 的 image-based projected cover trend，不是 120D 目標材料的普遍 constitutive equation。
 
-**研究對 anisotropic mechanics 的限制。**Jovanović、Penava、Vrljičak 的 cyclic-loading study 使用 PA 與 wrapped/bare elastane plated weft-knitted samples，樣本用於 compression stocking 等用途，證明 elastane 組成會顯著改變 wale/course elastic region，並且 loading/unloading 有 hysteresis [8]。然而其 156 dtex PA ground yarn、E17 gauge 與不同 elastane blend 不等同本專案 120D microfiber；論文中的 elastic limit、hysteresis index 不能直接轉換成 elastic=65、shell stiffness 或 runtime recovery seconds。它只支持我們必須保留方向性及循環歷史，而不是指定某個係數。
+**研究對 anisotropic mechanics 的限制**。Jovanović、Penava、Vrljičak 的 cyclic-loading study 使用 PA 與 wrapped/bare elastane plated weft-knitted samples，樣本用於 compression stocking 等用途，證明 elastane 組成會顯著改變 wale/course elastic region，並且 loading/unloading 有 hysteresis [8]。然而其 156 dtex PA ground yarn、E17 gauge 與不同 elastane blend 不等同本專案 120D microfiber；論文中的 elastic limit、hysteresis index 不能直接轉換成 elastic=65、shell stiffness 或 runtime recovery seconds。它只支持我們必須保留方向性及循環歷史，而不是指定某個係數。
 
 ### 10.5 Target constitutive model 的可用初始正規化參數
 
@@ -552,7 +552,7 @@ Rise graph 部分原樣保留 canonical nodes、chart copies、adjacency CSR 與
 
 Binary schema 為 `SILKIM1\0` v1、92-byte little-endian header；payload 欄位逐一序列化，不直接 dump C struct。Header 保存 geometry/preset FNV-1a64 provenance hashes、counts、payload size、CRC32、未知 unit-scale marker 和 provisional-axis／visual-prior flags。FNV-1a64 不是 cryptographic hash；CRC32 只用於偵測 accidental corruption。Writer 先寫 temporary file，flush/close 後驗證 schema、counts、expected hashes、CRC 並逐 byte 比對，再 atomic rename。
 
-**驗證邊界：**本次工具源碼與專用 regression 已接入 Makefile，但此工作環境沒有目標 MSYS2 UCRT64／MinGW-w64。較早的 intermediate snapshot 曾完成 synthetic/stub geometry harness 的 64 assertions；其後新增的 allocation guards 與完整重建 determinism regression 未再以該 harness 重跑。尚未以 production `geometry.c` 建置實際兩側 129×141 chart 與 rise graph。因此 degenerate indexed-triangle compatibility、目標 compiler build、實際 deterministic asset 和 `make test` 均尚待目標機驗證。不能據此標示 Stage 2 acceptance PASS。
+**驗證邊界**：本次工具源碼與專用 regression 已接入 Makefile，但此工作環境沒有目標 MSYS2 UCRT64／MinGW-w64。較早的 intermediate snapshot 曾完成 synthetic/stub geometry harness 的 64 assertions；其後新增的 allocation guards 與完整重建 determinism regression 未再以該 harness 重跑。尚未以 production `geometry.c` 建置實際兩側 129×141 chart 與 rise graph。因此 degenerate indexed-triangle compatibility、目標 compiler build、實際 deterministic asset 和 `make test` 均尚待目標機驗證。不能據此標示 Stage 2 acceptance PASS。
 
 ### 11.1 目的與兩種 rest state
 
@@ -590,19 +590,19 @@ Build-time bake 的目標是把昂貴的全局 dressing／fit solve 從 runtime 
 
 ### 11.3 Dressing bake 的演算法階段
 
-**Phase A — 建立唯一 body bind geometry。**用現有 profile/arch/course-map evaluator 建立兩腿、pelvis、pelvic saddle 與 canonical rise graph。現有 128×140 leg charts 和 8 rise bands 保留為 macro topology 起點；不要把 saddle rows 當成兩個完整圓筒。對每個完整 leg row 計算 closed-ring circumference；rise 區以 canonical stitch graph 的 seam／panel path 建立 material adjacency。
+**Phase A — 建立唯一 body bind geometry**。用現有 profile/arch/course-map evaluator 建立兩腿、pelvis、pelvic saddle 與 canonical rise graph。現有 128×140 leg charts 和 8 rise bands 保留為 macro topology 起點；不要把 saddle rows 當成兩個完整圓筒。對每個完整 leg row 計算 closed-ring circumference；rise 區以 canonical stitch graph 的 seam／panel path 建立 material adjacency。
 
-**Phase B — 建立 intrinsic pattern metric。**由第 10 節的 lambda_course/wale zone priors 反推 rest circumference、wale path 與 material-coordinate metric。Material coordinates 使用沿 course/wale 的累積弧長（model-space metric，附 scale provenance），而不是將 normalized UV 當公尺。Zone transitions 以平滑 weights 連接；waistband、panty/seat、leg tube 若沒有證據屬同一 knit construction，不共用同一 constitutive coefficients。保存 intrinsic rest lengths／metric、初始 loop/RUC pitch 及 topological seam IDs。
+**Phase B — 建立 intrinsic pattern metric**。由第 10 節的 lambda_course/wale zone priors 反推 rest circumference、wale path 與 material-coordinate metric。Material coordinates 使用沿 course/wale 的累積弧長（model-space metric，附 scale provenance），而不是將 normalized UV 當公尺。Zone transitions 以平滑 weights 連接；waistband、panty/seat、leg tube 若沒有證據屬同一 knit construction，不共用同一 constitutive coefficients。保存 intrinsic rest lengths／metric、初始 loop/RUC pitch 及 topological seam IDs。
 
-**Phase C — 建立不穿透的 dressing initial state。**先把 garment surface 置於 body 外側，使用明確 normal offset 和初始 gap；目前 0.004 model-unit gap 只可作 starting clearance，不可稱為物理厚度。由 rest pattern／body target 的 fit ratio 逐區施加 negative ease continuation，不能直接把所有 garment vertices 投影並焊接到 skin vertices。初始配置不得有嚴重 body penetration、折疊翻面或 chart inversion。
+**Phase C — 建立不穿透的 dressing initial state**。先把 garment surface 置於 body 外側，使用明確 normal offset 和初始 gap；目前 0.004 model-unit gap 只可作 starting clearance，不可稱為物理厚度。由 rest pattern／body target 的 fit ratio 逐區施加 negative ease continuation，不能直接把所有 garment vertices 投影並焊接到 skin vertices。初始配置不得有嚴重 body penetration、折疊翻面或 chart inversion。
 
-**Phase D — Quasi-static continuation。**逐步由外側 configuration 走到指定 fit ratio；每一 load increment 解 anisotropic membrane + in-plane shear + bending + body unilateral contact + gravity + boundary/seam constraints。Contact 使用 non-penetration；切向 friction 允許 stick/slip；局部 lift 可以存在。腰頭與實際 seam 可設 boundary conditions，但不能把整個 leg surface 固定在 body。每個 continuation step 用上一個收斂狀態 warm-start，保留 solver deterministic ordering。
+**Phase D — Quasi-static continuation**。逐步由外側 configuration 走到指定 fit ratio；每一 load increment 解 anisotropic membrane + in-plane shear + bending + body unilateral contact + gravity + boundary/seam constraints。Contact 使用 non-penetration；切向 friction 允許 stick/slip；局部 lift 可以存在。腰頭與實際 seam 可設 boundary conditions，但不能把整個 leg surface 固定在 body。每個 continuation step 用上一個收斂狀態 warm-start，保留 solver deterministic ordering。
 
-**Phase E — equilibrium 與收斂判定。**檢查最大 penetration、force/constraint residual、energy change、迭代位移、element inversion、rise seam gap 與 chart-copy mismatch。若未收斂，bake fail 並把 failure region／residual 寫入 log；不可將最後一次未收斂 iterate 偽裝為 worn rest state。VISUAL_PRIOR 可在 preset 內被手動調整後重烘焙，但不得讓 runtime 自動改變 rest pattern。
+**Phase E — equilibrium 與收斂判定**。檢查最大 penetration、force/constraint residual、energy change、迭代位移、element inversion、rise seam gap 與 chart-copy mismatch。若未收斂，bake fail 並把 failure region／residual 寫入 log；不可將最後一次未收斂 iterate 偽裝為 worn rest state。VISUAL_PRIOR 可在 preset 內被手動調整後重烘焙，但不得讓 runtime 自動改變 rest pattern。
 
-**Phase F — Canonicalize 與 derived attributes。**以 canonical rise stitch graph 合併 duplicate chart copies；計算 equilibrium normals、course/wale tangent frames、material strain（lambda_course/wale、shear、area ratio）、prestrain/internal recovery state、zone weights、contact binding（triangle + barycentric + normal offset）及 optical coverage LUT key。Rendering LOD 不改寫 authoritative mechanical data。
+**Phase F — Canonicalize 與 derived attributes**。以 canonical rise stitch graph 合併 duplicate chart copies；計算 equilibrium normals、course/wale tangent frames、material strain（lambda_course/wale、shear、area ratio）、prestrain/internal recovery state、zone weights、contact binding（triangle + barycentric + normal offset）及 optical coverage LUT key。Rendering LOD 不改寫 authoritative mechanical data。
 
-**Phase G — 寫出並重新讀取 asset。**將 intrinsic material state、worn equilibrium 與必要 topology/binding data 分開序列化；用 read-back validator 再檢查一次。只有 validator success 才讓 make target 完成。
+**Phase G — 寫出並重新讀取 asset**。將 intrinsic material state、worn equilibrium 與必要 topology/binding data 分開序列化；用 read-back validator 再檢查一次。只有 validator success 才讓 make target 完成。
 
 ### 11.4 Runtime 載入與動態責任
 
@@ -750,7 +750,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 5. rest_wale 由上下 row 的 rest-position 差向量正規化而來；它是 direction proxy，不是實測 wale spacing。
 6. Rise bridge 會調整 surface positions 和 UV；不會生成實際 yarn centreline 或 stitch loop。
 
-**重要結論：**一個 surface quad 不等於一個 stitch；一條 grid edge 不等於一條 yarn。Normalized $`u,v\in[0,1]`$ 不是公尺、紗線弧長或已量測的 course／wale pitch。把 u,v 乘以 shader frequency 只產生視覺週期，不會令其成為實際針織密度。
+**重要結論**：一個 surface quad 不等於一個 stitch；一條 grid edge 不等於一條 yarn。Normalized $`u,v\in[0,1]`$ 不是公尺、紗線弧長或已量測的 course／wale pitch。把 u,v 乘以 shader frequency 只產生視覺週期，不會令其成為實際針織密度。
 
 #### A.2.2 Patch、drag、solver 與 derived data
 
@@ -775,7 +775,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 
 以下公式是把 C source 精確改寫成數學符號；其中所有位置與長度仍使用現有 model-space unit，並未經 SI calibration。
 
-**普通腿 patch：**對 patch node $`i`$，source 取同一 row 的左右鄰點與同一 column 的上下鄰點，形成 across vector $`a_i=p_{right}-p_{left}`$、up vector $`u_i=p_{above}-p_{below}`$。定義 $`A_i=|a_i\times u_i|`$、$`L_{a,i}=|a_i|`$、$`L_{u,i}=|u_i|`$。rest state 用上標 $`0`$，current state 不加上標。則：
+**普通腿 patch**：對 patch node $`i`$，source 取同一 row 的左右鄰點與同一 column 的上下鄰點，形成 across vector $`a_i=p_{right}-p_{left}`$、up vector $`u_i=p_{above}-p_{below}`$。定義 $`A_i=|a_i\times u_i|`$、$`L_{a,i}=|a_i|`$、$`L_{u,i}=|u_i|`$。rest state 用上標 $`0`$，current state 不加上標。則：
 
 $$J_A=\frac{A_i}{\max(10^{-6},A_i^0)}$$
 
@@ -785,29 +785,29 @@ $$J_{axial}=\max\left(\frac{L_{a,i}}{\max(10^{-4},L_{a,i}^0)},\frac{L_{u,i}}{\ma
 
 $$e_i^{leg}=0.74\max(0,J_A-1)+0.42\max(0,J_{axial}-1)+0.95h\,w_i^{load}s_A$$
 
-**Rise patch：**對 node $`i`$ 的每個 graph neighbor $`j`$，先計算 rest edge length $`l_{ij}^0=|p_i^0-p_j^0|`$；若 $`l_{ij}^0\leq0.002`$，該 edge 被略過。否則 current edge 含兩端 displacement：$`l_{ij}=|(p_i^0-p_j^0)+(d_i-d_j)|`$。令 $`e_i^{edge}=\max(0,\max_j(l_{ij}/l_{ij}^0-1))`$；若沒有有效 neighbor，這一項保持 0。Rise node scalar 為：
+**Rise patch**：對 node $`i`$ 的每個 graph neighbor $`j`$，先計算 rest edge length $`l_{ij}^0=|p_i^0-p_j^0|`$；若 $`l_{ij}^0\leq0.002`$，該 edge 被略過。否則 current edge 含兩端 displacement：$`l_{ij}=|(p_i^0-p_j^0)+(d_i-d_j)|`$。令 $`e_i^{edge}=\max(0,\max_j(l_{ij}/l_{ij}^0-1))`$；若沒有有效 neighbor，這一項保持 0。Rise node scalar 為：
 
 $$e_i^{rise}=\max\left(0,\max_{j\in\mathcal N(i)}\left(\frac{l_{ij}}{l_{ij}^0}-1\right)\right)+0.95h\,w_i^{load}$$
 
 若沒有有效 neighbor，第一項為 0；source 將此 scalar 寫入該 stitch 的所有 chart copies，因此 rise seam copies 使用相同 stretch。
 
-**Patch weights 的來源：**leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。
+**Patch weights 的來源**：leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。
 
-**物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
+**物理限制**：$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
 
 ##### A.2.2.2 現有 patch solver 的離散更新式
 
-**Leg patch。**令 $`d_i^n`$、$`v_i^n`$ 分別為 substep 前 displacement／velocity，$`N_i=\sum_{j\in\mathcal N(i)}(d_j^n-d_i^n)`$ 為 graph 鄰接節點的 displacement coupling sum，$`w_i`$ 為 patch target weight。先選 target：held 時取 drag target body-local position，released 時取零向量；source 再用 captured anchor rest position 和當前 rest anchor 做 x、z offset adjustment。以 $`k`$、$`c`$、$`d`$ 分別表示 spring、coupling、damping，$`\Delta t=1/90`$，$`g=\exp(-d\Delta t)`$。Velocity 更新為：
+**Leg patch**。令 $`d_i^n`$、$`v_i^n`$ 分別為 substep 前 displacement／velocity，$`N_i=\sum_{j\in\mathcal N(i)}(d_j^n-d_i^n)`$ 為 graph 鄰接節點的 displacement coupling sum，$`w_i`$ 為 patch target weight。先選 target：held 時取 drag target body-local position，released 時取零向量；source 再用 captured anchor rest position 和當前 rest anchor 做 x、z offset adjustment。以 $`k`$、$`c`$、$`d`$ 分別表示 spring、coupling、damping，$`\Delta t=1/90`$，$`g=\exp(-d\Delta t)`$。Velocity 更新為：
 
 $$v_i^{n+1}=g\left[v_i^n+\left(k(w_iT-d_i^n)+cN_i\right)\Delta t\right]$$
 
 接著做 semi-implicit position update：$`d_i^{n+1}=d_i^n+v_i^{n+1}\Delta t`$。若 $`d_i^{n+1}\cdot n_i^0<0`$，source 會移除該 inward normal component；再以 $`p_i^{n+1}=p_i^0+d_i^{n+1}`$ 形成 current position。後續依序執行 node collision projection、patch face correction、位置／速度 reconciliation，並將 U seam duplicate vertex 同步。這是 spring-like displacement solver，不是由應變能量導出的 cloth constitutive solver。
 
-**Rise patch。**先把 drag target 分解成 rest-normal load 與 tangent shear。定義 $`q_n=T\cdot n_i^0`$、$`lift=\max(0,q_n)`$、$`s=0.08+0.60\,smoothstep(0.09,0.44,lift)`$、$`q_s=T-q_n n_i^0`$、$`outward=(1-s)lift+0.25|q_s|`$，然後形成修正 target $`T_i'=sT+outward\,n_i^0`$。Velocity 更新式與 leg patch 相同，只是 T 換成 T_i'。Rise position integration 後只對 rest y≤3.00 的 lower-rise nodes 做 leg-cylinder own/peer collision projection；chart copies receive canonical representative position，避免各自用略有差異的 rest coordinate 再加 displacement。
+**Rise patch**。先把 drag target 分解成 rest-normal load 與 tangent shear。定義 $`q_n=T\cdot n_i^0`$、$`lift=\max(0,q_n)`$、$`s=0.08+0.60\,smoothstep(0.09,0.44,lift)`$、$`q_s=T-q_n n_i^0`$、$`outward=(1-s)lift+0.25|q_s|`$，然後形成修正 target $`T_i'=sT+outward\,n_i^0`$。Velocity 更新式與 leg patch 相同，只是 T 換成 T_i'。Rise position integration 後只對 rest y≤3.00 的 lower-rise nodes 做 leg-cylinder own/peer collision projection；chart copies receive canonical representative position，避免各自用略有差異的 rest coordinate 再加 displacement。
 
 **Drag target 與 release lifecycle。**`silk_stocking_begin_drag_with_transform` 將 pick position 轉至 world space 作 anchor，並將 normalized camera-forward 設為 drag plane normal。`silk_stocking_update_drag_target` 將 pointer ray 與該平面相交，得到 raw world delta；最大 drag length 是 $`r_{drag}=0.29+0.56(0.65)+120(0.0022)=0.918`$ model-space units，超過時沿 raw delta 方向截斷。Depth offset 為 $`z_d=0.016+\min(0.40,0.57|d_{bounded}|)`$；world target 是 bounded delta 減去 plane normal 乘 depth offset，再轉回 body-local。legacy tension 欄位只記 $`|d_{raw}|/r_{drag}`$，不是力或 stress。
 
-**Release settling。**release 後 age 每 substep 加 $`\Delta t`$，tension 乘 $`\exp(-9\Delta t)`$；age 超過 0.98 s 時，patch 被 park：positions/normals/stretch 還原到 rest state，patch 和 drag state 清除。這是明確的 legacy interaction lifecycle，不代表真實材料 stress relaxation 或 viscoelastic recovery。
+**Release settling**。release 後 age 每 substep 加 $`\Delta t`$，tension 乘 $`\exp(-9\Delta t)`$；age 超過 0.98 s 時，patch 被 park：positions/normals/stretch 還原到 rest state，patch 和 drag state 清除。這是明確的 legacy interaction lifecycle，不代表真實材料 stress relaxation 或 viscoelastic recovery。
 
 
 #### A.2.3 CPU → GPU attribute stream
@@ -882,7 +882,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 Function 輸出是 $`(resolved\cdot knit,\ resolved(filament-0.30),\ resolved\cdot slub,\ resolved\cdot wale)`$，即四個 diffuse/material scalar channels。四者共用同一個雙軸 max-footprint gate；這可抑制整體高頻 aliasing，但一個 axis minification 會同時抹去另一個仍可解析方向的細節。
 
-**物理對照與缺點：**knit harmonic 是 UV periodic field；filament lane 是 UV Gaussian band；slub 是 UV value-noise modulation；wale 是另一個 U-direction periodic field。所有訊號都只在 surface pixel 上成為 scalar，不會建立中心線、截面、height、parallax、self-occlusion、fiber-to-fiber contact、transmission 或 multiple scattering。它們的 frequency／width 都不是 measured course/wale pitch、stitch length 或 filament diameter。
+**物理對照與缺點**：knit harmonic 是 UV periodic field；filament lane 是 UV Gaussian band；slub 是 UV value-noise modulation；wale 是另一個 U-direction periodic field。所有訊號都只在 surface pixel 上成為 scalar，不會建立中心線、截面、height、parallax、self-occlusion、fiber-to-fiber contact、transmission 或 multiple scattering。它們的 frequency／width 都不是 measured course/wale pitch、stitch length 或 filament diameter。
 
 ##### A.4.1.3 舊版 `hosiery_ps_main` 對 channels 的使用
 
@@ -921,21 +921,21 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - riseChart.x = 0.5 + 0.43 × rest.x
 - riseChart.y = 0.84 + 0.13 × atan2(rest.z+0.055, 3.65-rest.y)
 
-**物理意義：**以 rest-position landmark 建立另一組 rise chart coordinates，並混合兩個 surface parameterization。
+**物理意義**：以 rest-position landmark 建立另一組 rise chart coordinates，並混合兩個 surface parameterization。
 
-**優點：**普通腿 chart 和 rise chart 可分開調整。
+**優點**：普通腿 chart 和 rise chart 可分開調整。
 
-**限制：**這是 position heuristic，不是依 stitch graph 或 yarn path 產生的 material coordinate；blend region 不保證真實紗線沿弧長與切線連續。Rise chart 是 2D parameterization，不是 yarn graph。
+**限制**：這是 position heuristic，不是依 stitch graph 或 yarn path 產生的 material coordinate；blend region 不保證真實紗線沿弧長與切線連續。Rise chart 是 2D parameterization，不是 yarn graph。
 
 #### A.4.3 `silkBand`
 
 目前公式：$`B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)`$。
 
-**物理意義：**週期 scalar signal 加 screen-space footprint attenuation。
+**物理意義**：週期 scalar signal 加 screen-space footprint attenuation。
 
-**優點：**能抑制無法在 pixel footprint 解析的高頻週期訊號。
+**優點**：能抑制無法在 pixel footprint 解析的高頻週期訊號。
 
-**限制：**fwidth 是螢幕導數，不是物理 yarn diameter、stitch pitch 或 surface roughness。cosine 不表示 loop cross-section，也不會產生 occlusion、height 或 scattering。未來多個不同 phase 的 pattern 必須各自評估 footprint，不應不加區分地共用一個 axis-maximum gate。
+**限制**：fwidth 是螢幕導數，不是物理 yarn diameter、stitch pitch 或 surface roughness。cosine 不表示 loop cross-section，也不會產生 occlusion、height 或 scattering。未來多個不同 phase 的 pattern 必須各自評估 footprint，不應不加區分地共用一個 axis-maximum gate。
 
 #### A.4.4 `silkKnitMicrostructure`
 
@@ -955,9 +955,9 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - 只有 filament lane 使用雙軸 fwidth(yarn) gate；每個 knit harmonic 在 `silkBand` 內以自己的 phase derivative 過濾。
 - 輸出 float2(knit, filamentResolved × (filament-0.30))。
 
-**物理意義：**這是低成本 knit-like diffuse color modulation 和 filament-like lane 的視覺 proxy。
+**物理意義**：這是低成本 knit-like diffuse color modulation 和 filament-like lane 的視覺 proxy。
 
-**優點：**目前兩組 knit harmonic 保持 coherent；將每個 harmonic 的 footprint 與 filament 的雙軸 resolve gate 分開，避免一個方向 minification 將另一方向仍可解析的 loop pattern 一併抹去；不需要外部 hosiery bitmap。
+**優點**：目前兩組 knit harmonic 保持 coherent；將每個 harmonic 的 footprint 與 filament 的雙軸 resolve gate 分開，避免一個方向 minification 將另一方向仍可解析的 loop pattern 一併抹去；不需要外部 hosiery bitmap。
 
 **限制：**
 1. 242×660 是歷史視覺頻率，不是量測的 course／wale density 或 yarn length per fabric area。
@@ -966,27 +966,27 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 4. 目前 diffuse modulation 為 0.055×knit 與 0.035×filament（即 5.5%／3.5%）；兩者都是 provisional visual coefficients，沒有以目標商品反射影像 fit。Filament resolve gate 另為 1-smoothstep(0.19,0.58,max(fwidth(yarn.x),fwidth(yarn.y)))；這只是 pixel footprint threshold，不是實際 filament count。
 5. 獨立 U×157 wale harmonic、slub noise、rib lane 已不在目前 function；不能把它們當作目前 shader features。
 
-**判定：**目前 function 是 procedural surface microstructure baseline，不是實際 knit-loop 或 filament geometry generator。它適合當作低成本遠距比較基線，不應作為近距纖維實作終點。
+**判定**：目前 function 是 procedural surface microstructure baseline，不是實際 knit-loop 或 filament geometry generator。它適合當作低成本遠距比較基線，不應作為近距纖維實作終點。
 
 #### A.4.5 `silkHemLight`
 
 讀取裙擺 edge profile，依 radial angle 取樣 edge RG，估計 hem height、air gap、below-hem distance，使用 smoothstep 組成 legacy/opening blend。
 
-**物理意義：**skirt hem 的遮蔽與開口亮度近似。
+**物理意義**：skirt hem 的遮蔽與開口亮度近似。
 
-**優點：**遮罩隨 skirt-owned edge profile 變化，不是固定水平 cut。
+**優點**：遮罩隨 skirt-owned edge profile 變化，不是固定水平 cut。
 
-**限制：**不是 area-light visibility integral，也不是 yarn texture；係數沒有以 hem／hosiery radiometry 校準。
+**限制**：不是 area-light visibility integral，也不是 yarn texture；係數沒有以 hem／hosiery radiometry 校準。
 
 #### A.4.6 `silkSeatCavity` 與 `silkSeatContact`
 
 以 body-local position landmark、Gaussian 和 smoothstep 建立 seat cavity／fold band／contact attenuation。
 
-**物理意義：**局部遮蔽及接觸暗化的視覺近似。
+**物理意義**：局部遮蔽及接觸暗化的視覺近似。
 
-**優點：**在尚無完整 body/garment visibility 或 radiative-transfer 模型時，提供穩定的大尺度視覺線索。
+**優點**：在尚無完整 body/garment visibility 或 radiative-transfer 模型時，提供穩定的大尺度視覺線索。
 
-**限制：**沒有讀取 contact pressure、gap field、摩擦或測量 BRDF；不能生成 yarn／fiber self-occlusion。
+**限制**：沒有讀取 contact pressure、gap field、摩擦或測量 BRDF；不能生成 yarn／fiber self-occlusion。
 
 #### A.4.7 `silkKeyLight`、`silkEdgeLight`、`silkSightLine`
 
@@ -996,17 +996,17 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 把 view/light direction 投影至 wale/course tangent axes，依兩方向 roughness 計算 Smith-like masking-shadowing lambda。
 
-**物理意義：**單層 anisotropic microfacet surface 的遮蔽近似。
+**物理意義**：單層 anisotropic microfacet surface 的遮蔽近似。
 
-**優點：**比手寫亮條更接近 microfacet BRDF 結構。
+**優點**：比手寫亮條更接近 microfacet BRDF 結構。
 
-**限制：**方向軸是 fabric surface tangent basis，不是單根 filament tangent；roughness 並非由纖維／紗線截面與高度統計 fit。
+**限制**：方向軸是 fabric surface tangent basis，不是單根 filament tangent；roughness 並非由纖維／紗線截面與高度統計 fit。
 
 #### A.4.9 `silkAnisotropicGGX`
 
 目前候選參數：$`roughness_W=0.34`$、$`roughness_T=0.48`$、$`F_0=0.04`$。函式以 anisotropic GGX NDF、Smith-like geometry、Schlick Fresnel 組合 specular lobe。
 
-**優點：**有明確 surface microfacet interpretation，能表達 fabric-level directional sheen。
+**優點**：有明確 surface microfacet interpretation，能表達 fabric-level directional sheen。
 
 **限制：**
 - 0.34／0.48／0.04 全是 uncalibrated starting values。
@@ -1042,7 +1042,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - `hosiery_shadow_ps_main` 將 retainedCoverage 寫入 R，G/B 寫 0，A 寫 1。公式見 Appendix A.3.1；目前固定 black 120D、patterned=0、intact=1，沒有 tear/fray branch。
 - Depth 由獨立 shadow pass 的 depth target／depth state 形成；coverage RT 是額外的 R8G8B8A8_UNORM receiver data。Skin PS 將它和 light-space depth 一起取樣，再計算 contact／shadow attenuation。
 
-**物理意義：**目前只是一個 stretch-conditioned shadow opacity proxy，不能代表 yarn projected area、fiber self-shadow 或光學 transmittance。未來應由 projected yarn/loop geometry 或經量測校準的 projected coverage 產生；不可把這條 shadow path 當作 visible filament renderer。
+**物理意義**：目前只是一個 stretch-conditioned shadow opacity proxy，不能代表 yarn projected area、fiber self-shadow 或光學 transmittance。未來應由 projected yarn/loop geometry 或經量測校準的 projected coverage 產生；不可把這條 shadow path 當作 visible filament renderer。
 
 #### A.4.12 目前 shared helpers 與 pixel shader 的可重現公式
 
@@ -1094,7 +1094,7 @@ $$C_{diff}=D_0[1+0.055k+0.035f]$$
 
 Grazing term 是 $`(0.105,0.10,0.115)[\max(0,1-facing)]^{2.3}`$；edge term 是 $`(0.053,0.086,0.106)\max(litNormal\cdot edge,0)^{3.6}`$；額外 facing term 是 $`(0.023,0.023,0.026)[\max(0,1-facing)]^{3.6}`$。兩個 directional specular samples 分別乘 $`softboxNoL(0.78,0.75,0.80)`$ 與 $`edgeNoL(0.36,0.43,0.50)`$。最後 RGB 乘 $`H\cdot S`$，alpha 輸出 $`\min(0.98,\max(0,d))`$。
 
-**Tangent frame 的可重現建構。**目前用原始 UV 的 screen derivatives 建立 tangent，而不是用 rise-blended `microUv` 建立。令 `dpdx=ddx(localPosition)`、`dpdy=ddy(localPosition)`、`du=ddx(uv)`、`dv=ddy(uv)`：
+**Tangent frame 的可重現建構**。目前用原始 UV 的 screen derivatives 建立 tangent，而不是用 rise-blended `microUv` 建立。令 `dpdx=ddx(localPosition)`、`dpdy=ddy(localPosition)`、`du=ddx(uv)`、`dv=ddy(uv)`：
 
 $$t_0=du_x\,dpdy-dv_x\,dpdx$$
 
