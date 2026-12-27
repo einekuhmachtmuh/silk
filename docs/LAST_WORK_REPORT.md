@@ -1,24 +1,25 @@
-# 本輪工作報告（2026-12-23：stable device-result performance optimization）
+# 本輪工作報告（2026-12-27：全 branches Markdown／LaTeX 文件規則查核）
 
 ## 結論
 
-已在獨立分支 `perf/device-result-optimization-2026-12-23-rebased` 實作第一批 CPU／HLSL source-level 優化，目標是保留使用者指定的目前實機效果，不再以 `silk.html` 作為視覺或行為基準。未修改 `native-d3d11-stable-0.0` 原分支。
+依本 branch WORK_PROMPT 及 native-armv8-dev/docs/GITHUB_MARKDOWN_LATEX_RULES.txt，完成 repository 8 branches 的 40 份非核心 Markdown／文字文件掃描。本 branch 唯一命中的 docs/HOSIERY_DENIER_AND_RENDERING.md 已修正並 read-back；15 個數學區塊的規則掃描違規為 0。
 
-## Source changes
+## 修改
 
-- **HLSL：**hosiery 重用既有 facing dot 作 `NoV`，兩個 anisotropic GGX light lobes 共用 view-side Smith `lambda`，並將 softbox／edge light dot 傳入 lobe 與 light-side `lambda`，避免重複 dot／sqrt 計算。另外將 view/key/edge directions 及 frame-uniform softbox direction 移至 CPU 每 frame 正規化，利用既有 cbuffer 的 `phase.yzw` 傳入；HLSL 移除這些 per-pixel normalize/sin。cbuffer layout、VS/PS signatures、resource bindings、derivative placement 及 render states 不變。
-- **Skirt CPU：**為 `SilkSkirtSimulation` 增加持久 normal scratch；動態 outer／hem normals 改用固定四個 disjoint triangle partitions 累積，並以固定順序 reduction。此設計避免 shared-vertex write race，且 partition boundaries 不受 worker count 影響。Fixed-step 將 zero-mobility nodes 與 zero-constraint edges 提前 skip，避免無效記憶體存取及 edge length sqrt。
-- **Stocking CPU：**每個 `SilkStockingMesh` 持有 derived-normal output、triangle-normal accumulation、stretch 三種 scratch arrays；`SilkRiseStitchGraph` 持有 joined-normal sum/output scratch。首次需要時由 owner 配置並跨 frame 重用，整個 stocking derived-data transaction 後續不再配置 heap arrays；保留 output staging、finite validation、rise-stitch merge 與 atomic commit。
-- 更新 `WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`D3D_11_1_OPT_GUIDE`、`WORK_STATUS.md`、`WORK_LOG.md`，明確把目前實機結果定為 acceptance baseline。
+- 7 個一般美元符號 inline math delimiter 改成 repository 反引號 inline math 形式。
+- 1 個細空格簡寫改為 thinspace。
+- Commit：be4eed67f5e2e8a26f6b0f45f8674cf23a5afd60。
+- Blob：9ee16c2a7067e899eb2158fbcbeb972c84ea80dc。
 
 ## 影響檢查
 
-- HLSL 的 cbuffer、entrypoint、VS/PS signatures、vertex input layout、SRV/sampler slots、blend/depth/cull states 及 pixel derivatives未更動。
-- Skirt scratch 由 simulation owner 建立與釋放；normal accumulation 的四個 partitions 各自寫入獨立記憶體，partition 完成後才執行 seam、bounds、hem-facing 與 edge-shadow consumers。Rest geometry build 仍使用原 serial normal builder。
-- Stocking scratch 由每個 `SilkStockingMesh` owner 釋放；每次使用前 stretch scratch 從目前 mesh 複製，normal scratch 全量重建，failure 不會提交到 authoritative mesh outputs。
-- `tests/compile.log`、`tests/debug.log` 未修改；沒有將起始基線當成本輪測試結果。
+只修改文件中 LaTeX source spelling；沒有更動公式運算、物理內容、章節、連結、程式碼、native C／HLSL／CSO／ABI、build scripts 或 runtime。未改動 stable branch golden baseline、視覺／互動 freeze 或 source implementation。
 
-## 驗證限制
+全 repository 初次掃描 40 份文件，只有 10 個 branch-specific file instances 命中；此 branch 命中 1 份。
 
-沒有目標 Windows/UCRT 編譯器、Windows SDK/D3DCompiler、D3D11 runtime 或使用者 GPU 的實機執行，因此本輪未執行 Debug／Release build、完整 regression、SM5 compile、DXBC inspection、GPU timestamp 或固定條件 image comparison。**目前不能宣稱修改已編譯、測試通過、視覺等價或性能提升。**需由目標機執行完整 build/test，並在相同場景／相機／光照／解析度／操作序列下更新人工 logs 與 GPU image comparison。
+## Logs 與未執行項目
 
+- tests/compile.log blob SHA：719fb9f278359bffe9006a879761d7eaa61cffe0，完整讀取且未修改。
+- tests/debug.log blob SHA：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd，完整讀取且未修改。
+- 未執行 Windows/UCRT Debug／Release build、native regression、SM5 compile、D3D11 runtime、GPU timing、matched image comparison 或實機驗收。
+- 本輪 PASS 僅限 source-level LaTeX/Markdown static scan 與 GitHub read-back，沒有宣稱視覺等價或性能提升。
