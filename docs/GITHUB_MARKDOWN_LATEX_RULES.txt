@@ -115,6 +115,6 @@ https://blog.github.com/news-insights/product-news/math-support-in-markdown/
 九、Markdown 解析衝突
 
 1. `**標籤：**後接 CJK 文字` 的結尾 `**` 不符合 CommonMark 的 right-flanking 條件；將標點移出粗體（`**標籤**：文字`），或在結尾 `**` 後加空格。
-2. 數學內容中的 `[...](` 會符合 GFM inline-link 結構，可能把公式方括號／函數參數解析成連結；改用 `] (`（例如 `D[\chi] (\eta)`）。TeX math mode 忽略一般空白，因此不改變公式間距；`\left[...\right](` 仍含 `](`，不是安全替代。本專案仍優先維持單行 `$...$`。
+2. 數學內容中的 `[...](` 會符合 GFM inline-link 結構，可能把公式方括號／函數參數解析成連結；改用 `] (`（例如 `D[\chi] (\eta)`）。TeX math mode 忽略一般空白，因此不改變公式間距；`\left[...\right](` 仍含 `](`，不是安全替代。本專案仍優先維持單行 `$$...$$`。
 
 依據：CommonMark Spec v0.31.2，John MacFarlane，§6.2–6.3，https://spec.commonmark.org/0.31.2/；GitHub Flavored Markdown Spec v0.29-gfm，GitHub，§6.4、§6.6，https://github.github.com/gfm/；GitHub Docs，Writing mathematical expressions（無個人作者署名），https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions；LaTeX2e: An unofficial reference manual（June 2026，未署名且自述非官方、未經維護者審查），§16.6，https://ctan.math.illinois.edu/info/latex2e-help-texinfo/latex2e.html#spacing-in-math-mode
