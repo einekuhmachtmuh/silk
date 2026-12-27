@@ -86,7 +86,7 @@ $$\mathbf P_s=\frac{\partial W_m}{\partial\mathbf F_s}.$$
 
 它把參考切向量映射成目前方向的膜內力合力，單位為 N/m。由於 $`W_m`$ 實際以 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 表示，對 $`\mathbf F_s`$ 的導數必須經由第 2 節的運動學變數依 chain rule 計算。
 
-對任一虛位移 $`\delta\boldsymbol\chi`$，其參考切平面梯度就是 $`\delta\mathbf F_s`$；因此膜能量的一階變分為：
+對任一虛位移 $`\delta\boldsymbol\chi`$，有 $`\delta\mathbf F_s=\nabla_{S_0}\delta\boldsymbol\chi`$；因此膜能量的一階變分為：
 
 $$\delta W_m=\mathbf P_s:\nabla_{S_0}\delta\boldsymbol\chi.$$
 
