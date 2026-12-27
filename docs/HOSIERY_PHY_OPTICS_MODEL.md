@@ -78,7 +78,7 @@ $$\left(k_0^2\varepsilon_{ww}-q^2\right)E_w=0,\qquad\left(k_0^2\varepsilon_{cc}-
 
 在 $`\varepsilon_{nn}\ne0`$ 且兩個橫向 eigenvalues 不退化時，兩個 eigenmodes 分別沿 wale 與 course 偏振，其複數波數為 $`q_w=k_0\sqrt{\varepsilon_{ww}}`$ 與 $`q_c=k_0\sqrt{\varepsilon_{cc}}`$。這個例子清楚顯示：同一個 propagation direction 可有不同 phase velocity 與 attenuation；不能用一個不分偏振的 $`\tilde n=n+i\kappa`$ 取代整個各向異性材料。
 
-選擇 $`q_w`$、$`q_c`$ 的平方根時，還必須依被動材料與傳播方向選取 outward-radiating／decaying branch，使向材料內傳播的模式不會隨距離指數增長。若由複數 $`\varepsilon_{aa}`$ 求根，不能只取程式語言預設的 principal square root 而不檢查 $`\operatorname{Im}(q_m)`$ 與 Poynting-flux 方向。
+選擇 $`q_w`$、$`q_c`$ 的平方根時，還必須依被動材料與傳播方向選取 outward-radiating／decaying branch，使向材料內傳播的模式不會隨距離指數增長。若由複數 $`\varepsilon_{aa}`$ 求根，不能只取程式語言預設的 principal square root 而不檢查 $`\Im(q_m)`$ 與 Poynting-flux 方向。
 
 任意入射偏振通常是兩個 eigenmodes 的線性組合。沿 normal 軸的簡化表示為：
 
@@ -236,7 +236,7 @@ $$L_p(\lambda)=\phi_{\mathrm{open}}L_{\mathrm{pore}}(\lambda)+(1-\phi_{\mathrm{o
 
 對一個固定入射方向的 unit-area、單色入射束，若 $`S_{o,0}^+`$ 與 $`S_{o,0}^-`$ 分別是兩側出射強度 radiance，能量比例可由 cosine-weighted hemispherical flux 寫成：
 
-$$\eta(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\,d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\,d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1. $$
+$$\Pi_{\mathrm{out}}(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\,d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\,d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1$
 
 此式中的出射 radiance 必須由前節同一組 Mueller kernel 依該入射 Stokes state 計算；cosine factor 將 radiance 換成功率通量。對有 emission、wavelength conversion 或外加能量源的材料，需把額外能量通道納入分子／能量平衡，不能沿用此被動 elastic bound。
 
