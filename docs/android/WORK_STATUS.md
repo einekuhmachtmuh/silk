@@ -2857,3 +2857,42 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 沒有目標褲襪實物、biaxial／cyclic／shear／bending 測試、leg-form 壓力量測或已校準 friction data；文件仍是研究模型與 legacy source review，並非已校準材料規格。
 - 沒有執行 build、host regression、SPIR-V validation、APK audit、install、Android 實機測試、性能測試或 image comparison。既有 compile/debug logs 只作為先前歷史紀錄；兩份 log 未修改，也不能證明本輪文件內容或物理模型。
 - 沒有修改 C／header、GLSL／SPIR-V、renderer／simulation source、build script／checker、tests source/log、runtime assets、`silk.html` 或 `ref/` binary。
+
+
+## 84. 2026-12-27 HOSIERY_PHY_MECH_MODEL 泛函分析與變分正規化
+
+### 範圍與讀取證據
+
+- 依 `docs/WORK_PROMPT.txt` 的要求，讀取該工作提示、上一份 `docs/LAST_WORK_REPORT.md`、本狀態文件、`tests/compile.log`（78 行）及 `tests/debug.log`（429 行），再讀取目標 main 文件與 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`。
+- compile log 的記錄 revision 是 `134eebb12b730ae1beeea6195fc7ea92ed62992e`、Windows host 的 Android build；debug log 是同一 revision 的 Xiaomi 22041219NY NativeActivity session（2026-12-26）。兩份 log 都是舊 revision 證據，並非本輪文件修改的測試。
+- main 修改前基準 commit：`066eccbfcedbabba13928744311486abd60df3c0`；基準文件 blob：`3188420ac83121abaadf5fc2939fff1c81887ac0`。
+
+### 泛函分析正規化
+
+- 在原有 10 個 H2 主章節及其順序內，新增 §3.2.1 函數空間與可微性說明；沒有改變主章節架構。
+- membrane deformation 使用二維曲面上的 `W^{1,q}(S_0; R^3)`、`q > 2`；說明 Sobolev embedding 給出連續代表，使 gap constraint 可逐點定義。另定義 Dirichlet trace 的虛位移空間、admissible set、rank/non-degeneracy 與有限能量條件。
+- shell bending 另使用 `H^2(S_0; R^3)`，明確區分 membrane 與 shell 的正則性要求。
+- 將 membrane energy 寫成定義於開鄰域的實值泛函，列出能量與導數的 growth bound，說明何時可假設積分泛函為 `C^1`，並定義 Fréchet derivative 為作用於虛位移空間的有界線性泛函。
+- 由 `D F_s[chi](eta) = grad_{S0} eta` 與 chain rule 得到膜能量的一階弱變分；再明列 `P_s in H(Div_{S0})` 的額外條件，才使用 surface integration by parts。補上 conormal trace、對偶邊界配對、Dirichlet 邊界項消失及自然 traction 的解讀；不具 divergence regularity 時保留弱式，不宣稱逐點強式。
+- bending energy 先以 `H^2` 上的 `C^1` 泛函及其弱導數定義；只有具額外 regularity 且可合法再次分部積分時，才定義 pointwise bending force density。避免預設高階導數必然是普通函數。
+- 將總勢能寫成 Fréchet derivative 的組合；區分無 active contact 的一階必要 stationary condition 與局部極小的充分條件。
+- 對 body non-penetration 先寫局部 variational inequality；再說明需 gap mapping differentiability 與 constraint qualification 才能引入 KKT multiplier。當 gap 值域取 `C(S0)` 時，dual multiplier 一般可為非負 Radon measure；只有其對參考面積絕對連續時，才可寫成 `J_s p dA_0` 的 current-pressure density。明確區分 measure multiplier 與 pointwise pressure function，並說明 multiplier 在 stationarity 導數中固定。
+- 沒有將材料參數、壓力值或 solver 行為假裝成已量測／已實作結果。
+
+### 最終 main diff 與靜態檢查
+
+- 最終 main commit：`a3960d5db5956d7bdf44d5c7c0b1e77ad3111e07`。
+- 最終文件 blob：`5f1b15efeab3f51d4a0cbbcf5076851e6ab8a6a5`。
+- 與基準 commit `066eccbfcedbabba13928744311486abd60df3c0` 比較，唯一變更檔案為 `docs/HOSIERY_PHY_MECH_MODEL.md`，net diff 為 48 additions／14 deletions。
+- 最終文件 382 行、1 個 H1、10 個 H2、19 個 H3、33 個單行 display-math、212 個 repository-format inline-math。
+- 所有 display-math 均在單一實體行且前後留空行；沒有未配對美元符號、`\\operatorname` 或 fenced code block；相對連結仍在；沒有改動既有表格。
+- 編輯過程曾有中間更新產生格式錯誤的暫存版本；已從乾淨基準 commit 還原內容並重新套用修改。最終 compare 已核實淨變更只有目標 MD；中間版本不作為成果。
+
+### GitHub Markdown 與驗證限制
+
+- 專案格式依據 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`；GitHub 官方資料：
+  - https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+  - https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax
+  - https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/organizing-information-with-tables
+- 嘗試直接開啟 GitHub 最終 blob 頁面，但本次 web page fetch 回傳 inaccessible/internal error；因此只能確認 GitHub API 回讀與 Markdown／LaTeX 靜態規則，不能宣稱已目視確認最終網頁渲染。
+- 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試；未修改 source、shader、build、test 或 runtime asset。既有 compile/debug logs 不是本輪測試結果。
