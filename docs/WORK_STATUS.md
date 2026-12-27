@@ -858,3 +858,11 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 驗證界線：完成 GitHub source review 與文件建立；未執行 UCRT64 build、C regression、D3DCompile、D3D11 runtime、GPU capture 或視覺驗收。未讀取或修改 `tests/compile.log`、`tests/debug.log`。
 
 - 後續文件補充 commit `1a9b5eebf8e27bac2215a89ce839484236833b80`：明確記錄 material point correspondence 也是未知量；第一版固定 chart UV／rise graph mapping 只作 deterministic prior，不代表實際 no-slip，且 rest atlas 保留回映到 worn-target source vertex／triangle 的索引。
+
+## 2026-12-27 Markdown／LaTeX 全 branches 文件規則查核
+
+- 依本 branch WORK_PROMPT 與 native-armv8-dev 的 GITHUB_MARKDOWN_LATEX_RULES，完成 repository 8 branches 的 40 份非核心文字文件掃描；本 branch 只有 2 份文件命中。
+- 修正 docs/HOSIERY_DENIER_AND_RENDERING.md：7 個一般 inline math delimiters 改為 repository 反引號形式，1 個反斜線逗號型細空格改為 thinspace。Commit 7ad7cebe72f8c388abef01d0c95f33cf8e5bacca；blob 6dd8b04eb8caf1429c97f229b943ac3b8ea6db77。
+- 修正 docs/TIGHTS_SHADER_TO_REAL.md：14 個反斜線逗號型細空格改為 thinspace，並保留命令後字母分隔。Commit 1b6214d77e34c78e5ce2587ffe39ce23529cbe76；blob 1406478abf83f8de5f01d84d00e80aefcd373063。
+- 最終 read-back：兩文件分別含 15、275 個 math spans，違規均為 0。未修改 HLSL、C、build、tests、assets 或 runtime；未修改工作規範與最佳化指南。
+- tests/compile.log 已讀取且未修改；tests/debug.log 是空檔（0 bytes），保持原狀。未執行本輪 build、regression、shader compile、D3D11 runtime 或實機測試；只有 source-level 靜態檢查通過。
