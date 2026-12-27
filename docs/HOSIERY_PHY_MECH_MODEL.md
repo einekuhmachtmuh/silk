@@ -52,7 +52,7 @@ $$\cos\theta=\frac{\mathbf a_w\cdot\mathbf a_c}{|\mathbf a_w||\mathbf a_c|},\qqu
 
 $$E_{wc}^{\mathrm{dir}}=\frac12\left(\lambda_w\lambda_c\cos\theta-\cos\theta_0\right).$$
 
-此分量來自變形前後兩個方向內積之差，不是另一個獨立自由度；給定 $`\lambda_w`$、$`\lambda_c`$ 及 $`\gamma`$ 後，它已被決定。若本構同時使用 $`\gamma`$ 與 $`E_{wc}^{\mathrm{dir}`$，必須避免將同一 shear response 重複計入。
+此分量來自變形前後兩個方向內積之差，不是另一個獨立自由度；給定 $`\lambda_w`$、$`\lambda_c`$ 及 $`\gamma`$ 後，它已被決定。若本構同時使用 $`\gamma`$ 與 $`E_{wc}^{\mathrm{dir}}`$，必須避免將同一 shear response 重複計入。
 
 因此鬆弛參考構形的 $`\gamma=0`$；$`\gamma`$ 是角度變化（以弧度表示），不是夾角 cosine。若只取無向夾角，會失去剪切方向資訊；對非正交的初始針織方向，也不能把 $`\theta_0`$ 默認為直角。
 
@@ -118,7 +118,7 @@ $$W_{\mathrm{shell}}=\frac12\boldsymbol\varepsilon^0:\mathbb A:\boldsymbol\varep
 
 其中 $`\mathbb A=\int_{-h/2}^{h/2}\mathbb C(z)\,\mathrm dz`$、$`\mathbb M=\int_{-h/2}^{h/2}z\mathbb C(z)\,\mathrm dz`$、$`\mathbb D=\int_{-h/2}^{h/2}z^2\mathbb C(z)\,\mathrm dz`$；三者依序具有 N/m、N、N·m 的單位。若厚度方向剛性關於所選中面對稱，即 $`\mathbb C(z)=\mathbb C(-z)`$，奇函數積分使 $`\mathbb M=0`$；若 plating、covering 或其他紗線配置造成厚度不對稱，$`\mathbb M`$ 未必為零。這個推導只說明 shell 降階的來源，不代表褲襪可視為均質三維彈性體；實際有效剛性仍須由對應 knit geometry 的測試或 meso-scale homogenization 取得。[10,11]
 
-因此一般 shell 不應先驗地把 membrane 與 bending 完全解耦。若量測或細觀模型證明 coupling 可忽略，才採 $`W_{\mathrm{shell}}=W_m+W_b`$；否則須保留 $`W_{mb`$ 並以組合拉伸／彎曲資料識別。當 wale/course 方向與主曲率方向近似對齊、且 coupling 可忽略時，可用下列局部 orthotropic bending energy：
+因此一般 shell 不應先驗地把 membrane 與 bending 完全解耦。若量測或細觀模型證明 coupling 可忽略，才採 $`W_{\mathrm{shell}}=W_m+W_b`$；否則須保留 $`W_{mb}`$ 並以組合拉伸／彎曲資料識別。當 wale/course 方向與主曲率方向近似對齊、且 coupling 可忽略時，可用下列局部 orthotropic bending energy：
 
 此處的 $`W_b`$ 定義為每單位參考面積的彎曲能量密度，因此總勢能使用 $`W_b\,\mathrm dA_0`$。若另以每單位目前面積定義彎曲能量密度 $`W_b^t`$，則換算至參考面積時必須改用 $`J_sW_b^t\,\mathrm dA_0`$，不可混用兩種面積測度。
 
@@ -151,7 +151,7 @@ $$DE_m[\boldsymbol{\chi}] (\boldsymbol{\eta})=\lim_{h\to 0}\frac{E_m[\boldsymbol
 
 $$\mathbf P_s^{\mathrm e}=D_{\mathbf F_s}W_m.$$
 
-它是儲存能對面內變形的功共軛導數，單位為 N/m。第 3.1 節已由方向長度及夾角的微分明列其 chain rule；因此 $`\mathbf P_s^{\mathrm e`$ 不是額外假設的彈簧常數。
+它是儲存能對面內變形的功共軛導數，單位為 N/m。第 3.1 節已由方向長度及夾角的微分明列其 chain rule；因此 $`\mathbf P_s^{\mathrm e}`$ 不是額外假設的彈簧常數。
 
 若量測支持局部 viscous response，可另定義每單位參考面積、單位時間的耗散勢 $`\mathcal R`$。為避免有限剛體旋轉造成的非客觀 $`\dot{\mathbf F}_s`$，可先以 surface right Cauchy–Green metric $`\mathbf C_s=\mathbf F_s^T\mathbf F_s`$ 的時間導數作客觀 rate measure：
 
@@ -163,7 +163,7 @@ $$\dot{\mathbf C}_s=\dot{\mathbf F}_s^T\mathbf F_s+\mathbf F_s^T\dot{\mathbf F}_
 
 $$DE_m[\boldsymbol\chi] (\boldsymbol\eta)=\int_{S_0}\mathbf P_s^{\mathrm e}:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
 
-其中 $`:`$ 表示切平面分量的內積收縮；此變分只來自儲存能 $`W_m`$，故使用彈性 resultant $`\mathbf P_s^{\mathrm e`$，不把耗散勢誤當成位能。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 $`\mathbf P_s^{\mathrm e}\in H(\mathrm{Div}_{S_0};S_0)`$，即可對儲存能虛功使用 surface integration by parts：
+其中 $`:`$ 表示切平面分量的內積收縮；此變分只來自儲存能 $`W_m`$，故使用彈性 resultant $`\mathbf P_s^{\mathrm e}`$，不把耗散勢誤當成位能。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 $`\mathbf P_s^{\mathrm e}\in H(\mathrm{Div}_{S_0};S_0)`$，即可對儲存能虛功使用 surface integration by parts：
 
 $$\int_{S_0}\mathbf P_s^{\mathrm e}:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0=-\int_{S_0}\mathrm{Div}_{S_0}\mathbf P_s^{\mathrm e}\cdot\boldsymbol\eta\,\mathrm dA_0+\langle\mathbf P_s^{\mathrm e}\boldsymbol\nu_0,\mathrm{Tr}\boldsymbol\eta\rangle_{\partial S_0}.$$
 
@@ -189,13 +189,13 @@ $$DE_b[\boldsymbol\chi] (\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymb
 
 $$\rho_A^0\ddot{\boldsymbol\chi}=\mathrm{Div}_{S_0}\mathbf P_s+\mathbf f_g^0+\mathbf f_{\mathrm{ext}}^0+\mathbf f_{\mathrm{contact}}^0+\mathbf f_b^0.$$
 
-此處的 $`\mathbf P_s`$ 是總 resultant $`\mathbf P_s^{\mathrm e}+\mathbf P_s^{\mathrm v`$；若採 rate-independent 模型則 $`\mathbf P_s^{\mathrm v}=0`$。
+此處的 $`\mathbf P_s`$ 是總 resultant $`\mathbf P_s^{\mathrm e}+\mathbf P_s^{\mathrm v}`$；若採 rate-independent 模型則 $`\mathbf P_s^{\mathrm v}=0`$。
 
 左側與右側的單位均為 N/m²：$`\rho_A^0`$ 是 kg/m²，$`\ddot{\boldsymbol\chi}`$ 是 m/s²，surface divergence 使 N/m 的 $`\mathbf P_s`$ 變成 N/m²。由於 $`\mathbf P_s`$ 是 reference stress resultant，這裡必須使用 reference surface divergence $`\mathrm{Div}_{S_0}`$；若改用目前構形的 divergence，便須整套改用目前構形的 stress resultant 與面積力密度，不能混合兩種寫法。
 
 這個方程必須與初始位置、初始速度、邊界條件及接觸條件一起求解。只有在慣性相對於內力與外力足夠小時，才可採 quasi-static balance 並省略左側加速度；不能只因希望計算較快便省略 inertia。
 
-上述耗散勢只描述可由局部 rate law 表示的 viscous contribution。若循環測試顯示 permanent set、stress relaxation、cyclic softening 或不同載入歷史下的回線差異，便須引入 internal variables 及其 evolution law；單一 scalar damping 不能重現這些歷史效應。rate-independent 平衡與能量最小化仍以 $`W_m`$、$`W_b`$ 為儲存能；若載入速率不可忽略，則必須把 $`\mathbf P_s^{\mathrm v`$ 納入動量平衡，而不能只在視覺上加阻尼。
+上述耗散勢只描述可由局部 rate law 表示的 viscous contribution。若循環測試顯示 permanent set、stress relaxation、cyclic softening 或不同載入歷史下的回線差異，便須引入 internal variables 及其 evolution law；單一 scalar damping 不能重現這些歷史效應。rate-independent 平衡與能量最小化仍以 $`W_m`$、$`W_b`$ 為儲存能；若載入速率不可忽略，則必須把 $`\mathbf P_s^{\mathrm v}`$ 納入動量平衡，而不能只在視覺上加阻尼。
 
 ### 3.3 必要的材料量測
 
@@ -270,7 +270,7 @@ $$D\Pi[\boldsymbol\chi] (\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi] (
 
 ### 4.3 接觸壓力與曲率
 
-令目前曲面的正交單位切向基底為 $`\mathbf e_1`$、$`\mathbf e_2`$，單位法線為 $`\mathbf n`$。在貼合接觸區，假設布料中面法線與支撐面法線一致；定義有號第二基本形式的分量 $`b_{ij}=-\mathbf n\cdot\partial_{\mathbf e_i}\mathbf e_j`$，並選取符號使外凸圓柱／球面的主曲率為正。$`\mathbf N_s`$ 是目前切平面中的對稱 membrane resultant tensor，分量 $`N_{ij`$ 的單位為 N/m；$`b_{ij`$ 的單位為 1/m。
+令目前曲面的正交單位切向基底為 $`\mathbf e_1`$、$`\mathbf e_2`$，單位法線為 $`\mathbf n`$。在貼合接觸區，假設布料中面法線與支撐面法線一致；定義有號第二基本形式的分量 $`b_{ij}=-\mathbf n\cdot\partial_{\mathbf e_i}\mathbf e_j`$，並選取符號使外凸圓柱／球面的主曲率為正。$`\mathbf N_s`$ 是目前切平面中的對稱 membrane resultant tensor，分量 $`N_{ij}`$ 的單位為 N/m；$`b_{ij}`$ 的單位為 1/m。
 
 其法向力來源可由小面片的邊界 traction 推出。取面片兩側沿 $`\mathbf e_1`$ 相對的邊，兩側單位切向因曲率沿法線方向的變化而相差一個一階角度；乘上張力 resultant 後，兩側 traction 的法向分量相減，除以面片面積，極限即為 $`N_{11}b_{11}`$。沿 $`\mathbf e_2`$ 的另一對邊同理給出 $`N_{22}b_{22}`$；若有面內 shear resultant，混合分量在兩組邊界均有貢獻。等價地，由 $`\mathbf n\cdot\partial_{\mathbf e_i}\mathbf e_j=-b_{ij}`$ 及 surface divergence 的 product rule，法向投影正好是對稱 membrane resultant 與第二基本形式的負 contraction：
 
@@ -460,6 +460,6 @@ Hosiery–body、左右腿之間的 hosiery–hosiery，以及 hosiery–briefs�
 
 ## 10. 模型結論
 
-第一個可實作且可驗證的目標應是 **orthotropic, nonlinear membrane/shell + measured pre-strain + body contact**，而不是先把現有 `elastic` 係數改名成 Young's modulus。完整因果鏈為：由鬆弛參考曲面與 material mapping 得到 $`\mathbf F_s`$，由 metric invariants 求 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 與 $`J_s`$，以目標樣本的 force–extension／biaxial／shear tests 識別 $`W_m`$，再由 chain rule 得到 $`\mathbf P_s^{\mathrm e`$；若速率效應有量測證據，另加客觀耗散 resultant $`\mathbf P_s^{\mathrm v`$。透過 surface Piola transformation 得到目前膜內力合力 $`\mathbf N_s`$，並在 shell model 中以厚度降階及彎曲量測決定 $`W_b`$ 與必要的 $`W_{mb}`$。最後以穿著邊界、單邊 contact、摩擦及 body geometry 解出平衡，曲率壓力則由 $`\mathbf N_s:\mathbf b`$ 的法向平衡推得；求得的 deformation/contact quantities 才能離散至 simulation mesh 並輸出 renderer。
+第一個可實作且可驗證的目標應是 **orthotropic, nonlinear membrane/shell + measured pre-strain + body contact**，而不是先把現有 `elastic` 係數改名成 Young's modulus。完整因果鏈為：由鬆弛參考曲面與 material mapping 得到 $`\mathbf F_s`$，由 metric invariants 求 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 與 $`J_s`$，以目標樣本的 force–extension／biaxial／shear tests 識別 $`W_m`$，再由 chain rule 得到 $`\mathbf P_s^{\mathrm e}`$；若速率效應有量測證據，另加客觀耗散 resultant $`\mathbf P_s^{\mathrm v}`$。透過 surface Piola transformation 得到目前膜內力合力 $`\mathbf N_s`$，並在 shell model 中以厚度降階及彎曲量測決定 $`W_b`$ 與必要的 $`W_{mb}`$。最後以穿著邊界、單邊 contact、摩擦及 body geometry 解出平衡，曲率壓力則由 $`\mathbf N_s:\mathbf b`$ 的法向平衡推得；求得的 deformation/contact quantities 才能離散至 simulation mesh 並輸出 renderer。
 
 若後續量測顯示 stitch rotation、yarn sliding 或 contact friction 主導局部行為，應把該區升級為 meso-scale loop/yarn model；不必在整條腿上都建立單纖維／單線圈自由度。若資料不足，保留經驗式 solver 作明確標記的 visual approximation，並與物理模型分開，不應虛構校準參數。
