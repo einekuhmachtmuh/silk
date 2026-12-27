@@ -2896,3 +2896,36 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
   - https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/organizing-information-with-tables
 - 嘗試直接開啟 GitHub 最終 blob 頁面，但本次 web page fetch 回傳 inaccessible/internal error；因此只能確認 GitHub API 回讀與 Markdown／LaTeX 靜態規則，不能宣稱已目視確認最終網頁渲染。
 - 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試；未修改 source、shader、build、test 或 runtime asset。既有 compile/debug logs 不是本輪測試結果。
+
+## 85. 2026-12-27 HOSIERY_PHY_MECH_MODEL GitHub Markdown／LaTeX 嚴格查核
+
+### 範圍與修改前證據
+
+- 依 WORK_PROMPT 規定，重新讀取工作提示、上一份 LAST_WORK_REPORT、WORK_STATUS、compile.log、debug.log、GitHub Markdown／LaTeX 專案規則及 main 目標文件。
+- 工作提示 blob：bd5e9bbde0ed3d4c3cac402145f98a5948e7f345；專案 LaTeX 規則 blob：b4e8c23da71dbcc5c6f57e6d749809e4b72a0b15。
+- compile.log 為 78 行，blob 5d4fff7b5ac2ded5fa62b71dc6ed691e08f9ce9a；debug.log 為 429 行，blob 6d965c3c69b802045a7b2c2b39706035886f2974。兩份 log 均屬 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的舊 build／device evidence，沒有修改，也不是本輪 Markdown 測試。
+- main 目標文件起始 commit：a3960d5db5956d7bdf44d5c7c0b1e77ad3111e07；起始 blob：5f1b15efeab3f51d4a0cbbcf5076851e6ab8a6a5。
+
+### 查核與修正
+
+- 對照 docs/GITHUB_MARKDOWN_LATEX_RULES.txt，檢查全部 inline/display math、delimiter 配對、單行 display 限制、公式前後空行、禁止的 operatorname、數學環境及專案的向量／運算記號慣例。
+- 發現 §3.2.1 heading 原為 H3，與父節 §3.2 同層；修正為 H4，令章節樹為 §3.2（H3）→ §3.2.1（H4），保留所有 10 個 H2 主章節及原有次序。
+- 首次出現的 Tr 與 rank 記號補上文字定義：Tr 為 Sobolev trace operator；rank 為線性映射的 rank。Div 的弱 surface-divergence 意義在 H(Div) 說明段落中已有定義。
+- 沒有更改公式的分隔語法；行內仍採 repository 指定的 $`...`$，區塊仍採單一實體行的 $$...$$。
+
+### 最終靜態結果
+
+- 最終 main 文件：382 行、1 個 H1、10 個 H2、18 個 H3、1 個 H4。
+- 33 個 display-math blocks，全部完整位於單一實體行，且前後均有空行；214 個 inline-math spans，全部採 repository 格式。
+- 全部公式的花括號配對及 left/right 配對檢查通過；沒有未配對／未包裹美元符號、未配對 inline code backticks、operatorname、matrix／array environment 或 fenced code block。
+- 唯一 Markdown table 位於第 305–316 行，共 12 列；每列均有三欄，header separator 為三欄且每欄至少三個 hyphens，前方保留空行。表格內 inline math 與 code spans 的分隔符均配對。
+- 兩個相對連結均已實際確認目標存在：docs/HOSIERY_PHY_OPTICS_MODEL.md（blob 81d84cd65fe87c77b5383a0703355ee39398c7d2）及 ../silk.html（blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）。外部連結語法有效；本輪沒有對全部外部學術連結逐一作 HTTP 可用性重驗。
+- 對照 GitHub 官方文件：Writing mathematical expressions、Basic writing and formatting syntax、Organizing information with tables。
+
+### 最終 diff 與限制
+
+- 最終 main commit：35cd85bc639e3c64d73f0d05ce33dac1c52d7e67；最終 blob：16176c049968439ed8d2f4e5c4b5e7907be193b0。
+- 與起始 commit a3960d5db5956d7bdf44d5c7c0b1e77ad3111e07 比較，唯一變更檔案為 docs/HOSIERY_PHY_MECH_MODEL.md，2 additions／2 deletions。
+- 中間曾有一次 JavaScript replacement 將 $` delimiter 誤作 replacement token，導致暫時性文件膨脹；GitHub API read-back 即時發現後，已從乾淨起始 blob 重建並重新更新。中間損壞版不作為最終成果；最終 API read-back 與 compare diff 已確認淨變更只有上述兩處修正。
+- GitHub 官方 Markdown 頁面的數學表達式、表格及基本格式規則已核對；但本次 GitHub page fetch 對最終 blob 回傳 inaccessible/internal error，故沒有瀏覽器目視渲染驗證，不能宣稱 live rendered page PASS。
+- 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試；此工作只修改 Markdown 文件及工作紀錄。
