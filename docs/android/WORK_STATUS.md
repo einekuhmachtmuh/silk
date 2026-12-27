@@ -2844,11 +2844,12 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 - 保留六篇同行評審期刊論文，核對作者、原文標題、出版資料及 DOI／出版社紀錄；英文題名附本文繁體中文譯名。樣本為 compression hosiery、medical stocking、knitted implant、reinforced knit 或一般 cloth solver，文件明示不可直接移植其材料係數到目標黑色褲襪。
 - 對照 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt` 與 GitHub 官方 mathematical expressions、Markdown formatting 及 table 指引。
-- 最終 main 文件回讀 blob：`fb126680356a898ce55358cd81f40a1fced5495d`；342 行、10 個 H2 主章節、18 個 H3 子章節、26 個單行 display-math blocks、139 個 repository-format inline-math spans。
+- 最終 main 文件回讀 blob：`3188420ac83121abaadf5fc2939fff1c81887ac0`；348 行、10 個 H2 主章節、18 個 H3 子章節、27 個單行 display-math blocks、149 個 repository-format inline-math spans。
 - 靜態檢查：26 個 display blocks 都只佔一個實體行，且前後有空行；沒有 `\\operatorname`、未配對／未包裹的美元符號或 fenced code block；H1 唯一；表格保留三欄結構，程式識別符以 Markdown code spans 標示；相對連結目標仍存在。
 - 曾在一次中間小修訂的 GitHub 回讀中發現 JavaScript replacement token 將文件前綴插入能量段落；該中間狀態未視為成果，已於後續 commit 修復。最終回讀確認重複標題與重複內容均已消失。
 - 另補足推導鏈：以 `δF_s = ∇_{S_0}δχ` 和 `δW_m = P_s : ∇_{S_0}δχ` 說明面內虛功，再由 surface integration by parts 得出 reference surface divergence 與邊界 traction；定義 bending energy variation 所對應的等效面力；把 current-area contact traction 轉成 reference-area density 時乘上 `J_s`；normal projection 由 signed-distance function 的一階線性化推出。
-- main 比較起始 commit `7b74d9e3942bc0568086274c297011003bfe5c8c` 至最終 commit `85811fd9890c1e2174f99981671c8b35de485ee9`：唯一變更檔案為 `docs/HOSIERY_PHY_MECH_MODEL.md`（110 additions／48 deletions）。最終 target blob 如上。
+- 另針對單邊接觸補正受約束平衡：無 active contact 區域使用 stationarity；active contact 以 KKT multiplier、`g ≥ 0`、`p ≥ 0`、`pg = 0` 表示，虛功積分採 reference area 並乘 `J_s` 推前 current pressure。對未 distance-normalize 的 implicit field，明確區分 level-set multiplier 與物理壓力 `p_phys = lambda_phi * |grad(phi_b)|`。
+- main 比較起始 commit `7b74d9e3942bc0568086274c297011003bfe5c8c` 至最終 commit `066eccbfcedbabba13928744311486abd60df3c0`：唯一變更檔案為 `docs/HOSIERY_PHY_MECH_MODEL.md`（116 additions／48 deletions）。最終 target blob 如上。
 
 ### 驗證界線與影響
 
