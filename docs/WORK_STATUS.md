@@ -547,3 +547,10 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - V8 Function syntax parsing：capture harness 與 comparator inline script PASS。Synthetic tests：ordinary／rise V2、V1 backward compatibility、150-frame／9-checkpoint layout、dynamic patch 8 floats/node、derived output 7 floats/node／copy、empty patch、missing checkpoint／corrupt initial／missing metadata rejection、compatibility check 均 PASS。期間發現並修正 comparator geometryKeys scope bug，修正後全套重跑通過。以上不代表目標 Chrome／WebGL／File System Access integration。
 - 本輪未執行 ordinary／rise 150-step capture，未產生新 oracle JSON，未量得新 gzip 檔案大小；未執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 real-GPU tests。人工 logs 未更動，其既有 PASS 只適用原記錄的 source revision。
 - Stage 5 未完成。除至少兩次 ordinary／rise V2 repeatability capture、合理 per-field tolerances、native decoder／comparator 與 regression 外，尚須決定 §8.1 每步 render-vertex oracle 的覆蓋方式。Stage 5 前仍不改 authoritative stocking／skirt solver 或 HLSL。
+
+## 2026-12-27 Markdown／LaTeX 全 branches 文件規則查核
+
+- 依本 branch WORK_PROMPT 與 native-armv8-dev 的 GITHUB_MARKDOWN_LATEX_RULES，完成 repository 8 branches 的 40 份非核心文字文件掃描；本 branch 的 HOSIERY_DENIER_AND_RENDERING.md 為唯一命中文件。
+- 將 7 個一般美元符號 inline math 改成 repository 反引號形式，並將 1 個細空格簡寫改成 thinspace。Commit c9d3fde76cae21847fce13435d181241e7042ab0；blob 9ee16c2a7067e899eb2158fbcbeb972c84ea80dc。
+- 最終 read-back：15 個 math spans，違規為 0。修改只涉及公式 LaTeX source spelling，沒有改變數學意義、實機視覺 freeze 或 source／HLSL。
+- tests/compile.log、tests/debug.log 已完整讀取且未修改；本輪未執行 build、regression、shader compile、D3D11 runtime、GPU 比較或實機測試。
