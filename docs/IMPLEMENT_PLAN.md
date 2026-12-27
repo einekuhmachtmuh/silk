@@ -15,12 +15,12 @@
 
 驗收分成互相獨立、不可互相冒充的軌道：
 
-1. **Scene／interaction contract：**固定場景、服裝範圍、nearest-hit picking、drag handle、camera yaw／pitch、右鍵 pan、wheel zoom 等明確要求必須維持 deterministic regression。
-2. **Mechanical validation：**以材料量測、方向性 stress–strain、shear／bending、cyclic recovery／hysteresis、contact／friction、殘餘變形與受控拖拉測試驗證模型；不可用 HTML trajectory 相等代替。
-3. **Optical／appearance validation：**在固定樣本、腿模曲率／伸長、相機、光源、背景與 color management 下，比較 coverage、reflection、transmission、wrinkle／knit scale 及皮膚接觸效果。
-4. **Numerical validation：**檢查量綱、有限值、碰撞、穩定性、mesh／timestep sensitivity、convergence、state ownership 與 regression。CPU reference 對應所選 target model，不必重現 HTML solver。
-5. **Performance validation：**同一硬體／driver／場景／輸入／畫質下量測 end-to-end frame time、CPU substep、GPU pass、memory 與 synchronization；不能以「使用 GPU」或「增加執行緒」作為改善證明。
-6. **Legacy compatibility：**HTML 的 geometry、預設畫面與原有互動可作 A/B／source regression；只對明確指定需保留的可見行為要求相容，不要求新物理模型逐步複製 HTML 內部 state。
+1. **Scene／interaction contract**：固定場景、服裝範圍、nearest-hit picking、drag handle、camera yaw／pitch、右鍵 pan、wheel zoom 等明確要求必須維持 deterministic regression。
+2. **Mechanical validation**：以材料量測、方向性 stress–strain、shear／bending、cyclic recovery／hysteresis、contact／friction、殘餘變形與受控拖拉測試驗證模型；不可用 HTML trajectory 相等代替。
+3. **Optical／appearance validation**：在固定樣本、腿模曲率／伸長、相機、光源、背景與 color management 下，比較 coverage、reflection、transmission、wrinkle／knit scale 及皮膚接觸效果。
+4. **Numerical validation**：檢查量綱、有限值、碰撞、穩定性、mesh／timestep sensitivity、convergence、state ownership 與 regression。CPU reference 對應所選 target model，不必重現 HTML solver。
+5. **Performance validation**：同一硬體／driver／場景／輸入／畫質下量測 end-to-end frame time、CPU substep、GPU pass、memory 與 synchronization；不能以「使用 GPU」或「增加執行緒」作為改善證明。
+6. **Legacy compatibility**：HTML 的 geometry、預設畫面與原有互動可作 A/B／source regression；只對明確指定需保留的可見行為要求相容，不要求新物理模型逐步複製 HTML 內部 state。
 
 本 branch 起始於 `main`，不含 foundation branch 的原生程式碼。本文及 `IMPLEMENT_DETAIL.md` 是實作規格，不表示相關模組已經存在或通過編譯。物理模型、量測和校準狀態另見 HOSIERY_PHYSICS_ROADMAP；不得把 proposed model 或待測參數寫成已完成實作。
 
@@ -129,8 +129,8 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 ### 8.1 建立兩種不同用途的 reference
 
-1. **Legacy HTML reference：**保留 HTML 原始 solver／shader 輸出、150-step ordinary／rise trajectories 及對照工具，用於理解舊行為、scene／interaction regression 與 A/B 分析。它不是物理真值，也不是新 solver 或材質改進的前置 freeze gate。
-2. **Target-model CPU reference：**依 HOSIERY_PHYSICS_ROADMAP 選定的 constitutive model 建立清晰、可測試的 CPU implementation；用於候選 solver、parallel／GPU execution 與 numerical regression 的比較。其 state、單位及測試輸入由 target model 定義，不必沿用 HTML patch layout 或每一步 trajectory。
+1. **Legacy HTML reference**：保留 HTML 原始 solver／shader 輸出、150-step ordinary／rise trajectories 及對照工具，用於理解舊行為、scene／interaction regression 與 A/B 分析。它不是物理真值，也不是新 solver 或材質改進的前置 freeze gate。
+2. **Target-model CPU reference**：依 HOSIERY_PHYSICS_ROADMAP 選定的 constitutive model 建立清晰、可測試的 CPU implementation；用於候選 solver、parallel／GPU execution 與 numerical regression 的比較。其 state、單位及測試輸入由 target model 定義，不必沿用 HTML patch layout 或每一步 trajectory。
 
 任何數值比較都必須標明比較對象及目的：HTML-vs-HTML repeatability、HTML-vs-native legacy compatibility、target-model CPU-vs-candidate numerical consistency、或 simulation-vs-measured material response。這四者不得混稱為「equivalence」。
 
@@ -162,7 +162,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 ### 8.4 Direct3D 11.1 執行模型、HLSL 前置閘門與同步界線
 
-**HLSL／D3D11 shader optimization 前置閘門：**凡開始規劃、評估、選擇或實作任何 HLSL／D3D11 shader optimization 前，先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不是規範性 API 文件，也不是效能保證；涉及 API、Feature Level、Shader Model、resource binding、同步語意或 feature support 的主張，必須回查對應版本的 Microsoft 官方文件。效能假說須標示硬體／driver／compiler／場景條件並實測；完成 HLSL 相關工作時同步維護該指南。未通過此閘門，不開始 shader optimization。
+**HLSL／D3D11 shader optimization 前置閘門**：凡開始規劃、評估、選擇或實作任何 HLSL／D3D11 shader optimization 前，先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不是規範性 API 文件，也不是效能保證；涉及 API、Feature Level、Shader Model、resource binding、同步語意或 feature support 的主張，必須回查對應版本的 Microsoft 官方文件。效能假說須標示硬體／driver／compiler／場景條件並實測；完成 HLSL 相關工作時同步維護該指南。未通過此閘門，不開始 shader optimization。
 
 - Feature Level 11_1 是本專案必要目標，不等於可使用任意較新 shader feature。HLSL entrypoint、resource binding、thread-group size 與 UAV 操作必須符合實際編譯 target/profile 及 D3D11.1 API 限制。
 - D3D11 immediate context 由 renderer-owning thread 序列化提交；不得假設它是可由任意 worker thread 同時呼叫的 concurrent command queue。CPU jobs 可準備資料，但不能在缺少明確同步與 context ownership 設計時操作同一 immediate context。
@@ -319,14 +319,14 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 
 下列項目定義最低 acceptance coverage；實際 PASS／pending 狀態一律以最新 `tests/compile.log`、`tests/debug.log` 與 `WORK_STATUS.md` 為準。物理、視覺、legacy 相容與效能是不同驗收軌道，不可互相替代。
 
-- **Math／geometry：**rest geometry、topology、profile、UV／normal seams、bounds、rise graph、malformed-input failure atomicity；若變更 geometry，要確認接觸面與 garment boundary。
-- **Scene／picking／interaction：**遮擋、nearest-hit classification、ordinary／rise／seam targets、camera extremes、resize mapping、pointer owner、capture/focus/cancel/deactivation；所有既有 camera gestures 是不可回歸契約。
-- **Mechanical／material：**SI dimensional consistency、wale／course tensile curves、biaxial／shear、bending、cyclic loading／unloading／recovery、residual strain、stress relaxation（若量測）、model fitting 與 uncertainty。
-- **Contact／integration：**skin／leg／rise／two-leg／skirt contact、normal penetration、tangential slip、friction transitions、seam continuity、drag／release recovery、contact state exchange。
-- **Numerical solver：**finite values、stability、energy／residual diagnostics、mesh／timestep sensitivity、convergence、CPU target-model reference consistency、serial／parallel execution consistency。
-- **Renderer／optics：**fiber／yarn reflection、knit／pore coverage、transmission、skin／garment shadow、sRGB／blend/depth states、distance minification、aliasing、fixed-light／camera／background real-sample comparison。
-- **Legacy compatibility：**silk.html ordinary／rise capture repeatability、scene geometry／appearance A/B 及指定 input invariants；不作為新的 physical model ground truth 或強制逐步 trajectory target。
-- **Performance／packaging：**完整 CPU／GPU frame scope、substep、upload、memory、sync、Debug／Release／clean、CSO／UCRT imports、fatal cleanup、device removal 與 shutdown。
+- **Math／geometry**：rest geometry、topology、profile、UV／normal seams、bounds、rise graph、malformed-input failure atomicity；若變更 geometry，要確認接觸面與 garment boundary。
+- **Scene／picking／interaction**：遮擋、nearest-hit classification、ordinary／rise／seam targets、camera extremes、resize mapping、pointer owner、capture/focus/cancel/deactivation；所有既有 camera gestures 是不可回歸契約。
+- **Mechanical／material**：SI dimensional consistency、wale／course tensile curves、biaxial／shear、bending、cyclic loading／unloading／recovery、residual strain、stress relaxation（若量測）、model fitting 與 uncertainty。
+- **Contact／integration**：skin／leg／rise／two-leg／skirt contact、normal penetration、tangential slip、friction transitions、seam continuity、drag／release recovery、contact state exchange。
+- **Numerical solver**：finite values、stability、energy／residual diagnostics、mesh／timestep sensitivity、convergence、CPU target-model reference consistency、serial／parallel execution consistency。
+- **Renderer／optics**：fiber／yarn reflection、knit／pore coverage、transmission、skin／garment shadow、sRGB／blend/depth states、distance minification、aliasing、fixed-light／camera／background real-sample comparison。
+- **Legacy compatibility**：silk.html ordinary／rise capture repeatability、scene geometry／appearance A/B 及指定 input invariants；不作為新的 physical model ground truth 或強制逐步 trajectory target。
+- **Performance／packaging**：完整 CPU／GPU frame scope、substep、upload、memory、sync、Debug／Release／clean、CSO／UCRT imports、fatal cleanup、device removal 與 shutdown。
 
 未在目標 GPU 上實際執行，不得宣稱通過視覺或效能驗收；CI／WARP 成功也不能取代真實硬體透明排序、shader precision、resource hazard 與效能量測。
 
