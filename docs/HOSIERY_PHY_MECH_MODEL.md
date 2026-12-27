@@ -219,7 +219,7 @@ $$\phi_b(\mathbf x+\delta\mathbf x)\approx\phi_b(\mathbf x)+\nabla\phi_b(\mathbf
 
 $$\mathbf x\leftarrow\mathbf x+\frac{d_c-\phi_b(\mathbf x)}{|\nabla\phi_b(\mathbf x)|^2}\nabla\phi_b(\mathbf x).$$
 
-若 $`\phi_b`$ 是精確 signed-distance function，則 $`|\nabla\phi_b|=1`$，此式退化為沿單位法線移動距離 $`d_c-\phi_b`$。若使用近似 implicit field，不能默認 gradient 長度為一；gradient 接近零、不連續或查詢點跨越高曲率區時，必須拒絕該步或重新求最近點。單次 projection 只是局部修正；多個接觸同時存在時仍須迭代求解，不能假定一次投影已滿足全部 constraints。
+若 $`\phi_b`$ 是精確 signed-distance function，則 $`|\nabla\phi_b|=1`$，此式退化為沿單位法線移動距離 $`d_c-\phi_b`$。若使用近似 implicit field，不能默認 gradient 長度為一；gradient 接近零、不連續或查詢點跨越高曲率區時，必須拒絕該步或重新求最近點。 若該 implicit field 尚未 distance-normalize，其數值不能直接用作實體厚度或碰撞 margin；由此取得的 constraint multiplier 也須按 $`|\nabla\phi_b|`$ 換算後，才能解讀為物理接觸壓力（Pa）。單次 projection 只是局部修正；多個接觸同時存在時仍須迭代求解，不能假定一次投影已滿足全部 constraints。
 
 ### 5.2 Tangential friction
 
