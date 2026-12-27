@@ -12,13 +12,13 @@
 
 建議採分層模型：
 
-1. **材料層：**以 wale／course 為材料方向，建立非線性、正交異向性、可選速率依賴的 membrane constitutive model。
-2. **穿著層：**以人體表面幾何、鬆弛褲襪的參考幾何及穿著邊界條件，求出初始雙軸 pre-strain 與接觸平衡。
-3. **接觸層：**處理 hosiery–body、hosiery–hosiery 及必要的 hosiery–other garment contact，分開 normal contact 與 tangential friction。
-4. **離散層：**使用低解析度 shell／surface mesh 做力學，另以更高解析度 render mesh 插值；collision proxy 不必與 render mesh 共用解析度。
-5. **視覺層：**輸出 deformation gradient、wale/course stretch、surface normal 及可識別的接觸量給 renderer；光學效果由另一份模型處理。
+1. **材料層**：以 wale／course 為材料方向，建立非線性、正交異向性、可選速率依賴的 membrane constitutive model。
+2. **穿著層**：以人體表面幾何、鬆弛褲襪的參考幾何及穿著邊界條件，求出初始雙軸 pre-strain 與接觸平衡。
+3. **接觸層**：處理 hosiery–body、hosiery–hosiery 及必要的 hosiery–other garment contact，分開 normal contact 與 tangential friction。
+4. **離散層**：使用低解析度 shell／surface mesh 做力學，另以更高解析度 render mesh 插值；collision proxy 不必與 render mesh 共用解析度。
+5. **視覺層**：輸出 deformation gradient、wale/course stretch、surface normal 及可識別的接觸量給 renderer；光學效果由另一份模型處理。
 
-**重要限制：**目前沒有本專案目標黑色褲襪的完整 yarn composition、stitch geometry、雙軸 cyclic tensile data、厚度及穿著壓力資料。因此以下是可校準的模型架構，不提供未量測的 Young's modulus、Poisson ratio、friction coefficient、bending stiffness 或壓力值。
+**重要限制**：目前沒有本專案目標黑色褲襪的完整 yarn composition、stitch geometry、雙軸 cyclic tensile data、厚度及穿著壓力資料。因此以下是可校準的模型架構，不提供未量測的 Young's modulus、Poisson ratio、friction coefficient、bending stiffness 或壓力值。
 
 ## 2. 參考構形、變形映射與面內應變
 
@@ -98,7 +98,7 @@ $$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0
 
 要保證該積分泛函在 $`U_m`$ 上為 $`C^1`$，須假設能量密度對 $`\mathbf F`$ 連續可微，並具足以使導數 Nemytskii operator 連續的成長條件；例如 $`|W_m(\mathbf F)|\leq C(1+|\mathbf F|^q)`$ 及 $`|D_{\mathbf F}W_m(\mathbf F)|\leq C(1+|\mathbf F|^{q-1})`$。此處延拓只需在 $`U_m`$ 上滿足上述可微條件，物理上的 rank、trace 與接觸限制仍由 $`\mathcal A_m`$ 及可行集合施加；不可把這些限制集合誤當成整個 Banach space 的開集。$`DE_m[\boldsymbol\chi]`$ 原本是 $`X_m`$ 上的有界線性泛函，弱變分中使用它在 $`V_m`$ 上的 restriction；其方向導數為：
 
-$$DE_m[\boldsymbol{\chi}](\boldsymbol{\eta})=\lim_{h\to 0}\frac{E_m[\boldsymbol{\chi}+h\boldsymbol{\eta}]-E_m[\boldsymbol{\chi}]}{h}.$$
+$$DE_m[\boldsymbol{\chi}]\,(\boldsymbol{\eta})=\lim_{h\to 0}\frac{E_m[\boldsymbol{\chi}+h\boldsymbol{\eta}]-E_m[\boldsymbol{\chi}]}{h}.$$
 
 此處 $`h`$ 為實數，且 $`\boldsymbol\eta\in V_m`$；對固定的 admissible $`\boldsymbol\chi`$，只要求 $`h`$ 充分小，使 $`\boldsymbol\chi+h\boldsymbol\eta\in U_m`$。不要求整條變分路徑都屬於 $`\mathcal A_m`$ 或保持 immersion，因為 rank、接觸與其他 admissibility constraints 通常定義受限制的物理狀態集合；Fréchet derivative 是對開鄰域上的能量延拓求得，再於物理平衡問題中限制可行變分。若能量密度無法延拓至此開鄰域，便須另選適當函數拓撲或明確構造可微延拓，不可將非退化 immersion 集合默認為 $`W^{1,q}`$ 中的開集。下文的 $`\delta E_m`$ 只作為這個 Fréchet derivative 的簡寫，不另代表一個未定義的運算。
 
@@ -108,9 +108,9 @@ $$\mathbf P_s=\frac{\partial W_m}{\partial\mathbf F_s}.$$
 
 它把參考切向量映射成目前方向的膜內力合力，單位為 N/m。由於 $`W_m`$ 實際以 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 表示，對 $`\mathbf F_s`$ 的導數必須經由第 2 節的運動學變數依 chain rule 計算。
 
-由 $`\mathbf F_s(\boldsymbol\chi)`$ 對 $`\boldsymbol\chi`$ 的線性依賴，任一 $`\boldsymbol\eta\in V_m`$ 的變分滿足 $`D\mathbf F_s[\boldsymbol\chi](\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
+由 $`\mathbf F_s(\boldsymbol\chi)`$ 對 $`\boldsymbol\chi`$ 的線性依賴，任一 $`\boldsymbol\eta\in V_m`$ 的變分滿足 $`D\mathbf F_s[\boldsymbol\chi]\,(\boldsymbol\eta)=\nabla_{S_0}\boldsymbol\eta`$。因此 chain rule 給出膜能量泛函的 Fréchet derivative：
 
-$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
+$$DE_m[\boldsymbol\chi]\,(\boldsymbol\eta)=\int_{S_0}\mathbf P_s:\nabla_{S_0}\boldsymbol\eta\,\mathrm dA_0.$$
 
 其中 $`:`$ 表示切平面分量的內積收縮，$`\mathbf P_s=D_{\mathbf F_s}W_m`$。此式是弱式的一階變分，並非單點能量密度本身的變分。若進一步有 $`\mathbf P_s\in H(\mathrm{Div}_{S_0};S_0)`$，即可使用 surface integration by parts：
 
@@ -128,9 +128,9 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。
 
-純 membrane 模型不含 $`E_b`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設曲率能量密度及其成長條件足以使 bending energy 在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+純 membrane 模型不含 $`E_b`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設曲率能量密度及其成長條件足以使 bending energy 在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi]\,(\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
-$$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
+$$DE_b[\boldsymbol\chi]\,(\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
 若 $`\mathbf f_b^0`$ 尚不能表示成普通可積函數，則 $`DE_b`$ 應保留為對偶空間中的弱作用量，不可先假設存在 pointwise bending force density。相應的高階自然邊界條件仍須由所選 shell model 指定。當上述面力密度存在時，參考構形上的強式動量平衡為：
 
@@ -189,23 +189,23 @@ $$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m(\mathbf F_s)+W_b\right)\,\mathrm dA_0
 
 $`E_g`$ 是重力位能；須假設各能量項有限且在所選 admissible neighbourhood 內為 Fréchet differentiable。記 $`D\Pi[\boldsymbol\chi]\in V^*`$ 為其導數，則：
 
-$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=DE_m[\boldsymbol\chi](\boldsymbol\eta)+DE_b[\boldsymbol\chi](\boldsymbol\eta)+DE_g[\boldsymbol\chi](\boldsymbol\eta).$$
+$$D\Pi[\boldsymbol\chi]\,(\boldsymbol\eta)=DE_m[\boldsymbol\chi]\,(\boldsymbol\eta)+DE_b[\boldsymbol\chi]\,(\boldsymbol\eta)+DE_g[\boldsymbol\chi]\,(\boldsymbol\eta).$$
 
 純 membrane 模型取 $`DE_b=0`$。無 active unilateral contact 且沒有其他不等式限制時，局部極小解必須滿足對所有 $`\boldsymbol\eta\in V`$ 的 stationary condition：
 
-$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
+$$D\Pi[\boldsymbol\chi]\,(\boldsymbol\eta)=0.$$
 
 這是必要的一階條件，不是局部極小的充分條件；局部穩定性還須檢查二階變分或其他適當穩定性條件。
 
-有 body non-penetration 時，令 $`G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field；若 collider field $`\phi_b`$ 為 $`C^1`$，則 $`DG[\boldsymbol\chi](\boldsymbol\eta)=\nabla\phi_b(\boldsymbol\chi)\cdot\boldsymbol\eta`$。定義 feasible set $`K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足局部 variational inequality（$`\boldsymbol\zeta`$ 取自 $`\boldsymbol\chi`$ 的一個可行鄰域）：
+有 body non-penetration 時，令 $`G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field；若 collider field $`\phi_b`$ 為 $`C^1`$，則 $`DG[\boldsymbol\chi]\,(\boldsymbol\eta)=\nabla\phi_b(\boldsymbol\chi)\cdot\boldsymbol\eta`$。定義 feasible set $`K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足局部 variational inequality（$`\boldsymbol\zeta`$ 取自 $`\boldsymbol\chi`$ 的一個可行鄰域）：
 
-$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K\cap U(\boldsymbol\chi).$$
+$$D\Pi[\boldsymbol\chi]\,(\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K\cap U(\boldsymbol\chi).$$
 
 只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 $`G`$ 的值域取 $`C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 $`J_s p\,\mathrm dA_0`$，其中 $`p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為；以下 $`J_s p`$ 是在候選平衡態定義的 reference-area multiplier density，在取 $`D\Pi`$ 與 $`DG`$ 時視為固定的 multiplier，不對它再作變分：
 
-$$D\Pi[\boldsymbol\chi](\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi](\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
+$$D\Pi[\boldsymbol\chi]\,(\boldsymbol\eta)-\int_{S_0}J_s p\,DG[\boldsymbol\chi]\,(\boldsymbol\eta)\,\mathrm dA_0=0,\qquad J_s p\geq0,\quad G\geq0,\quad J_s pG=0.$$
 
-此處 $`DG[\boldsymbol\chi](\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；$`J_s`$ 是目前／參考面積比，故 $`J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 $`\int_{S_0}G\,\mathrm d\mu_0=0`$ 表達，不應寫成逐點壓力函數。KKT 是在適當 constraint qualification 下的必要條件，並非單由 $`G\geq0`$ 就自動成立。
+此處 $`DG[\boldsymbol\chi]\,(\boldsymbol\eta)`$ 是 gap mapping 的 Fréchet derivative；$`J_s`$ 是目前／參考面積比，故 $`J_s p`$ 才是參考面積上的 multiplier density。若 multiplier 是 measure，最後三個條件應改以 measure 的非負性及 $`\int_{S_0}G\,\mathrm d\mu_0=0`$ 表達，不應寫成逐點壓力函數。KKT 是在適當 constraint qualification 下的必要條件，並非單由 $`G\geq0`$ 就自動成立。
 
 只有在該解穩定且能量局部極小時，才可稱為局部能量 minimum；非線性模型不應預設全域唯一最小值。若使用非保守摩擦或有載入歷史，則需另外處理 friction state／history，不能只靠這個能量式。
 
@@ -283,20 +283,20 @@ Hosiery–body、左右腿之間的 hosiery–hosiery，以及 hosiery–briefs�
 
 依成本由低至高可採：
 
-1. **Swept radial profiles：**沿腿部高度取多個截面，每個截面保存中心、角度方向與半徑；適合近似大致 star-shaped 的腿部截面，成本低，但對凹陷、複雜 pelvis、腿間接觸與非單值截面有限制。
-2. **Capsule／ellipsoid chain：**以多個重疊 primitive 近似腿部，便於 broad phase；但在 knee、calf、ankle 連接處可能產生不自然的曲率與接觸法線。
-3. **Low-resolution body triangle mesh：**以 BVH 查詢最近三角形並求 contact normal；幾何較通用，但需處理網格品質、法線連續性與更新成本。
-4. **Signed-distance field：**以 3D texture、稀疏 grid 或解析函數儲存距離；查詢快速且可提供平滑法線，但解析度與窄區域細節會限制精度。
+1. **Swept radial profiles**：沿腿部高度取多個截面，每個截面保存中心、角度方向與半徑；適合近似大致 star-shaped 的腿部截面，成本低，但對凹陷、複雜 pelvis、腿間接觸與非單值截面有限制。
+2. **Capsule／ellipsoid chain**：以多個重疊 primitive 近似腿部，便於 broad phase；但在 knee、calf、ankle 連接處可能產生不自然的曲率與接觸法線。
+3. **Low-resolution body triangle mesh**：以 BVH 查詢最近三角形並求 contact normal；幾何較通用，但需處理網格品質、法線連續性與更新成本。
+4. **Signed-distance field**：以 3D texture、稀疏 grid 或解析函數儲存距離；查詢快速且可提供平滑法線，但解析度與窄區域細節會限制精度。
 
 推薦先以 radial profile 作 Android baseline，再以低解析度 body mesh 或 SDF 作 reference comparison。profile collider 應由同一份 body geometry 產生，避免 renderer body surface 與 collision surface 使用不一致的尺寸。
 
 ### 6.2 Hosiery simulation mesh 與 render mesh
 
-- **Simulation mesh：**以 wale/course 拓撲建立低解析度 shell；保留材料方向、鄰接、質量、stretch/shear/bending constraints 及 contact state。
-- **Render mesh：**可比 simulation mesh 更密，透過 material coordinates 插值 simulation displacement；不得把插值後的 vertex count 當成新增物理自由度。
-- **Collision mesh：**可低於 render resolution，但需以三角形內部 contact test 或保守 margin 防止穿透。
-- **Microgeometry：**單絲、紗線毛羽及 stitch-scale detail 不應全部成為動態 collision vertices；它們由 parametric geometry、procedural detail 或 optical model 處理。
-- **LOD：**遠景可降 mesh density，但應保留總體輪廓、局部 stretch field 與 contact silhouette；不能只因遠景看不到細節便移除必要的物理覆蓋。
+- **Simulation mesh**：以 wale/course 拓撲建立低解析度 shell；保留材料方向、鄰接、質量、stretch/shear/bending constraints 及 contact state。
+- **Render mesh**：可比 simulation mesh 更密，透過 material coordinates 插值 simulation displacement；不得把插值後的 vertex count 當成新增物理自由度。
+- **Collision mesh**：可低於 render resolution，但需以三角形內部 contact test 或保守 margin 防止穿透。
+- **Microgeometry**：單絲、紗線毛羽及 stitch-scale detail 不應全部成為動態 collision vertices；它們由 parametric geometry、procedural detail 或 optical model 處理。
+- **LOD**：遠景可降 mesh density，但應保留總體輪廓、局部 stretch field 與 contact silhouette；不能只因遠景看不到細節便移除必要的物理覆蓋。
 
 模擬網格輸出的 $`\mathbf F_s`$、$`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 及 contact state，可作為 renderer 的 derived data。這些量的物理定義必須固定；不可再以未定義的「stretch」scalar 混合幾何面積、拉動距離與視覺亮度。
 
