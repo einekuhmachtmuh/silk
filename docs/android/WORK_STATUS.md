@@ -2771,6 +2771,7 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 兩個 Markdown table 共 16 行（含標題與分隔列），每列維持三欄；程式識別符已用 code spans 標示。
 - §6 的 radiative-transfer 公式及說明仍隸屬有序清單第 2 項，後續第 3、4 項編號連續。
 - main 從本輪起點 `e6b1105961c60e009b207d83629682b299101526` 比對至本輪結果，只有 `docs/HOSIERY_PHY_MODEL.md` 一個檔案變更；兩個 main commits：`1e2c65d79aa66eb294baec5e73ac62018715e00a`、`61eeae370b384cd8b82460c9190dd0f63d1de0c8`。
+- `docs/LAST_WORK_REPORT.md` 本輪完整覆寫 commit：`11fb031e20c0046143a054da93d08384e808af04`。
 
 ### 驗證限制
 - 本輪按 GitHub 官方語法及 repository 靜態規則檢查檔案內容，並以 GitHub API 回讀 commit diff；無法直接檢視 GitHub 網頁最終渲染畫面，因此不宣稱已完成 live-render visual inspection。
