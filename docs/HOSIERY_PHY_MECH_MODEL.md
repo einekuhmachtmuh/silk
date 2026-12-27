@@ -106,7 +106,7 @@ $$W_{\mathrm{local}}=\frac12K_we_w^2+\frac12K_ce_c^2+K_{wc}e_we_c+\frac12K_s\gam
 
 $`K_w`$、$`K_c`$、$`K_{wc}`$、$`K_s`$ 是該狀態附近的 tangent stiffness，單位均為 N/m。這個近似只在其校準鄰域內有效；此局部式另外假設伸長與 shear 的二次交叉項可忽略；若試樣具有顯著 chiral response 或非對稱 plating，應由測試判斷是否須加入伸長–shear coupling。若這個簡化二次能量要在參考點附近穩定，至少須有 $`K_w>0`$、$`K_c>0`$、$`K_s>0`$ 及 $`K_wK_c>K_{wc}^2`$。它不能代替全伸長範圍的非線性曲線，也不能在未檢查穩定性前任意指定係數。
 
-薄膜主要以面內 tension 傳遞載荷。若某主方向出現負的 membrane resultant，純 membrane 模型仍可能形式上保留該壓縮值，但它沒有 out-of-plane bending 自由度，不能預測壓縮如何分岔成皺褶。理想 tension-field limit 將可鬆弛的壓縮主應力釋放為零，並把載荷改由皺褶方向的拉力承擔；有限厚度及紗線彎曲則會保留非零的局部彎曲能與皺褶波長。針織物還可能透過 loop rearrangement、yarn contact／sliding 重新分配壓縮，因此 tension-field 是特定尺度下的近似，不是可直接套用的完整針織本構。若要保留皺褶形狀與有限波長，須使用具有非零 bending regularization 的 shell；若只要大尺度拉力場，才可採 tension-field membrane。[10,11]
+薄膜主要以面內 tension 傳遞載荷。若某主方向出現負的 membrane resultant，純 membrane 模型仍可能形式上保留該壓縮值，但它沒有 out-of-plane bending 自由度，不能預測壓縮如何分岔成皺褶。理想 tension-field limit 將可鬆弛的壓縮主應力釋放為零，並把載荷改由皺褶方向的拉力承擔；有限厚度及紗線彎曲則會保留非零的局部彎曲能與皺褶波長。針織物還可能透過 loop rearrangement、yarn contact／sliding 重新分配壓縮，因此 tension-field 是特定尺度下的近似，不是可直接套用的完整針織本構。若要保留皺褶形狀與有限波長，須使用具有非零 bending regularization 的 shell；若只要大尺度平均拉力場與鬆弛應變，才可採 tension-field membrane。後者以面內鬆弛應變等效 wrinkle，不會給出真實皺褶波長與局部表面形貌；其適用性須依所需輸出尺度判斷。[10,11,12,13]
 
 若需表達彎曲，必須說明 $`W_b`$ 不是由 denier 或 membrane stiffness 自動推出的額外項，而是對 shell 的 through-thickness mechanics 作降階後得到的 effective energy。以 Kirchhoff–Love 型運動學作局部說明：令 $`z`$ 是距參考中面的厚度座標，$`h`$ 是厚度，$`\boldsymbol\varepsilon^0`$ 是中面的面內應變，$`\Delta\mathbf b`$ 是曲率變化；小厚度展開的一階項可寫成 $`\boldsymbol\varepsilon(z)\approx\boldsymbol\varepsilon^0+z\Delta\mathbf b`$，正負號依第二基本形式的定義固定。若厚度內增量三維能量密度在工作點附近可作局部二次近似，並以已消去 transverse stress 的有效面內 tangent stiffness $`\mathbb C(z)`$ 表示，則每單位中面面積的 shell energy 為：
 
@@ -135,7 +135,7 @@ $$X_m=W^{1,q}(S_0;\mathbb R^3),\qquad V_m=\{\boldsymbol\eta\in X_m:\mathrm{Tr}\b
 
 $`\mathrm{Tr}`$ 表示 Sobolev trace operator，$`\mathrm{rank}`$ 表示線性映射的 rank；$`\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分。若沒有位移型邊界條件，則 $`V_m=X_m`$。因 $`q>2`$ 且 $`S_0`$ 為二維有界 Lipschitz 曲面，$`X_m`$ 的元素具有連續代表，因此可逐點表達 body gap constraint。可容許的變形還須滿足 $`\mathrm{rank}\mathbf F_s=2`$ 幾乎處處、能量有限，以及指定的邊界 trace；這些條件定義膜模型的 admissible set $`\mathcal A_m`$，而非所有 $`X_m`$ 元素都自動是可容許變形。
 
-若包含曲率能量 $`W_b`$，變形需具有二階弱導數；相應地改用 $`X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 $`V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 $`X`$、$`V`$、$`\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
+若包含彎曲能量 $`W_b`$ 或 membrane–bending coupling $`W_{mb}`$，變形需具有二階弱導數；相應地改用 $`X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 $`V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 $`X`$、$`V`$、$`\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
 
 先在函數空間 $`X_m`$ 的開鄰域 $`U_m`$ 上，藉由能量密度的 $`C^1`$ 延拓定義膜能量泛函 $`E_m:U_m\to\mathbb R`$；實際可行的變形再限制於 $`\mathcal A_m\subset U_m`$。該延拓在 $`\mathcal A_m`$ 上須與所選物理能量一致；它在 $`U_m\setminus\mathcal A_m`$ 上只用於建立可微泛函，不代表那些點是物理可容許構形：
 
@@ -181,11 +181,11 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。
 
-純 membrane 模型不含 $`E_b`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設曲率能量密度及其成長條件足以使 bending energy 在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi] (\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+純 membrane 模型不含 $`E_b`$。若採 shell，定義補充能量 $`E_b[\boldsymbol\chi]=\int_{S_0}(W_b+W_{mb})\,\mathrm dA_0`$；其中 $`W_{mb}`$ 同時依賴中面伸長與曲率，其變分會同時產生 membrane-like 與 bending-like 貢獻。以下將這些 shell 補充能量的弱變分統一記為 $`DE_b`$，不把 coupling 的導數漏掉或重複計入 $`\mathbf P_s`$。若採 shell，至少需要二階弱導數，故可先取 $`X_b=H^2(S_0;\mathbb R^3)`$ 作為能量空間，並以符合 shell 邊界條件的 trace 子空間作為 $`V_b`$。但 $`H^2`$ 在二維曲面上不保證一階導數連續，因此不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須二擇一：在 $`H^2`$ 拓撲中明確構造與物理能量一致的 $`C^1`$ 延拓；或改選較強的 shell 變分空間，例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並在該拓撲中重新定義 $`X_b`$、$`V_b`$，同時要求 surface metric 有一致正下界。後者由 Sobolev embedding 使一階導數連續，才可在一致非退化條件下取 immersion 的開鄰域。以下 $`U_b`$ 一律指所選 shell 變分空間中的開鄰域；實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設 $`W_b+W_{mb`$ 的能量密度及其成長條件足以使 shell 補充能量在該 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi] (\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
 $$DE_b[\boldsymbol\chi] (\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
-若 $`\mathbf f_b^0`$ 尚不能表示成普通可積函數，則 $`DE_b`$ 應保留為對偶空間中的弱作用量，不可先假設存在 pointwise bending force density。相應的高階自然邊界條件仍須由所選 shell model 指定。當上述面力密度存在時，參考構形上的強式動量平衡為：
+此處 $`\mathbf f_b^0`$ 代表 $`E_b`$（包括 $`W_b`$ 與 $`W_{mb`$）經弱式及合法分部積分後的等效 shell force density；若它尚不能表示成普通可積函數，則 $`DE_b`$ 應保留為對偶空間中的弱作用量，不可先假設存在 pointwise bending force density。相應的高階自然邊界條件仍須由所選 shell model 指定。當上述面力密度存在時，參考構形上的強式動量平衡為：
 
 $$\rho_A^0\ddot{\boldsymbol\chi}=\mathrm{Div}_{S_0}\mathbf P_s+\mathbf f_g^0+\mathbf f_{\mathrm{ext}}^0+\mathbf f_{\mathrm{contact}}^0+\mathbf f_b^0.$$
 
@@ -195,7 +195,7 @@ $$\rho_A^0\ddot{\boldsymbol\chi}=\mathrm{Div}_{S_0}\mathbf P_s+\mathbf f_g^0+\ma
 
 這個方程必須與初始位置、初始速度、邊界條件及接觸條件一起求解。只有在慣性相對於內力與外力足夠小時，才可採 quasi-static balance 並省略左側加速度；不能只因希望計算較快便省略 inertia。
 
-上述耗散勢只描述可由局部 rate law 表示的 viscous contribution。若循環測試顯示 permanent set、stress relaxation、cyclic softening 或不同載入歷史下的回線差異，便須引入 internal variables 及其 evolution law；單一 scalar damping 不能重現這些歷史效應。rate-independent 平衡與能量最小化仍以 $`W_m`$、$`W_b`$ 為儲存能；若載入速率不可忽略，則必須把 $`\mathbf P_s^{\mathrm v}`$ 納入動量平衡，而不能只在視覺上加阻尼。
+上述耗散勢只描述可由局部 rate law 表示的 viscous contribution。若循環測試顯示 permanent set、stress relaxation、cyclic softening 或不同載入歷史下的回線差異，便須引入 internal variables 及其 evolution law；單一 scalar damping 不能重現這些歷史效應。rate-independent 平衡與能量最小化仍以 $`W_m`$、$`W_b`$ 及採用時的 $`W_{mb}`$ 為儲存能；若載入速率不可忽略，則必須把 $`\mathbf P_s^{\mathrm v}`$ 納入動量平衡，而不能只在視覺上加阻尼。
 
 ### 3.3 必要的材料量測
 
@@ -457,6 +457,10 @@ Hosiery–body、左右腿之間的 hosiery–hosiery，以及 hosiery–briefs�
 10. **David J. Steigmann (2008).** “Two-dimensional models for the combined bending and stretching of plates and shells based on three-dimensional linear elasticity.”（以三維線性彈性為基礎、結合板殼彎曲與伸展的二維模型） *International Journal of Engineering Science*, 46(7), 654–676. DOI: [10.1016/j.ijengsci.2008.01.015](https://doi.org/10.1016/j.ijengsci.2008.01.015). [Publisher record](https://www.sciencedirect.com/science/article/pii/S0020722508000256)。由厚度方向的三維能量降階至二維 shell energy，作為 membrane、bending 與 coupling 項來源的理論參考；其材料假設不是針織褲襪本構。
 
 11. **Xiang Yu, Yibin Fu, Hui-Hui Dai (2020).** “A refined dynamic finite-strain shell theory for incompressible hyperelastic materials: equations and two-dimensional shell virtual work principle.”（不可壓縮超彈性材料的精化動態有限應變殼理論：方程與二維殼虛功原理） *Proceedings of the Royal Society A: Mathematical, Physical and Engineering Sciences*, 476(2237), Article 20200031. DOI: [10.1098/rspa.2020.0031](https://doi.org/10.1098/rspa.2020.0031). [Royal Society／PMC record](https://pmc.ncbi.nlm.nih.gov/articles/PMC7277122/)。推導 finite-strain shell equations 與二維 virtual-work principle，作為 surface force／shell balance 的數學參考；研究材料為不可壓縮 hyperelastic continuum，不是 knitted fabric.
+
+12. **H. M. Verhelst, M. Möller, J. H. Den Besten (2025).** “A wrinkling model for general hyperelastic materials based on tension field theory.” *Computer Methods in Applied Mechanics and Engineering*, 441, Article 117955. DOI: [10.1016/j.cma.2025.117955](https://doi.org/10.1016/j.cma.2025.117955). [Publisher record](https://www.sciencedirect.com/science/article/pii/S0045782525002270)。研究將 tension-field formulation 擴展至 finite-strain hyperelastic materials，並比較平均皺褶面與 shell solution；此方法降低自由度，但不取代解析真實 wrinkle geometry 的 shell model。
+
+13. **Takashi Iwasa (2018).** “Experimental verification on wrinkling behavior given by wrinkling analysis using the tension field theory.” *International Journal of Solids and Structures*, 136–137, 1–12. DOI: [10.1016/j.ijsolstr.2017.11.028](https://doi.org/10.1016/j.ijsolstr.2017.11.028). [Publisher record](https://www.sciencedirect.com/science/article/pii/S0020768317305310)。以 shear-loaded membrane 的 photogrammetry measurements 對照 tension-field analysis；其結果指出分析面形對應皺褶平均／中性面而非實際 wrinkle surface，支持不能用此理論預測局部皺褶波長與真實表面細節。
 
 ## 10. 模型結論
 
