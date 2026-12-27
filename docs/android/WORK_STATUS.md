@@ -2777,3 +2777,43 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 本輪按 GitHub 官方語法及 repository 靜態規則檢查檔案內容，並以 GitHub API 回讀 commit diff；無法直接檢視 GitHub 網頁最終渲染畫面，因此不宣稱已完成 live-render visual inspection。
 - 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。既有 compile/debug logs 是 2026-12-26 舊 revision 的證據，不是本輪測試。
 - 僅修改 main Markdown 文件與本 branch 工作紀錄；沒有修改 source/header、GLSL/SPIR-V、build scripts/checker、tests source/log、runtime assets 或 ref binary files。
+
+
+## 82. 2026-12-27 Split hosiery optical and mechanical models on main
+
+### Scope and source audit
+
+- Followed docs/WORK_PROMPT.txt; read the prior docs/LAST_WORK_REPORT.md, current docs/android/WORK_STATUS.md, tests/compile.log (78 lines) and tests/debug.log (429 lines) before changes.
+- Also read the Android hosiery physics roadmap, denier/rendering research, GitHub Markdown/LaTeX rules, relevant implementation-plan/detail sections and docs/android/legacy/SILK_REF.md sections covering stocking drag, collision, strain and skirt drape.
+- ref/ contains two hosiery images, TEXTURES_SEARCH.md and morooka1999.pdf. The PDF is a pantyhose optical-reflection study, not a mechanical constitutive reference; it was not used as mechanical evidence. No reference binary was changed.
+- Audited main/silk.html at blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57. Main HTML defaults are fabric.denier=20 and elastic=65; native Android scope's 120D is a separate fixed target. They must not be conflated.
+
+### Main branch changes
+
+- Renamed docs/HOSIERY_PHY_MODEL.md to docs/HOSIERY_PHY_OPTICS_MODEL.md; changed its title and added an explicit warning that it covers optical appearance only, not material mechanics or garment dynamics.
+- Added docs/HOSIERY_PHY_MECH_MODEL.md, separating finite surface kinematics, wale/course stretch and shear, orthotropic nonlinear membrane energy, local shell bending energy, areal inertia, rate dependence/hysteresis, dressing pre-strain, boundary conditions, contact pressure, unilateral contact, friction, self-/cross-leg collision, collision proxies and render/simulation mesh separation.
+- Added a source audit of the existing silk.html hosiery patch solver, radial body collider, face correction, visual strain proxy, contact-skin relief, pose deformation and skirt-only PBD drape. The document explicitly distinguishes heuristic/visual state from calibrated stress or strain.
+- Added six peer-reviewed journal references, with original English titles, Traditional-Chinese translations, bibliographic details and DOI/publisher links. The papers' sample/material limitations are stated; no paper's coefficients are transferred to the target hosiery.
+- The new model does not assign unmeasured material constants. It states that 120D is yarn linear density and that elastic=65 is not a constitutive coefficient.
+- Main silk.html and all runtime/source/build/test assets remain unchanged.
+
+### Main commits and read-back
+
+- 8c4ac2bfedc43f86c95a7fe0fbfb18b455245df7: initial atomic optical/mechanical document split and rename.
+- An intermediate document patch was found by GitHub API read-back to have duplicated content; it was superseded rather than treated as valid.
+- 7b74d9e3942bc0568086274c297011003bfe5c8c: final corrected main HEAD. Final mechanics document blob 1a008e788bd531b1c98ba44e5d12ecbff4edf7c3; optics document blob 81d84cd65fe87c77b5383a0703355ee39398c7d2.
+- Verified old docs/HOSIERY_PHY_MODEL.md returns NOT_FOUND; both new paths resolve on main. silk.html remains at its original blob SHA.
+
+### Static document checks
+
+- Final mechanics document: 280 lines, 15 single-line display-math blocks, 79 inline math spans, no \operatorname; every display formula has blank lines before and after.
+- The optical document retains its original body apart from the new filename/title and scope notice.
+- Local cross-link filenames resolve to the two new main-branch documents.
+- Static source/Markdown inspection only. GitHub's final rendered page was not visually inspected in a browser.
+
+### Verification limits
+
+- No material sample, biaxial tensile data, bending test, leg-form pressure measurement or calibrated contact/friction data was available; the new file is a research model and implementation review, not a calibrated material specification.
+- No build, host regression, SPIR-V validation, APK audit, install, Android device test, screenshot comparison or performance test was run.
+- Existing compile/debug logs were read but not modified; they are historical evidence, not this task's verification.
+- No source/header, shader, runtime asset, build script/checker, test source/log or ref/ binary was modified.
