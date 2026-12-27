@@ -98,7 +98,9 @@ $$\mathbf N_s=\frac{1}{J_s}\mathbf P_s\mathbf F_s^{T}.$$
 
 $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位仍為 N/m；它也不是三維 Cauchy stress（Pa）。後續曲率壓力式使用的是目前構形的 $`\mathbf N_s`$，不是直接把 $`\mathbf P_s`$ 的分量代入。
 
-令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。若採 shell，令 $`\mathbf f_b^0`$ 為 bending energy 變分所產生的等效面力；純 membrane 模型令其為零。
+令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。
+
+若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。若採 shell，令 $`\mathbf f_b^0`$ 為 bending energy 變分所產生的等效面力；純 membrane 模型令其為零。
 
 其符號定義為：
 
@@ -203,7 +205,11 @@ $$g\geq0,\qquad p\geq0,\qquad pg=0.$$
 
 這代表布料未接觸時沒有法向壓力；接觸時 gap 為零且允許有非負壓力。$`p`$ 是 contact constraint 的反力，不是另外指定的材料常數。離散實作可用 penalty、augmented Lagrangian 或 constraint projection，但必須分清楚這些是求解方法，不是材料本構。
 
-對 penetration correction，若 $`\phi_b`$ 可微且其 gradient 非零，沿 gradient 做一次 Newton normal projection 為： 對位置作一階線性化，$`\phi_b(\mathbf x+\delta\mathbf x)\approx\phi_b(\mathbf x)+\nabla\phi_b\cdot\delta\mathbf x`$；令修正方向平行於 gradient，並要求修正後落在 $`\phi_b=d_c`$，即可解出下式。
+對 penetration correction，若 $`\phi_b`$ 可微且其 gradient 非零，令位置修正沿 gradient，並先作一階線性化：
+
+$$\phi_b(\mathbf x+\delta\mathbf x)\approx\phi_b(\mathbf x)+\nabla\phi_b(\mathbf x)\cdot\delta\mathbf x.$$
+
+令修正後滿足 $`\phi_b(\mathbf x+\delta\mathbf x)=d_c`$，將 $`\delta\mathbf x`$ 設為 gradient 的 scalar multiple 並解之，即得到 Newton normal step：
 
 $$\mathbf x\leftarrow\mathbf x+\frac{d_c-\phi_b(\mathbf x)}{|\nabla\phi_b(\mathbf x)|^2}\nabla\phi_b(\mathbf x).$$
 
