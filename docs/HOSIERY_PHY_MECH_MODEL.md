@@ -90,7 +90,7 @@ $`\Gamma_D`$ 是施加 Dirichlet garment boundary condition 的邊界部分；�
 
 若包含曲率能量 $`W_b`$，變形需具有二階弱導數；相應地改用 $`X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 $`V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 $`X`$、$`V`$、$`\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
 
-將總膜能量定義為泛函 $`E_m:\mathcal A_m\to\mathbb R`$：
+先在開鄰域 $`U_m`$ 上定義膜能量泛函 $`E_m:U_m\to\mathbb R`$；實際可行的變形再限制於 $`\mathcal A_m\subset U_m`$：
 
 $$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$$
 
@@ -124,7 +124,7 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。
 
-若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。純 membrane 模型不含 $`E_b`$。若採 shell，先將 bending energy 定義為 $`C^1`$ 泛函 $`E_b:\mathcal A_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。純 membrane 模型不含 $`E_b`$。若採 shell，並限制在 immersion 且 surface metric 非退化的 admissible neighbourhood，假設曲率能量密度及其成長條件使 bending energy 成為 $`C^1`$ 泛函 $`E_b:U_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
 $$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
@@ -195,7 +195,7 @@ $$D\Pi[\boldsymbol\chi](\boldsymbol\eta)=0.$$
 
 有 body non-penetration 時，令 $`G(\boldsymbol\chi)`$ 為第 5.1 節定義的 gap field；若 collider field $`\phi_b`$ 為 $`C^1`$，則 $`DG[\boldsymbol\chi](\boldsymbol\eta)=\nabla\phi_b(\boldsymbol\chi)\cdot\boldsymbol\eta`$。定義 feasible set $`K=\{\boldsymbol\chi\in\mathcal A:G(\boldsymbol\chi)\geq0\text{ on }S_0\}`$。不先假設 multiplier 存在，受約束局部極小解首先須滿足局部 variational inequality（$`\boldsymbol\zeta`$ 取自 $`\boldsymbol\chi`$ 的一個可行鄰域）：
 
-$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K.$$
+$$D\Pi[\boldsymbol\chi](\boldsymbol\zeta-\boldsymbol\chi)\geq0,\qquad\text{for all }\boldsymbol\zeta\in K\cap U(\boldsymbol\chi).$$
 
 只有在 gap mapping 的 differentiability 與適當 constraint qualification 成立時，才能進一步引入 KKT multiplier。對 $`G`$ 的值域取 $`C(S_0)`$ 時，其連續對偶可由有限 signed Radon measures 表示；非負 multiplier 因而一般先是非負 measure，而不必然有普通壓力函數。若額外 regularity 保證 multiplier 對參考面積絕對連續，才可寫成 $`J_s p\,\mathrm dA_0`$，其中 $`p`$ 是目前面積上的非負 contact pressure。此時 KKT stationarity 與 complementarity 為：
 
