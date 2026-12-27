@@ -2929,3 +2929,39 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 中間曾有一次 JavaScript replacement 將 $` delimiter 誤作 replacement token，導致暫時性文件膨脹；GitHub API read-back 即時發現後，已從乾淨起始 blob 重建並重新更新。中間損壞版不作為最終成果；最終 API read-back 與 compare diff 已確認淨變更只有上述兩處修正。
 - GitHub 官方 Markdown 頁面的數學表達式、表格及基本格式規則已核對；但本次 GitHub page fetch 對最終 blob 回傳 inaccessible/internal error，故沒有瀏覽器目視渲染驗證，不能宣稱 live rendered page PASS。
 - 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試；此工作只修改 Markdown 文件及工作紀錄。
+
+## 86. 2026-12-27 HOSIERY_PHY_MECH_MODEL 嚴格模型與 Markdown／LaTeX 查核
+
+### 依據、分支及修改範圍
+
+- 依 native-armv8-dev/docs/WORK_PROMPT.txt（blob bd5e9bbde0ed3d4c3cac402145f98a5948e7f345）及上一份 LAST_WORK_REPORT、WORK_STATUS、tests/compile.log、tests/debug.log 工作；工作文件依既有 branch policy 維持 main 目標文件、native-armv8-dev 工作紀錄。
+- 完整對照 native-armv8-dev/docs/android/HOSIERY_PHYSICS_ROADMAP.md（blob 81d3da94bcb1f0fcf5668e6eb2ff9f8062dcdbc2）及 docs/android/HOSIERY_DENIER_AND_RENDERING.md（blob 3e8249fe183352525fc939a06ce44c44d60c253e）；兩者均要求區分物理模型與 legacy HTML heuristic、120D 僅為 yarn linear density、elastic 65 不可當作 constitutive coefficient，且未有量測時不得宣稱已校準。
+- 原始 main 模型基準為 2026-12-27 截圖提交後的 HEAD（base 60145ad0d601bb9657e5fe2e366c516fa4ba9f89）；最終 main commit 為 93f0594ac2cc967059ecea91b5dfd7469259492e，blob 8b735d28e2e07576bfbd44abbf28cd33f55ba6ab。與該基準比較，唯一變更檔案為 docs/HOSIERY_PHY_MECH_MODEL.md，7 additions／5 deletions。
+- docs/GITHUB_MARKDOWN_LATEX_RULES.txt 僅存在於 native-armv8-dev，本輪在該 branch 修改；最終 commit 176d21d022555a135d11e3fc0dddee23754f8a37，blob be6bdde1f66d62bce9bc297fabcecc071124198d。
+
+### 模型內容查核與修正
+
+- 對照 physics roadmap、denier/rendering 文件及 main silk.html（blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）。模型維持 10 個主章節、mechanics／optics 分工、120D／elastic 65 的正確解讀，且未新增未量測的材料常數；第 7 節 legacy solver／PBD／contact heuristic 的界線未改變。
+- 修正 §3.2.1 的變分域敘述：將開鄰域上的 C1 energy extension 與物理 admissible set（rank、trace、contact 等限制）分開；Frechet derivative 由開鄰域上的延拓定義，再限制至 virtual displacement space。變分路徑只需留在 extension domain，不再錯誤要求每一點均須屬 admissible set 或保持 immersion。
+- 進一步澄清 shell 的 H2 regularity 不會自動使 immersion／metric non-degeneracy set 成為 H2-open；若採較強 W2p（p>2）拓撲，須一致非退化並同步重定義 Xb/Vb；否則須明確構造 H2-open C1 extension。
+- 明定 Wb 是每單位 reference area 的 bending energy density，與總勢能積分 dA0 一致；若採 current-area density，換算時須乘 Js。
+- 修正截圖標示的 Fréchet directional-derivative 公式，將 boldsymbol 參數明確加括號，並將 h→0 寫為 h→ 0；未改動原有章節順序及 10 個 H2 主章節。
+
+### 截圖問題的判讀
+
+- md_form_error1.png 的清單源碼為標準有序清單，項目採一致編號、縮排，前後有空行，粗體 ** delimiters 成對。截圖同時可見 1. 與 ** 標記，較符合 raw/source view；這些標記在原始碼中可見本身不是 Markdown parser error。未取得該截圖所對應的 GitHub rendered preview，故不把它宣稱為已確認的渲染缺陷，也沒有為消除 source marker 而破壞有效清單。
+- Latex_form_error1.png 指向 §3.2.1 的方向導數行。已作穩健的參數分組與空格修正；但因 GitHub rendered page fetch 不可用，不能確認其最初失敗是由未加括號的 boldsymbol、parser context 或檢視模式所致，亦不能宣稱 live rendering 已通過。
+
+### Markdown／LaTeX 規則更新與靜態驗證
+
+- 在 GITHUB_MARKDOWN_LATEX_RULES.txt 新增第九節：區分 raw/source view 與 rendered preview；規定清單 marker／縮排／空行及 emphasis 配對；display math 不放入 list/table/blockquote/code context；新增／修改的 boldsymbol 使用明確參數分組；單一公式異常先隔離最小 TeX source。
+- 最終 main 模型 384 行；heading count 為 H1=1、H2=10、H3=18、H4=1；33 個 display-math blocks 均完整位於單行，前後有空行；inline-math delimiters 數量相等且逐行配對；無 fenced code block、tab 或 operatorname。
+- 原有 Markdown table 為 12 行、每列三欄；§1 五項清單維持一致有序清單語法。兩個相對連結仍解析至 main 上存在的 HOSIERY_PHY_OPTICS_MODEL.md 與 silk.html。
+- main 最終 commit 與基準比較僅改動 HOSIERY_PHY_MECH_MODEL.md；沒有改動 screenshots、silk.html、source、shader、runtime、build 或 tests。
+
+### 驗證限制
+
+- 已由 GitHub API 回讀兩個修改檔案並執行 delimiter／heading／table／link-source 靜態檢查；無法取得 GitHub 最終 rendered page，因此未完成瀏覽器視覺渲染驗證。
+- tests/compile.log（78 行）及 tests/debug.log（429 行）皆屬 source revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的既有 Android build／device 記錄；兩者未修改，不是本輪文件驗證證據。
+- 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試；本輪僅為物理模型文件與 Markdown／LaTeX 規則文件的查核與修正。
+
