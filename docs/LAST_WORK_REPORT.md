@@ -1,68 +1,129 @@
-# LAST_WORK_REPORT
+# LAST_WORK_REPORT — 2026-12-27
 
-## 1. 工作範圍與分支
+## 1. 任務與執行範圍
 
-- 日期：2026-12-27。
-- 依據：docs/WORK_PROMPT.txt（native-armv8-dev，blob bd5e9bbde0ed3d4c3cac402145f98a5948e7f345）與 docs/GITHUB_MARKDOWN_LATEX_RULES.txt（native-armv8-dev，blob 8192623cc34f3ade743a52ab571293140bd4ad75）。
-- 依工作指引先讀取上一份工作報告、docs/android/WORK_STATUS.md、tests/compile.log、tests/debug.log；這兩份 log 未修改，也沒有當成這次物理或 renderer 驗證的證據。
-- 目標文件：main/docs/HOSIERY_PHY_OPTICS_MODEL.md。工作紀錄維持在 native-armv8-dev；未把工作報告寫入 main。
+完成本輪文件工作：
 
-## 2. 提交與影響範圍
+1. 在 native-armv8-dev 的 docs/GITHUB_MARKDOWN_LATEX_RULES.txt 增補 LaTeX source 與 GitHub Markdown parser 衝突規則。
+2. 依規則重整 main 的 docs/HOSIERY_PHY_OPTICS_MODEL.md，將 isotropic monochromatic Maxwell 部分改成 anisotropic monochromatic field model，並重寫材料、紗線、針織、偏振、pixel、光譜與校準各節。
+3. 檢查段落間的物理依賴、引用 metadata、分支差異及文件 source-level 格式。
 
-main 起始 HEAD 為 4a86c271d974031401a0fbd299f2591e907b2226。最終 main commit：
+沒有修改 renderer、shader、source code、assets、mechanics model、build 設定或 tests。
 
-- 首輪修訂：6280c6a3205f78f3e65810eccf606aed05014ea8
-- 最終修正：40bc27035fdc76c4378cc7e20344392f5b41900b
-- 最終目標 blob：0f0a00588a862cae966479b1891cc3a617d455d7
+## 2. 分支、commit 與檔案範圍
 
-GitHub compare 起始與最終 commit 的結果只有一個 changed file：docs/HOSIERY_PHY_OPTICS_MODEL.md，兩個 commit 合計 63 additions／37 deletions。沒有修改 silk.html、HOSIERY_PHY_MECH_MODEL.md、shader、source、assets、build scripts 或 tests。讀取並核實 optics／mechanics 文件互相連結仍有效，兩文件的範圍分工沒有改變。
+### main
 
-## 3. 物理核對與修訂內容
+- 起始 revision：40bc27035fdc76c4378cc7e20344392f5b41900b
+- 最終 revision：ec072aa790ad49bbbcd153b96223abee31f71ace
+- 最終模型 blob：6e9368e8334b5eb6f92eb873c8fbaeb297b5c4a0
+- Compare 結果：9 commits ahead、0 behind；唯一變更檔案為 docs/HOSIERY_PHY_OPTICS_MODEL.md，282 additions、144 deletions。
+- 最終文件：437 lines、35,472 characters；H1/H2/H3/H4 = 1/11/12/0。
 
-1. **複數介電響應與 bulk absorption**：從線性 polarization／complex susceptibility 連到 complex permittivity 和 complex refractive index；以指定時間因子從波振幅衰減平方導出單纖維材料吸收係數。分清纖維本體 mu_a,f、有限纖維的吸收截面及紗束 homogenized transport coefficient。
-2. **Fresnel transmission**：由 Maxwell tangential boundary conditions 推導 s-polarization Fresnel amplitude coefficients；由 time-averaged Poynting flux 法向分量推導功率透射率，明示 |t_s|² 一般不等於透射功率率，以及局部平面、非磁性、入射側無吸收等條件。
-3. **Fiber-to-yarn homogenization**：區分三維 cross-section、per-unit-length cross-section 與 yarn bulk coefficient 的定義與單位；以纖維中心線長度密度及方向分布推導有效吸收／散射係數。明示密集紗束的 near-field coupling、packing correlation、纖維接觸可能破壞 independent-scattering 近似。
-4. **雙側 BSDF／BTDF**：由入射微分光譜功率導出雙側 radiance equation，限定 elastic scattering 及 polarization-averaged convention，指出跨不同介質時的 BTDF Jacobian／折射率因子不能混用。
-5. **Pixel footprint**：將開孔與紗線覆蓋區分為互斥子區域，從 weighted radiance integral 得到 pixel 混合等式；補上子區 weighted mean 及零開孔／全開孔時的邊界條件。說明開孔比例依 view、變形、遮蔽及 pixel filter 改變，不等同 denier 或靜態 UV alpha。
-6. **Passivity／reciprocity**：從出射 hemispherical power 推導反射＋透射能量比例不大於入射能量；正確區分兩個傳輸方向的 BTDF kernels，分開被動性與互易性假設。
-7. **變形幾何與光學方向**：由 surface deformation gradient 的 right Cauchy–Green metric 推出 wale/course stretches 及當前夾角；澄清面積倍率不等於孔隙率或紗線直徑／厚度變化；強化「先更新 loop geometry、再求 view-ray visibility、最後 pixel integration」的邏輯。
-8. **Radiative transfer**：補上方向分布與方向相關 RTE，說明 out-scattering 與 in-scattering 項來源及 phase-function normalization；將纖維到紗束的係數聚合假設明列，不能將 RTE 當成相干 Maxwell solver。
-9. **CIE／顯示輸出**：分開絕對 photopic luminance 與共同 reference-white 相對 normalization；說明光譜密度積分步長和 XYZ → linear RGB → tone mapping／display encoding 的次序。
-10. **Implementation audit**：將 yarn transport aggregation 與 yarn shading aggregation 分開；說明 integrating sphere 只取得 hemispherical quantity，不單獨提供完整角度 lobe。更新 main silk.html 現況表中的 alpha／heuristic 限制，沒有把目前 shader 公式描述成已校準物理材質。
+### native-armv8-dev
 
-## 4. 研究來源核對
+- docs/GITHUB_MARKDOWN_LATEX_RULES.txt 最終內容 blob：852e0cbc6c8f84d20097aa7d54cab83a4efef40b。最後修正文句中的 LaTeX command examples，均為單一反斜線。
+- docs/android/WORK_STATUS.md 已追加第 91 節；最終內容 blob：32cf57c9f090951b6dd7fc4abb8599f33cd4dcde。
+- 本報告將依工作提示完整覆寫，不保留上一輪報告內容作為本輪工作結果。
 
-各研究題名、作者、期刊資訊及 DOI 已按 publisher／學術資料庫頁面核對；期刊同儕審查制度另查核官方期刊政策。沒有新增長段直接引文。
+main 的 compare 已確認只有光學模型文件被修改；native-armv8-dev 的文件紀錄不改變 main 的變更範圍。
 
-1. Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka (1999), “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” Textile Research Journal, 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111. Publisher: https://journals.sagepub.com/doi/10.1177/004051759906900111. SAGE peer-review policy: https://journals.sagepub.com/author-instructions/trj. SAGE 指引明列 double-anonymized review，並規定一般稿件需兩份獨立審查才可進入 revise／accept 決策（Letters to the Editor 例外）。本次 publisher page 的直接 open 失敗，但搜尋到的 SAGE publisher metadata／abstract 顯示作者、題名、卷期頁碼及研究摘要；未讀取全文或圖表。
-2. Jun Yamada, Yasuo Kurosaki (1993), “Radiation Transfer in Fibrous Media with Large Size Parameters,” Transactions of the Japan Society of Mechanical Engineers Series B, 59(566), 3187–3194. DOI: https://doi.org/10.1299/kikaib.59.3187. J-STAGE article: https://www.jstage.jst.go.jp/article/kikaib1979/59/566/59_566_3187/_article/-char/en. 期刊 peer-review 標示: https://www.jstage.jst.go.jp/browse/kikaib/_pubinfo. Article page 核對作者／年份／卷期／頁碼及摘要；J-STAGE journal information 明確標示 JOURNAL PEER REVIEWED。
-3. Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo (2017), “An Appearance Model for Textile Fibers,” Computer Graphics Forum, 36(4), 35–45. DOI: https://doi.org/10.1111/cgf.13222. Wiley: https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222.
-4. Junqiu Zhu, Zahra Montazeri, Julien Aubry, Ling-Qi Yan, Andrea Weidlich (2023), “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” Computer Graphics Forum, 42(4), e14894. DOI: https://doi.org/10.1111/cgf.14894. Wiley: https://onlinelibrary.wiley.com/doi/full/10.1111/cgf.14894. Eurographics record: https://diglib.eg.org/items/9d4215f2-6395-4679-a411-bc81df88ab24.
-5. Apoorv Khattar, Jean-Marie Aubry, Ling-Qi Yan, Zahra Montazeri (2026), “A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics,” Computer Graphics Forum, 45(2), e70356. DOI: https://doi.org/10.1111/cgf.70356. Eurographics record: https://diglib.eg.org/items/0be71589-7d03-4135-b6e3-359634627d99.
-6. CIE (2019), “Colour-matching functions of CIE 1931 standard colorimetric observer,” DOI: https://doi.org/10.25039/CIE.DS.xvudnb9b. Official dataset: https://www.cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer. CIE dataset identifies 2° observer and 1 nm wavelength steps; this is an official data source, not a journal paper.
-7. Peer-review process for references 3–5: Eurographics, https://www.eg.org/wp/eurographics-publications/cgf/computer-graphics-forum-faq/review-and-decision/; Wiley CGF author guidelines: https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html. Eurographics explains AE assignment, external reviewers’ evaluation and recommendations, followed by editorial decision.
+## 3. LaTeX／Markdown 安全規則
 
-The repository path ref/morooka1999.pdf exists, but its PDF pages and figures were not parsed in this task. No numeric data or visual conclusion was inferred from that file. The Morooka bibliographic record and abstract were checked against the publisher metadata as stated above.
+新增第九節，將下列條件列為 repository source-safety convention：
 
-## 5. Markdown／LaTeX 靜態檢查
+- 公式內不得以 Unicode 裝飾性角括號作公式外框，包括 ⟪...⟫、⟨...⟩、〈...〉。若數學意義確實需要角括號，使用 LaTeX 的 \langle 與 \rangle。
+- 避免公式 source 形成 GFM／CommonMark 可識別的原始 Markdown 片段，尤其是 ](、表格數學式中的 raw |、Markdown emphasis 標記 **／__ 及巢狀反引號。
+- 明確說明花括號、上／下標及 LaTeX 反斜線命令本身不構成禁用符號；應由正確 math delimiter 包住。
+- 明確區分 GitHub 官方規格與專案額外約束：GitHub Docs 說明支援的 inline／display math delimiter 及 MathJax，但沒有提供完整 Unicode forbidden-character list。因此本 repository 禁止裝飾括號外框，不應描述成 GitHub 官方逐字列出的禁令。
 
-對最終 main blob 重新讀回後，結果如下：
+官方來源：GitHub Docs, “Writing mathematical expressions”
+https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
 
-- 299 lines；H1/H2/H3/H4 = 1/11/12/0；原有 11 個 H2 主章節標題與順序保留。
-- 20 display-math blocks；每個 block 均位於單一實體行，且前後留空行。
-- 129 個 repository inline-math delimiters，開啟／關閉數相等；所有數學式的 TeX curly braces 平衡。
-- 無 heading gap、display-math delimiter mismatch、數學內容 raw ]( 連結衝突或 operatorname。
-- 16 個 HTTPS Markdown links；main 文件 read-back 與提交內容逐字一致。
+## 4. 各向異性光學模型重整
 
-這些是 source-level 靜態檢查，不等同於 TeX engine 編譯或 GitHub production renderer 的目視驗收。
+### 4.1 物理層級的區分
 
-## 6. 工作紀錄
+將褲襪方向性拆成三種來源，避免把整件針織物當成均勻 anisotropic bulk：
 
-- 已將本輪紀錄追加至 native-armv8-dev 的 docs/android/WORK_STATUS.md 第 90 節。
-- 本報告依工作指引完整覆寫 docs/LAST_WORK_REPORT.md，不沿用上一輪 mechanics 任務報告作為本輪結果。
+1. 纖維材料本徵光學異向性：聚合物鏈段／結晶取向及染色狀態影響複數介電張量。
+2. 纖維與紗線結構異向性：filament packing、紗線捻度、包覆、截面及纖維方向分布控制散射與遮蔽。
+3. 針織拓樸異向性：wale/course、loop geometry、孔隙及變形控制 view-dependent visibility。
 
-## 7. 限制與未執行項目
+介電張量只描述適當 homogenization 尺度的局部材料響應，不會自動描述線圈孔隙或紗線接觸。
 
-- 沒有目標絲襪的複數折射率／吸收光譜、fiber cross-section、yarn packing／方向分布、針織 loop geometry、伸長狀態或角度解析 BRDF／BTDF 實測；因此文件仍是研究模型與校準方案，不是已校準材料規格。
-- 未執行 Maxwell numerical simulation、TeX engine、GitHub live rendered-page visual check、renderer build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
-- tests/compile.log 與 tests/debug.log 已按指引讀取，但屬先前 source revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的歷史 build/device 記錄，未修改，也不是本輪 PASS 證據。
+### 4.2 Maxwell／偏振推導
+
+- 採 e^{-iωt} convention、線性／局部／均勻／非磁性／無源假設，使用複數相對介電張量 ε_ij(ω)。
+- 以 Levi-Civita component sums 寫出 Maxwell curl equations；代入複數平面波後消去 H，導出 wave equation 的逐分量形式。
+- 將三條齊次場分量方程的非零解條件展開成六項 scalar polynomial，未使用 matrix 或 determinant notation。
+- 說明 Gauss constraint 是 k·D=0；一般 anisotropic dielectric 不能預設 E 與 k 正交。
+- 以主軸例子導出兩個 eigenmodes 的複數波數；補充 outgoing／decaying branch selection、mode degeneracy、相干模式疊加及干涉。
+- 由 polarization current 推導吸收功率密度 q_abs = (ωε0/2) E*ηE，其中 η 是介電張量的 Hermitian dissipative part；對被動介質要求 positive semidefinite。
+- 只對單一均勻 eigenmode 定義 α_m=2 Im(q_m)；不再將各向同性 scalar Beer–Lambert law 當成任意偏振總場的普遍結果。
+
+### 4.3 Interface、transport 與 rendering
+
+- anisotropic interface 以切向 E／H continuity、切向相位匹配及兩個透射 eigenmodes 建立四條 scalar boundary equations；反射／透射功率以總場 Poynting flux 求得。
+- fiber cross-section、per-unit-length cross-section、effective yarn extinction coefficients 分別定義並維持量綱一致。
+- BSDF／BTDF 由 scalar form 擴充到 Stokes components 與 Mueller kernel elements 的明確求和；說明只有在指定偏振平均與 detector condition 下才可降階成 scalar radiance。
+- 加入兩側 cosine-weighted hemispherical flux passivity bound，分清 passivity 與 reciprocity。
+- 以 deformation gradient 更新 wale/course tangent、正交化 local optical frame 及介電張量座標；明示 polymer optical principal axes 未必與 wale/course 對齊，strain-optic response 必須量測。
+- 更新 pixel footprint weighted partition、方向分布纖維 homogenization 及 anisotropic RTE；對 independent-scattering、coherence averaging、near-field coupling 等前提逐項加上限制。
+- 更新 CIE XYZ、光譜 basis、離線 lookup／執行期 rendering pipeline、校準方案與 denier 限制。
+- silk.html audit 保留現有 knitDetail、fiberRetention、openCoverage、stripReflection、yarnShadows 的真實 source 說明，並明確區分 shader heuristic 與未實作的 Maxwell／polarization solver。
+
+## 5. 引用核對
+
+新增四篇經同行評審的光學／材料論文，並在模型 references [7]–[10] 記錄 title、authors、journal、pages／article number、DOI 與 URL：
+
+7. B. K. P. Scaife、J. K. Vij (2005), “Propagation of an electromagnetic wave in an absorbing anisotropic medium and infrared transmission spectroscopy of liquid crystals,” The Journal of Chemical Physics 122(17), 174901, DOI 10.1063/1.1874833.
+   - Bibliographic record: https://pubmed.ncbi.nlm.nih.gov/15910063/
+   - AIP JCP editorial policy／refereeing: https://pubs.aip.org/aip/jcp/pages/policies
+
+8. J. M. Diñeiro、M. Berrogui、S. Alfonso、C. Alberdi、B. Hernández、C. Sáenz (2007), “Complex unitary vectors for the direction of propagation and for the polarization of electromagnetic waves in uniaxial and absorbing dielectric media,” Journal of the Optical Society of America A 24(6), 1767–1775, DOI 10.1364/JOSAA.24.001767.
+   - Optica publisher record: https://opg.optica.org/josaa/abstract.cfm?uri=josaa-24-6-1767
+   - JOSA A peer-reviewed journal information: https://opg.optica.org/content/journal/about/item/josaa/about
+
+9. Afaf M. Ali (2019), “The impact of processing conditions on the structural and optical properties of the as-spun polyamides fibers,” Microscopy Research and Technique 82(11), 1922–1927, DOI 10.1002/jemt.23360.
+   - Wiley publisher record: https://onlinelibrary.wiley.com/doi/abs/10.1002/jemt.23360
+   - PubMed record: https://pubmed.ncbi.nlm.nih.gov/31407835/
+   - Wiley peer-review guideline: https://analyticalsciencejournals.onlinelibrary.wiley.com/hub/journal/10970029/homepage/forauthors.html
+
+10. Chris Sturm、Marius Grundmann (2025), “Propagation of Electromagnetic Waves in Optically Anisotropic Materials: Polarization and Intensity Behavior,” physica status solidi (RRL) – Rapid Research Letters 19(11), 2400402, DOI 10.1002/pssr.202400402.
+    - Wiley publisher record: https://onlinelibrary.wiley.com/doi/10.1002/pssr.202400402
+    - Wiley RRL peer-review policy: https://onlinelibrary.wiley.com/page/journal/18626270/homepage/author-guidelines
+
+本輪另覆核原 bibliography 的重要 metadata：
+- Morooka et al. 1999, Textile Research Journal 69(1), 68–74, DOI 10.1177/004051759906900111；publisher record 確認題名、作者及研究為褲襪腿部細針織布角度反射量測：https://journals.sagepub.com/doi/10.1177/004051759906900111
+- Yamada & Kurosaki 1993, Transactions of the Japan Society of Mechanical Engineers Series B 59(566), 3187–3194, DOI 10.1299/kikaib.59.3187；J-STAGE 同時標示期刊 peer-reviewed 並記錄 size parameter >50 與 absorption index >0.1 是該研究近似模型的適用條件：https://www.jstage.jst.go.jp/article/kikaib1979/59/566/59_566_3187/_article/-char/en
+- Aliaga et al. 2017, Computer Graphics Forum 36(4), 35–45, DOI 10.1111/cgf.13222；publisher record：https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222
+- Zhu et al. 2023, Computer Graphics Forum 42(4), e14894, DOI 10.1111/cgf.14894；作者名已按 publisher／Eurographics source 校正為 Jean-Marie Aubry：https://diglib.eg.org/items/9d4215f2-6395-4679-a411-bc81df88ab24
+- CGF peer-review process：https://www.eg.org/wp/eurographics-publications/cgf/computer-graphics-forum-faq/review-and-decision/
+- CIE 1931 2° colour-matching functions 為 CIE 官方標準資料集，不列為 peer-reviewed journal article：https://www.cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer
+
+以上新增論文的 title／author／publication metadata 均以期刊出版社、學術資料庫或 Eurographics bibliographic record 交叉核對；peer-review status 另以期刊／出版社／學會政策核對。沒有加入未經同行評審的學術文章，也沒有新增逐字外文引句，因此不涉及未核實的外文引句翻譯。
+
+native-armv8-dev/ref/morooka1999.pdf 確認存在，但 PDF 讀取端點未能提供其頁面內容；本輪沒有聲稱已讀取其全文、圖表或抽取其數據。文件中對 Morooka 研究的概述僅依 publisher metadata／abstract，不引用該 PDF 未檢視的數值。
+
+## 6. 靜態檢查結果
+
+最終 main blob read-back 後檢查：
+
+- 437 lines；H1/H2/H3/H4 = 1/11/12/0。
+- inline math delimiter 169 組，開啟及關閉數均為 169。
+- 39 個 display-math blocks，每個公式都在單一實體行內完成 delimiter pair。
+- inline／display math 的花括號平衡；沒有未關閉 math block。
+- 沒有 ⟪／⟫、⟨／⟩、〈／〉、raw ](、inline raw |、巢狀 raw backtick、operatorname、matrix／pmatrix／bmatrix／array 等環境。
+- bibliography [4] 最後 read-back 確認為 Jean-Marie Aubry，而非 Julien Aubry。
+- docs/GITHUB_MARKDOWN_LATEX_RULES.txt read-back 確認新增 LaTeX command examples 使用單一反斜線。
+
+這些是 source-level static checks；不等同 MathJax renderer 或 TeX engine 的實際排版驗收。
+
+## 7. 測試、影響與未執行項目
+
+- 本輪限於 documentation。沒有執行 Maxwell numerical simulation、TeX engine、GitHub production rendered-page visual inspection、renderer／shader build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
+- 嘗試讀取 GitHub rendered Markdown page 時，該讀取端點無法存取；因此沒有宣稱 production MathJax render PASS。
+- tests/compile.log 與 tests/debug.log 已按 WORK_PROMPT 閱讀，但沒有修改。它們對應舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的歷史 build/device 記錄，不是本輪測試證據。debug log 包含 cleanup events，但無 SESSION_END marker；不能因此單獨推斷 crash，也不能推斷正常測試完成。
+- 沒有目標褲襪的複數介電張量、光譜吸收、纖維截面、filament count／DPF、紗線 packing／方向分布、loop geometry、伸長狀態及偏振／角度解析 BRDF／BTDF 實測。因此文件仍是可檢驗的研究模型及 calibration plan，沒有虛構任何目標褲襪 material coefficient。
+- docs/HOSIERY_PHY_MECH_MODEL.md 與 silk.html 僅讀取核對；均未修改。source、shader、assets、build、tests 也均未修改。
