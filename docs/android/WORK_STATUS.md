@@ -3235,6 +3235,6 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 ### 歷史 logs 與未執行項目
 
-- tests/compile.log SHA-256-like Git blob SHA：5d4fff7b5ac2ded5fa62b71dc6ed691e08f9ce9a；完整讀取，未修改。內容是 Windows host、NDK 30.0.16248370、Android SDK Platform 31、Vulkan 1.1／SPIR-V 1.3 與舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的 APK alignment／signature／payload／ELF 驗證紀錄，不是本輪 build。
+- tests/compile.log Git blob SHA：5d4fff7b5ac2ded5fa62b71dc6ed691e08f9ce9a；完整讀取，未修改。內容是 Windows host、NDK 30.0.16248370、Android SDK Platform 31、Vulkan 1.1／SPIR-V 1.3 與舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的 APK alignment／signature／payload／ELF 驗證紀錄，不是本輪 build。
 - tests/debug.log blob SHA：6d965c3c69b802045a7b2c2b39706035886f2974；完整讀取，未修改。內容記錄 2026-12-26 UTC 的 Xiaomi Android 12／SDK 31、AArch64、Mali-G57 MC2、Vulkan 1.1.177 session；末尾有 cleanup stages，沒有 SESSION_END，不能單獨判定 crash 或正常結束，也不是本輪實機測試。
 - 未執行 TeX engine、GitHub rendered-page 視覺檢查、Maxwell simulation、renderer／shader build、host regression、SPIR-V validation、APK audit／install 或 Android 實機測試；不得將靜態掃描視為上述測試 PASS。
