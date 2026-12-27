@@ -275,7 +275,7 @@ $`J_s`$ 只描述布面局部面積變化；它本身不等於開孔率，也不
 
 ## 5. 從光譜到人眼與顯示器
 
-令 $`L_o(\lambda)`$ 為指定視線方向到達觀察者的 spectral radiance，單位為 $`\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}`$；\bar x,\bar y,\bar z`$ 是所選標準觀察者的 colour-matching functions。CIE XYZ 是由完整出射光譜作線性加權積分：
+令 $`L_o(\lambda)`$ 為指定視線方向到達觀察者的 spectral radiance，單位為 $`\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}`$；$`\bar x,\bar y,\bar z`$ 是所選標準觀察者的 colour-matching functions。CIE XYZ 是由完整出射光譜作線性加權積分：
 
 $$X=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{x}(\lambda)\,d\lambda,\qquad Y=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{y}(\lambda)\,d\lambda,\qquad Z=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{z}(\lambda)\,d\lambda.$$
 
