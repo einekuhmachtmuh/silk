@@ -3117,7 +3117,7 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 - 依 native-armv8-dev/docs/WORK_PROMPT.txt 執行；修改前已讀取 WORK_PROMPT、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、tests/compile.log 及 tests/debug.log。
 - LaTeX 規則與工作紀錄留在 native-armv8-dev；光學模型只修改 main/docs/HOSIERY_PHY_OPTICS_MODEL.md。
-- main 起始模型 revision 為 40bc27035fdc76c4378cc7e20344392f5b41900b；最終 commit 為 f9966e257ea33d786f28b0bd68cd5b31afd583d6，最終 blob 為 cc1ee80b313d1cb18251959a19c2c946d3ddf6e7。
+- main 起始模型 revision 為 40bc27035fdc76c4378cc7e20344392f5b41900b；最終 commit 為 ec072aa790ad49bbbcd153b96223abee31f71ace，最終 blob 為 6e9368e8334b5eb6f92eb873c8fbaeb297b5c4a0。
 - native-armv8-dev 的 docs/GITHUB_MARKDOWN_LATEX_RULES.txt 新增第九節，最終 rule commit 為 a77190276444182859635714e415e27cdd554bee，blob 為 852e0cbc6c8f84d20097aa7d54cab83a4efef40b。
 
 ### LaTeX／Markdown 規則
