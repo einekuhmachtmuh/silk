@@ -51,7 +51,7 @@ Repository：einekuhmachtmuh/silk
 - 明確定義 CIE XYZ 積分波段、standard-observer functions 與 normalization；說明 XYZ 不能唯一反推任意光譜反射率。
 
 ### 2.6 文獻 metadata
-- 依先前出版者／研究團隊頁面核對紀錄，將 Zhu et al. 2023 第三作者更正為 Julien Aubry；避免與另一篇 Khattar et al. 2026 的 Jean-Marie Aubry 混淆。
+- 依先前出版者／研究團隊頁面核對紀錄，將 Zhu et al. 2023 第三作者更正為 Julien Aubry；避免與另一篇 Khattar et al. 2026 的 Jean-Marie Aubry 混淆。文內列出的英文論文／資料集題名均補上繁體中文譯名，並保留原始題名供核對。
 
 ## 3. 修改紀錄
 
