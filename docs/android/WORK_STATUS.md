@@ -2965,3 +2965,33 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - tests/compile.log（78 行）及 tests/debug.log（429 行）皆屬 source revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的既有 Android build／device 記錄；兩者未修改，不是本輪文件驗證證據。
 - 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試；本輪僅為物理模型文件與 Markdown／LaTeX 規則文件的查核與修正。
 
+## 87. 2026-12-27 修正 HOSIERY_PHY_MECH_MODEL 的 GFM emphasis／math-link 解析衝突
+
+### 根因核實
+
+- 更正 §86 的錯誤判讀：兩張使用者截圖顯示的是 GitHub rendered result 中粗體星號及公式 delimiter／括號未正常呈現，不能再歸因為 raw/source view。
+- GFM spec 的 right-flanking delimiter 規則要求 closing `**` 不得在前一字是 Unicode punctuation、後一字又是非空白且非標點字元時使用。文件中的全形冒號 U+FF1A 是 Unicode punctuation（Po），其後「以／目」為 CJK letter（Lo）；所以 `**材料層：**以`、`**重要限制：**目前` 等結尾 `**` 不能關閉 strong emphasis。
+- GFM inline-link grammar 將緊接 `(` 的 matched square-bracket text 視為 inline link。公式 `DE_m[\boldsymbol{\chi}](\boldsymbol{\eta})`、`D\Pi[\boldsymbol{\chi}](\boldsymbol{\eta})` 等都含有 `](...)`，會與連結語法衝突；原圖公式失效的現象與此一致。
+- 注意：`\left[...\right](...)` 仍包含原始字元序列 `](`，不是安全修法；`\lbrack...\rbrack(...)` 或在 `]` 與 `(` 間插入空白才會打斷連結 token。
+
+### 修改
+
+- main `docs/HOSIERY_PHY_MECH_MODEL.md`：將 15 個 `**label：**文字` 改成 `**label**：文字`，覆蓋 §1 的五層架構與重要限制，以及 §6 的 radial profile、primitive、body mesh、SDF、simulation/render/collision mesh、microgeometry、LOD 標籤。
+- 同文件修正 15 個導數／方向導數表示，在 `]` 與 `(` 間加入一個 source whitespace（例如 `DE_m[\boldsymbol{\chi}] (\boldsymbol{\eta})`）。TeX math mode 忽略一般 source whitespace，因此保留原本數學結構及視覺間距。
+- native-armv8-dev `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`：移除上次新增的整段泛用 raw/source-preview 規則，改以精簡第九節只記錄本次確認的兩個 parser edge cases；補上 CommonMark、GFM、GitHub math docs 與 LaTeX spacing reference。文件由 139 行縮至 121 行。
+
+### 驗證
+
+- Unicode category check：`：` U+FF1A = Po；`以` U+4EE5、`目` U+76EE = Lo。
+- Pandoc 3.1.11.1 GFM parser regression：`**材料層：**以` 未形成 strong，`**材料層**：以` 轉成 `<strong>材料層</strong>`；其餘 15 種標籤的同型修正亦在同一 fixture 中全部產生 strong element。
+- GFM link regression：`D[\chi](\eta)` 被解析為 `<a href="\eta">\chi</a>`；`D[\chi] (\eta)` 不再形成 link。以 `gfm+tex_math_dollars` 渲染 `$$D[\boldsymbol{\chi}] (\boldsymbol{\eta})=0.$$` 時，數學表達式保持方括號／函數參數，空白不改變 TeX math spacing。
+- main 模型回讀：384 行；H1/H2/H3/H4 = 1/10/18/1；33 個 display-math 全部單行且前後留空行；240 組 inline math delimiter 開閉數相等；公式內沒有 `](`；15 個 `] (` 安全分隔；沒有 CJK 標點後緊接一般文字的 strong closer；18 個 HTTPS Markdown links；12 行三欄表格；無 fenced code block、tab 或 `\operatorname`。
+- 原有兩個相對連結仍解析至 main 上存在的 `HOSIERY_PHY_OPTICS_MODEL.md` 與 `silk.html`。沒有修改其他模型章節、研究引用、表格、`silk.html`、source、shader、build、tests 或 runtime assets。
+
+### 提交與限制
+
+- main 最終 commit：`02f8d183848e1c6c7b46271320a0cad42d4a7c17`；目標 blob：`2a242ad9b4cfadce46eaf7e9b6e39bbcc8403bfc`。與本輪基準 `93f0594ac2cc967059ecea91b5dfd7469259492e` 比較，僅 `docs/HOSIERY_PHY_MECH_MODEL.md` 有變更（26 additions／26 deletions）。
+- native-armv8-dev rules 最終 commit：`a745cfcb09806bfbedf006c9744bc71d2dea9e71`；blob：`8192623cc34f3ade743a52ab571293140bd4ad75`。與前一工作紀錄 commit `56539a701056cc65d5721c75f6bc14e919b5b912` 比較，僅 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt` 有變更（6 additions／24 deletions）。
+- GitHub connector 可回讀 Markdown source，但未提供可目視判定的 live rendered HTML；故本輪未宣稱 GitHub browser preview PASS。Pandoc GFM regression 是 parser-level test，不冒稱完全等同 GitHub production renderer。
+- `tests/compile.log`（78 行）與 `tests/debug.log`（429 行）記錄舊 source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e` 的 Android build/device session，不是本輪 Markdown 驗證。本輪未執行 build、host regression suite、SPIR-V validation、APK audit、install 或 Android 實機測試。
+
