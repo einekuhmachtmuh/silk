@@ -62,6 +62,7 @@ Repository：einekuhmachtmuh/silk
   - e905f3e20cea3cdf11366d6794423986987ff023
   - 8ba81e5ceed35a52f659da9cba5c9357b5a7473c
   - 4a48fec538e9803e97b95ffd1b466d36116239c
+  - e6b1105961c60e009b207d83629682b299101526
 
 ### native-armv8-dev
 - docs/android/WORK_STATUS.md：新增 §80，記錄本輪研究與驗證界線。
