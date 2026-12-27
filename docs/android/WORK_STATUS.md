@@ -2749,3 +2749,30 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 本輪只修改研究文件及本工作紀錄；沒有修改 C/header、shader、build scripts/checker、tests source、runtime assets 或兩份測試 log。
 - 未執行 build、host tests、SPIR-V validation、APK audit、install、Android 實機測試或圖像比較。既有 logs 仍只代表其記載的 2026-12-26 舊 revision 與診斷範圍，不是本輪驗證。
 - 公式與參數是模型推導／研究設計，不代表已取得目標 120D 實物的 n(λ)、κ(λ)、BRDF／BTDF 或 pore geometry 校準值。
+
+## 81. 2026-12-27 HOSIERY_PHY_MODEL GitHub Markdown／LaTeX 語法校正
+
+### 範圍與依據
+- 依 `docs/WORK_PROMPT.txt` 的順序，完整讀取前一份 `docs/LAST_WORK_REPORT.md`、本狀態文件、`tests/compile.log`（78 行）及 `tests/debug.log`（429 行）。
+- 目標為 `main:docs/HOSIERY_PHY_MODEL.md`。專案規則 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt` 存在於 `native-armv8-dev`，從該 branch 讀取；在 `main` 查找同一路徑得到 404，故未假定 main 具有此規則檔。
+- GitHub 官方文件交叉核對：Writing mathematical expressions、Basic writing and formatting syntax、Organizing information with tables。依據包括 inline/display math delimiter、code span、table pipe 與 table cell inline formatting 規則。
+
+### main 文件修訂
+- 將原有 92 處行內公式統一改為專案指定的 `$\`...`$` 語法；另將表格中的 `n(λ)` 與 `κ(λ)` 標為數學式，行內公式共 94 處。
+- 將獨立成行的 Fresnel `r_s,t_s` 公式及 deformation area ratio `J_s` 公式改為單行 `$$...$$` display math；原有 13 個 display blocks 加上兩個轉換後共 15 個。
+- 將雙側 rendering equation 的半球記號由 `\Omega^+`／`\Omega^-` 統一為正文已定義的 `\Omega_+`／`\Omega_-`。
+- 將 §6 Radiative transfer 條目中的公式及說明段落縮排到有序清單第 2 項，避免後續第 3、4 項的清單結構中斷。
+- 將 §9 現況審計表中的函式、屬性及程式識別符改用 Markdown code spans；清除 §4.1 後多餘的連續空行。未改寫物理推導、公式值、章節次序或資料主張。
+
+### 靜態檢查
+- 目標文件回讀：272 行；11 個 H2 主章節及 12 個 H3 子章節仍保留。
+- 94 個 inline math 均使用專案格式；15 個 display-math block 各自完整位於單一實體行，且前後保留空行。
+- 無 `\\operatorname`；原有 `\Omega^+`／`\Omega^-` 用法已消除。
+- 兩個 Markdown table 共 16 行（含標題與分隔列），每列維持三欄；程式識別符已用 code spans 標示。
+- §6 的 radiative-transfer 公式及說明仍隸屬有序清單第 2 項，後續第 3、4 項編號連續。
+- main 從本輪起點 `e6b1105961c60e009b207d83629682b299101526` 比對至本輪結果，只有 `docs/HOSIERY_PHY_MODEL.md` 一個檔案變更；兩個 main commits：`1e2c65d79aa66eb294baec5e73ac62018715e00a`、`61eeae370b384cd8b82460c9190dd0f63d1de0c8`。
+
+### 驗證限制
+- 本輪按 GitHub 官方語法及 repository 靜態規則檢查檔案內容，並以 GitHub API 回讀 commit diff；無法直接檢視 GitHub 網頁最終渲染畫面，因此不宣稱已完成 live-render visual inspection。
+- 未執行 build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。既有 compile/debug logs 是 2026-12-26 舊 revision 的證據，不是本輪測試。
+- 僅修改 main Markdown 文件與本 branch 工作紀錄；沒有修改 source/header、GLSL/SPIR-V、build scripts/checker、tests source/log、runtime assets 或 ref binary files。
