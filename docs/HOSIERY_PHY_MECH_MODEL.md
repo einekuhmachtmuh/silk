@@ -8,7 +8,7 @@
 
 ## 1. 模型邊界與先行結論
 
-褲襪不是均質橡膠薄膜。其巨觀伸長來自紗線本身的伸長、線圈旋轉／展開、線圈間滑移、紗線接觸與摩擦，以及可能存在的 elastane 覆紗結構。當解析尺度大於 stitch pitch 時，可以把針織物 homogenize 成具有方向性的薄膜／薄殼；但其 constitutive law 必須由指定針織結構的實驗或可信 meso-scale 模型取得。不能只因外觀像薄膜，就直接套用 isotropic Neo-Hookean rubber。
+褲襪不是均質橡膠薄膜。其巨觀伸長來自紗線本身的伸長、線圈旋轉／展開、線圈間滑移、紗線接觸與摩擦，以及可能存在的 elastane 覆紗結構。當求解尺度明顯大於 stitch pitch，且仍小於腿部輪廓及主要皺褶的變化尺度時，才適合把針織物 homogenize 成具有方向性的薄膜／薄殼；若單個 loop 的旋轉、接觸或滑移主導局部反應，便須回到 meso-scale loop／yarn 模型，不能靠調整宏觀 stiffness 取代。
 
 建議採分層模型：
 
@@ -24,71 +24,87 @@
 
 令鬆弛狀態的褲襪中面為參考曲面 $`S_0`$，材料座標為 $`\boldsymbol\xi=(\xi_w,\xi_c)`$，其中 $`\xi_w`$ 沿 wale，$`\xi_c`$ 沿 course。時間 $`t`$ 的位置映射為 $`\boldsymbol\chi(\boldsymbol\xi,t)`$，因此目前曲面為 $`S_t`$。
 
-參考切向量 $`\mathbf A_w`$、$`\mathbf A_c`$ 經變形後成為：
+在參考切平面選取沿 wale／course 的切向量 $`\mathbf t_w`$、$`\mathbf t_c`$。表面 deformation gradient $`\mathbf F_s`$ 是從參考切平面到目前切平面的線性映射；變形後的材料切向量為：
 
-$$\mathbf a_w=D\boldsymbol\chi[\mathbf A_w],\qquad\mathbf a_c=D\boldsymbol\chi[\mathbf A_c].$$
+$$\mathbf a_w=\mathbf F_s\mathbf t_w,\qquad\mathbf a_c=\mathbf F_s\mathbf t_c.$$
 
-表面 deformation gradient $`\mathbf F_s`$ 是從參考切平面到目前切平面的線性映射，滿足 $`\mathbf F_s\mathbf A_w=\mathbf a_w`$ 及 $`\mathbf F_s\mathbf A_c=\mathbf a_c`$。這是 surface kinematics；不應把三維體材料的 deformation gradient 不加說明地直接套到零厚度布面。
+這是二維 surface kinematics：$`\mathbf F_s`$ 只描述中面切向量如何變形，不是把零厚度布面當成三維實體後直接套用的 bulk deformation gradient。
 
-沿單位參考 wale／course 方向 $`\mathbf t_w`$、$`\mathbf t_c`$ 的伸長比定義為：
+兩個材料方向的伸長比由「變形後切向量長度／參考切向量長度」得到：
 
-$$\lambda_w=\frac{|\mathbf F_s\mathbf t_w|}{|\mathbf t_w|},\qquad\lambda_c=\frac{|\mathbf F_s\mathbf t_c|}{|\mathbf t_c|}.$$
+$$\lambda_w=\frac{|\mathbf a_w|}{|\mathbf t_w|},\qquad\lambda_c=\frac{|\mathbf a_c|}{|\mathbf t_c|}.$$
 
-若兩個參考方向原本正交，變形後的夾角改變可用 shear measure 表示：
+為描述面內 shear，令 $`\theta_0`$ 為參考 wale 與 course 的有向夾角，$`\theta`$ 為變形後兩切向量在目前切平面中的有向夾角；兩者使用同一個面法線及正向慣例。定義角度剪切量：
 
-$$\gamma=\frac{\mathbf F_s\mathbf t_w\cdot\mathbf F_s\mathbf t_c}{|\mathbf F_s\mathbf t_w|\,|\mathbf F_s\mathbf t_c|}.$$
+$$\gamma=\theta-\theta_0.$$
 
-此處 $`\gamma`$ 是變形後方向夾角的 cosine；若要使用 shear angle，應明確改用 $`\theta-\theta_0`$，不能把兩種量混為一談。對非正交的參考方向，必須保留初始夾角 $`\theta_0`$ 並以夾角變化量定義 shear。
+因此鬆弛參考構形的 $`\gamma=0`$；$`\gamma`$ 是角度變化（以弧度表示），不是夾角 cosine。若只取無向夾角，會失去剪切方向資訊；對非正交的初始針織方向，也不能把 $`\theta_0`$ 默認為直角。
 
-局部面積倍率為：
+局部面積倍率由兩個材料方向張成的面積比得到：
 
-$$J_s=\frac{|\mathbf F_s\mathbf t_w\times\mathbf F_s\mathbf t_c|}{|\mathbf t_w\times\mathbf t_c|}.$$
+$$J_s=\frac{|\mathbf a_w\times\mathbf a_c|}{|\mathbf t_w\times\mathbf t_c|}.$$
 
-$`J_s`$ 是面積變化，不是 pore fraction，也不是材料厚度的直接量測。只有在額外假設不可壓縮、均勻厚度且沒有紗線重排／孔隙變化時，才可能以體積條件推導厚度變化；針織物有大量孔隙與 yarn rearrangement，不能默認採用該假設。
+$`J_s`$ 是中面面積變化，不是 pore fraction，也不是材料厚度的直接量測。只有在另外假設材料不可壓縮、厚度均勻且沒有紗線重排／孔隙變化時，才可能由體積條件估算厚度變化；針織物具有大量孔隙與 yarn rearrangement，不能默認採用該假設。若 $`J_s`$ 接近零，或變形後材料方向退化，該處的連續膜描述已失去有效性，不能繼續把結果當成正常 fabric strain。
 
-對小變形，可用 Green–Lagrange surface strain 的方向分量作局部描述：
+對小變形，Green–Lagrange surface strain 的兩個材料方向分量為：
 
 $$E_w=\frac{\lambda_w^2-1}{2},\qquad E_c=\frac{\lambda_c^2-1}{2}.$$
 
-大變形時，應保留有限伸長比或 logarithmic strain，而不是把小應變線性公式外推到褲襪的大幅伸長區域。
+這兩項只描述方向伸長；角度剪切仍由 $`\gamma`$ 描述。大變形時應保留有限伸長比或適當的有限應變度量，不可把小應變線性式外推到褲襪的大幅伸長區域。
 
 ## 3. 針織物的有效材料本構
 
 ### 3.1 正交異向性與非線性
 
-在 stitch pitch 以上的尺度，最小可用模型是 wale/course 正交異向性的二維 membrane。以單位參考面積的 membrane strain-energy density $`W_m`$ 表示：
+在 stitch pitch 以上的有效尺度，最小可用模型是 wale/course 正交異向性的二維 membrane。以單位參考面積的 membrane strain-energy density $`W_m`$ 表示：
 
 $$W_m=W_w(\lambda_w)+W_c(\lambda_c)+W_s(\gamma)+W_{wc}(\lambda_w,\lambda_c,\gamma).$$
 
-其中 $`W_w`$、$`W_c`$、$`W_s`$ 分別描述 wale 拉伸、course 拉伸與面內 shear；$`W_{wc}`$ 描述雙軸伸長、紗線接觸及線圈幾何造成的方向耦合。
+$`W_m`$ 的單位是能量／面積，即 J/m²，等價於 N/m。$`W_w`$、$`W_c`$、$`W_s`$ 分別描述 wale 拉伸、course 拉伸及面內 shear；$`W_{wc}`$ 描述雙軸伸長、紗線接觸與線圈幾何造成的方向耦合。這是本構分解，不是預先指定的材料函數；函數形狀與係數須由目標樣本的 uniaxial、biaxial 及 shear tests 擬合。
 
-這是本構分解，不是預先指定的材料函數。函數形狀與係數須由目標樣本的 uniaxial、biaxial 及 shear tests 擬合。course 與 wale 的剛性不能假定相等；單軸測試也不能單獨識別雙軸耦合項。
+若選定的參考構形確為無應力狀態，能量零點可取 $`W_m(1,1,0)=0`$，且該點的一階變分為零。若鬆弛樣本本身有 residual tension 或製程預應變，則不得強迫這個條件成立；應先量測並把初始內力納入參考狀態。
 
-在有限伸長範圍內，可先用實測 force–extension curve 建立方向性 tension law，再以 biaxial data 識別 coupling。若只在某一工作點附近需要線性化，可使用局部二次近似：
+若只在參考狀態附近作局部線性化，可令 $`e_w=\lambda_w-1`$、$`e_c=\lambda_c-1`$，使用二次近似：
 
-$$W_{\mathrm{local}}=\frac12K_w e_w^2+\frac12K_c e_c^2+K_{wc}e_we_c+\frac12K_s\gamma_s^2.$$
+$$W_{\mathrm{local}}=\frac12K_we_w^2+\frac12K_ce_c^2+K_{wc}e_we_c+\frac12K_s\gamma^2.$$
 
-$`e_w`$、$`e_c`$ 是選定的 wale/course strain measure；$`\gamma_s`$ 是明確定義的 shear strain；$`K_w`$、$`K_c`$、$`K_{wc}`$、$`K_s`$ 是該工作點附近的 tangent stiffness。這個局部近似不能代替全伸長範圍的非線性曲線，也不能在未檢查穩定性前任意指定係數。
+$`K_w`$、$`K_c`$、$`K_{wc}`$、$`K_s`$ 是該狀態附近的 tangent stiffness，單位均為 N/m。這個近似只在其校準鄰域內有效；若這個簡化二次能量要在參考點附近穩定，至少須有 $`K_w>0`$、$`K_c>0`$、$`K_s>0`$ 及 $`K_wK_c>K_{wc}^2`$。它不能代替全伸長範圍的非線性曲線，也不能在未檢查穩定性前任意指定係數。
 
 薄膜主要承受面內 tension。若某方向出現壓縮，真實針織布通常以 out-of-plane wrinkling、loop rearrangement 或局部屈曲釋放壓縮，而不是像厚實固體一樣均勻承受很大的面內壓縮。因此需採 tension-dominated membrane 加上小而非零的 bending regularization，或採 shell formulation；不可單純把負伸長當成與正伸長同等的材料剛性。
 
-若需表達彎曲，可在 wale/course 與主曲率方向近似對齊時，使用獨立的局部 orthotropic bending energy：
+若需表達彎曲，可在 wale/course 與局部主曲率方向近似對齊時，使用獨立的局部 orthotropic bending energy：
 
 $$W_b=\frac12B_w(\Delta\kappa_w)^2+\frac12B_c(\Delta\kappa_c)^2+B_{wc}\Delta\kappa_w\Delta\kappa_c+\frac12B_s(\Delta\kappa_s)^2$$
 
-$`\Delta\kappa_w`$、$`\Delta\kappa_c`$、$`\Delta\kappa_s`$ 分別是相對參考構形的兩個方向曲率與扭曲曲率變化；$`B_w`$、$`B_c`$、$`B_{wc}`$、$`B_s`$ 的單位為 N·m。這是待量測校準的 shell bending approximation，不是由 denier 推導的常數；若不具備彎曲測試，應標記為 unknown／uncalibrated，而不是任意指定。
+$`\Delta\kappa_w`$、$`\Delta\kappa_c`$、$`\Delta\kappa_s`$ 分別是相對參考構形的兩個方向曲率與扭曲曲率變化；$`B_w`$、$`B_c`$、$`B_{wc}`$、$`B_s`$ 的單位為 N·m，使 $`W_b`$ 的單位同樣是 N/m。這是待量測校準的 shell bending approximation，不是由 denier 推導的常數；若不具備彎曲測試，應標記為 unknown／uncalibrated，而不是任意指定。若材料方向與主曲率方向不對齊，應使用完整曲率能量，而非把方向性彎曲簡化成這個對角近似。
 
 ### 3.2 應力合力、動量平衡與耗散
 
-對以參考面積定義的 membrane energy $`W_m`$，surface first Piola stress resultant 可寫為 $`\mathbf P_s=\partial W_m/\partial\mathbf F_s`$。若加入 shell bending energy，還須加入對曲率變化的 bending moment resultant 及其 surface divergence；不能只把 bending stiffness 塞進面內 spring。它是每單位參考邊長的力，單位為 N/m；不可在沒有厚度定義時把它稱為三維 Cauchy stress（Pa）。
+由 $`W_m`$ 對面內 deformation gradient 作變分，可得 reference-configuration 的 surface first Piola stress resultant：
 
-令 $`\rho_A`$ 為單位參考面積質量，$`\mathbf f_g`$ 為重力面力，$`\mathbf f_{\mathrm{ext}}`$ 為其他外力，$`\mathbf f_{\mathrm{contact}}`$ 為接觸力，則面內動量平衡可寫為：
+$$\mathbf P_s=\frac{\partial W_m}{\partial\mathbf F_s}.$$
 
-$$\rho_A\ddot{\boldsymbol\chi}=\nabla_s\cdot\mathbf P_s+\mathbf f_g+\mathbf f_{\mathrm{ext}}+\mathbf f_{\mathrm{contact}}.$$
+它把參考切向量映射成目前方向的膜內力合力，單位為 N/m。由於 $`W_m`$ 實際以 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 表示，對 $`\mathbf F_s`$ 的導數必須經由第 2 節的運動學變數依 chain rule 計算。這個 $`\mathbf P_s`$ 是 nominal／reference stress resultant，不能在未轉換構形前直接當成目前表面每單位長度上的張力。
 
-這個方程需要與邊界條件、初始速度及接觸條件一起求解。若使用 quasi-static fitting，只能在證明慣性項可忽略的情況下省略左側加速度項。
+目前構形的 membrane stress resultant 記為 $`\mathbf N_s`$。兩者的面積轉換關係為：
 
-針織物的 loop friction、纖維／紗線黏彈性及 polymer hysteresis 會使 loading 與 unloading path 不同。第一版可先使用經量測的 rate-dependent damping；若循環測試顯示明顯 hysteresis 或 permanent set，則必須加入 internal variables 或 hypo-elastoplastic evolution。單一 scalar damping 只能耗散動能，不能自動重現 permanent set、stress relaxation 或 cyclic softening。
+$$\mathbf N_s=\frac{1}{J_s}\mathbf P_s\mathbf F_s^{T}.$$
+
+$`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位仍為 N/m；它也不是三維 Cauchy stress（Pa）。後續曲率壓力式使用的是目前構形的 $`\mathbf N_s`$，不是直接把 $`\mathbf P_s`$ 的分量代入。
+
+令 $`\rho_A^0`$ 為單位參考面積質量，$`\mathbf f_g^0`$ 為重力、$`\mathbf f_{\mathrm{ext}}^0`$ 為其他外力、$`\mathbf f_{\mathrm{contact}}^0`$ 為接觸力，以上外力皆以每單位參考面積表示。若採 shell，令 $`\mathbf f_b^0`$ 為 bending energy 變分所產生的等效面力；純 membrane 模型令其為零。參考構形上的動量平衡為：
+
+$$\rho_A^0\ddot{\boldsymbol\chi}=\mathrm{Div}_{S_0}\mathbf P_s+\mathbf f_g^0+\mathbf f_{\mathrm{ext}}^0+\mathbf f_{\mathrm{contact}}^0+\mathbf f_b^0.$$
+
+左側與右側的單位均為 N/m²：$`\rho_A^0`$ 是 kg/m²，$`\ddot{\boldsymbol\chi}`$ 是 m/s²，surface divergence 使 N/m 的 $`\mathbf P_s`$ 變成 N/m²。由於 $`\mathbf P_s`$ 是 reference stress resultant，這裡必須使用 reference surface divergence $`\mathrm{Div}_{S_0}`$；若改用目前構形的 divergence，便須整套改用目前構形的 stress resultant 與面積力密度，不能混合兩種寫法。
+
+這個方程必須與初始位置、初始速度、邊界條件及接觸條件一起求解。只有在慣性相對於內力與外力足夠小時，才可採 quasi-static balance 並省略左側加速度；不能只因希望計算較快便省略 inertia。
+
+若量測支持局部 rate-dependent viscous response，可用耗散勢 $`\mathcal R`$ 表示一類 viscous contribution：
+
+$$\mathbf P_s=\frac{\partial W_m}{\partial\mathbf F_s}+\frac{\partial\mathcal R}{\partial\dot{\mathbf F}_s}.$$
+
+此式只適用於可由該耗散勢描述的 rate-dependent model；$`\mathcal R`$ 是單位參考面積、單位時間的耗散勢。它不是所有 knitted-fabric hysteresis 的通用公式。若循環測試顯示 permanent set、stress relaxation、cyclic softening 或歷史依賴，便須引入 internal variables 及其 evolution law。單一 scalar damping 只能耗散動能，不能自動重現這些歷史效應。
 
 ### 3.3 必要的材料量測
 
@@ -109,11 +125,11 @@ $`120D`$ 只約束名目 yarn linear density；它不決定針織物的等效剛
 
 穿著不是把一張沒有應力的表面直接貼到人體表面。鬆弛褲襪的 circumference、length、stitch pitch 與人體腿部尺寸不同；穿上後會產生非均勻的 wale/course pre-strain。人體的 ankle、calf、knee、thigh、pelvis 幾何也不是同一個圓柱。
 
-令人體表面為 $`S_b`$，褲襪材料參考面為 $`S_0`$。穿著狀態的映射 $`\boldsymbol\chi_0:S_0\to S_b`$ 應保留材料方向及 seam／waistband／crotch 的對應關係。若只作初始估算，在同一高度以腿部周長 $`C_b`$ 和褲襪鬆弛周長 $`C_0`$ 比較，可得環向平均伸長估計：
+令人體表面為 $`S_b`$，褲襪材料參考面為 $`S_0`$。穿著狀態的初始映射 $`\boldsymbol\chi_0:S_0\to S_b`$ 應保留材料方向及 seam／waistband／crotch 的對應關係。若只作初始估算，在同一高度以腿部周長 $`C_b`$ 和褲襪鬆弛周長 $`C_0`$ 比較，可得環向平均伸長估計：
 
 $$\bar\lambda_c\approx\frac{C_b}{C_0}.$$
 
-這只是一個 circumference-based initial estimate，不是局部真實 strain；它忽略軸向伸長、線圈滑移、非圓截面、縫合／褲底幾何及雙軸耦合。正式初始狀態應由參考網格到人體表面的 material correspondence 求出 $`\mathbf F_s`$，再計算 $`\lambda_w`$、$`\lambda_c`$ 及 $`J_s`$。
+這只是一個 circumference-based initial estimate，不是局部真實 strain；它忽略軸向伸長、線圈滑移、非圓截面、縫合／褲底幾何及雙軸耦合。正式初始狀態應由參考網格到人體表面的 material correspondence 求出 $`\mathbf F_s`$，再計算 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 及 $`J_s`$。
 
 ### 4.2 穿著平衡與邊界條件
 
@@ -127,15 +143,35 @@ $$\bar\lambda_c\approx\frac{C_b}{C_0}.$$
 
 若模型只處理腿部局部區域，可把上端／下端的裁切邊界設成明確的 Dirichlet 或 traction boundary；但不能將裁切邊界造成的假性應力集中解讀為真實 waistband 或 toe 的材料反應。
 
+在 frictionless、quasi-static 的初始穿著問題中，可先建立總勢能：
+
+$$\Pi[\boldsymbol\chi]=\int_{S_0}\left(W_m+W_b\right)\,\mathrm dA_0+E_g[\boldsymbol\chi].$$
+
+其中 $`E_g`$ 是重力位能，admissible mappings 必須滿足已指定的 garment boundary conditions 與 body non-penetration constraints。初始平衡是此 admissible set 中使 $`\Pi`$ 取最小的映射；若使用非保守摩擦或有載入歷史，則需另外處理 friction state／history，不能只靠這個能量最小化式。
+
+這說明「把每個布料頂點投影到人體表面」只建立幾何貼合，沒有求得內力平衡：它未必同時滿足材料能量、邊界條件及力學接觸反力。穿著 pre-strain 必須由材料 mapping 與平衡共同決定。
+
 ### 4.3 接觸壓力與曲率
 
-對已貼合人體的薄膜，面內 tension 會透過曲率產生法向接觸壓力。在 wale/course 方向與局部主曲率方向近似對齊時，可用下式理解其尺度關係：
+對貼合人體且忽略局部 bending force 的薄膜，面內 tension 會因曲面方向持續轉動而產生法向合力。先取目前曲面的局部主曲率方向，令目前膜內力合力分量為 $`N_1`$、$`N_2`$，對應有號曲率為 $`\kappa_1`$、$`\kappa_2`$。在接觸法線與該局部曲率法線一致、並以正值表示壓向支撐面的慣例下，法向平衡為：
+
+$$p\approx N_1\kappa_1+N_2\kappa_2.$$
+
+推導只需考慮一個小面片：沿第 1 方向長度為 $`\mathrm ds_1`$ 的兩側邊界，其 tension resultant 方向因曲率改變約 $`\kappa_1\mathrm ds_1`$；因此兩側力的法向差量除以面片面積後，得到每單位面積的法向合力 $`N_1\kappa_1`$。第 2 方向同理得到 $`N_2\kappa_2`$。接觸反力必須平衡這兩項法向合力，所以得到上式。
+
+當 wale/course 方向與局部主曲率方向近似對齊時，可寫成：
 
 $$p\approx N_w\kappa_w+N_c\kappa_c.$$
 
-$`N_w`$、$`N_c`$ 是兩個主方向的 membrane tension resultant，單位 N/m；$`\kappa_w`$、$`\kappa_c`$ 是對應曲率，單位 1/m；$`p`$ 單位 Pa。此式只是在方向對齊、薄膜貼合且忽略局部彎曲力矩時的局部平衡近似。對一般非對齊方向，必須使用完整 surface stress resultant 與 curvature tensor contraction，不能直接把兩個標量相加。
+$`N_w`$、$`N_c`$ 是目前構形的 membrane tension resultant，單位 N/m；$`\kappa_w`$、$`\kappa_c`$ 是相應曲率，單位 1/m；$`p`$ 因此為 Pa。量綱也可由圓柱檢查：只有環向 tension $`N`$、半徑為 $`R`$ 時，得到 $`p=N/R`$；球面兩個方向相同時得到 $`p=2N/R`$。
 
-這也說明相同布料在不同腿部半徑、不同伸長與不同方向的壓力不會相同。不能以單一全域 tension scalar 推斷所有高度的 contact pressure。
+若材料方向沒有與主曲率方向對齊，或存在顯著面內 shear，便不能直接把 wale/course 兩個標量相加。於目前切平面的任一正交基底中，令 $`N_{ij}`$ 為目前膜內力合力分量、$`b_{ij}`$ 為曲率分量，法向收縮應包含混合項：
+
+$$p\approx N_{11}b_{11}+2N_{12}b_{12}+N_{22}b_{22}.$$
+
+這是膜內力合力與曲率的 contraction；其正負仍取決於法線與曲率的有號慣例。若此式給出拉離支撐面的法向作用，該處不能要求人體提供負接觸壓力，而應依單邊接觸條件解除接觸。
+
+因此，相同布料在不同腿部半徑、伸長及材料方向下會形成不同壓力。不能以單一全域 tension scalar 推斷所有高度的 contact pressure；壓力也不是由幾何半徑單獨決定，還需要當地已平衡的膜內力合力。
 
 ## 5. 人體接觸、摩擦與碰撞
 
@@ -145,25 +181,29 @@ $`N_w`$、$`N_c`$ 是兩個主方向的 membrane tension resultant，單位 N/m�
 
 $$g(\mathbf x)=\phi_b(\mathbf x)-d_c.$$
 
-不可穿透條件為 $`g\geq0`$。令法向接觸壓力為 $`p`$，則單邊 contact complementarity 為：
+不可穿透條件為 $`g\geq0`$。令法向接觸壓力為 $`p`$，單邊 contact complementarity 為：
 
 $$g\geq0,\qquad p\geq0,\qquad pg=0.$$
 
-這代表布料未接觸時沒有法向壓力；接觸時 gap 為零且允許有非負壓力。離散實作可用 penalty、augmented Lagrangian 或 constraint projection，但必須分清楚這些是求解方法，不是材料本構。
+這代表布料未接觸時沒有法向壓力；接觸時 gap 為零且允許有非負壓力。$`p`$ 是 contact constraint 的反力，不是另外指定的材料常數。離散實作可用 penalty、augmented Lagrangian 或 constraint projection，但必須分清楚這些是求解方法，不是材料本構。
 
-對 penetration correction，令 $`\mathbf n_b=\nabla\phi_b/|\nabla\phi_b|`$，若 $`\phi_b(\mathbf x)<d_c`$，一階投影近似為：
+對 penetration correction，若 $`\phi_b`$ 可微且其 gradient 非零，沿 gradient 做一次 Newton normal projection 為：
 
-$$\mathbf x\leftarrow\mathbf x+(d_c-\phi_b(\mathbf x))\mathbf n_b.$$
+$$\mathbf x\leftarrow\mathbf x+\frac{d_c-\phi_b(\mathbf x)}{|\nabla\phi_b(\mathbf x)|^2}\nabla\phi_b(\mathbf x).$$
 
-這是單次局部幾何修正；當曲面彎曲很大、步長過大或多個接觸同時存在時，必須重新計算最近點與法線，不能假定一次投影已解決所有 contact constraints。
+若 $`\phi_b`$ 是精確 signed-distance function，則 $`|\nabla\phi_b|=1`$，此式退化為沿單位法線移動距離 $`d_c-\phi_b`$。若使用近似 implicit field，不能默認 gradient 長度為一；gradient 接近零、不連續或查詢點跨越高曲率區時，必須拒絕該步或重新求最近點。單次 projection 只是局部修正；多個接觸同時存在時仍須迭代求解，不能假定一次投影已滿足全部 constraints。
 
 ### 5.2 Tangential friction
 
-令相對切向速度為 $`\mathbf v_t`$，切向摩擦力為 $`\mathbf t_t`$，摩擦係數為 $`\mu`$。Coulomb friction 的界限為：
+令相對切向速度為 $`\mathbf v_t`$，切向摩擦 traction 為 $`\mathbf t_t`$，靜摩擦係數為 $`\mu_s`$，動摩擦係數為 $`\mu_k`$。Coulomb friction 的 stick 上限為：
 
-$$|\mathbf t_t|\leq\mu p.$$
+$$|\mathbf t_t|\leq\mu_s p.$$
 
-stick 狀態要求相對切向速度為零且摩擦力不超過界限；slip 狀態則沿相對滑動方向施加大小 $`\mu p`$ 的反向摩擦力。若 renderer／solver 暫時只需要穩定視覺接觸，可以先使用簡化 friction model，但不能把「限制 normal penetration」說成已經模擬摩擦或 stick-slip。
+stick 狀態要求相對切向速度為零，且摩擦 traction 位於此界限內。slip 狀態則沿相對滑動方向施加反向 traction：
+
+$$\mathbf t_t=-\mu_k p\frac{\mathbf v_t}{|\mathbf v_t|},\qquad |\mathbf v_t|>0.$$
+
+$`\mathbf t_t`$ 與 $`p`$ 都是力／面積，單位 Pa。若原型只使用單一摩擦係數，等於額外假設 $`\mu_s=\mu_k`$；這是數值簡化，不是所有 hosiery–skin 接觸的必然性質。若 solver 只限制 normal penetration，卻沒有計算切向 traction 或滑移，就不能宣稱已模擬 stick–slip friction。
 
 Hosiery–body、左右腿之間的 hosiery–hosiery，以及 hosiery–briefs／skirt contact 是不同 contact pair；應保留各自的 normal、friction、collision thickness 與 owner。不同 garment 的 solver state 不應因共用 collider 而混在一起。
 
@@ -196,35 +236,35 @@ Hosiery–body、左右腿之間的 hosiery–hosiery，以及 hosiery–briefs�
 
 模擬網格輸出的 $`\mathbf F_s`$、$`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 及 contact state，可作為 renderer 的 derived data。這些量的物理定義必須固定；不可再以未定義的「stretch」scalar 混合幾何面積、拉動距離與視覺亮度。
 
-## 7. 對 `silk.html` 現有實作的逐項檢視
+## 7. 對 silk.html 現有實作的逐項檢視
 
-本節只描述上述 main branch `silk.html` blob 的程式行為；它是 legacy reference，不是材料真值，也不代表 Android branch 已移植相同演算法。
+本節只描述上述 main branch silk.html blob 的程式行為；它是 legacy reference，不是材料真值，也不代表 Android branch 已移植相同演算法。
 
 | 程式位置／識別符 | 實際作法 | 連續介質力學觀點與限制 |
 |---|---|---|
-| `createLeg()`、`tightsGeometry()`（約 L4946–4973） | 建立 skin mesh 與 hosiery mesh；保存 `rest`、`baseSkin`、`restWale`，另建立 `stretch` vertex attribute。 | 有 material-like reference geometry 與 wale tangent 的起點；但尚未建立完整 course/wale deformation gradient、constitutive stress 或全域 equilibrium。 |
-| `legPatch()`（約 L6670 起） | 依 UV／腿部半徑選取局部 nodes，建立四鄰接及局部 drag patch。 | 屬局部自由度更新；patch 邊界外沒有完整 membrane equilibrium，不能代表整件褲襪的雙軸張力傳遞。 |
-| `physics(dt)`（約 L7041–7117） | 以 `n.dx/dy/dz`、`n.vx/vy/vz` 更新局部位移；以 `spring`、`coupling`、`damping` 控制回復與鄰點耦合。 | 有質量／阻尼／局部回復的動力學外觀，但沒有由 $`W(\lambda_w,\lambda_c,\gamma)`$ 推導的 stress resultant；參數也沒有 N、N/m 或 Pa 的校準單位。 |
-| `clearLegSurface()`（約 L6985–7005） | 以 257 個高度截面及角度插值的 radial profile，把 hosiery node 投影到腿部外表面。 | 是低成本 body collision proxy；適用於截面可用單一半徑描述的區域。不是一般 signed-distance contact solver，也沒有明確的 friction complementarity。 |
-| `clearPatchFaces()`（約 L7007–7040） | 對 patch 的邊、三角形／四邊形代表點作最多三輪 separation，再修正 nodes。 | 比只推開 vertex 更能抑制局部長三角形穿透；仍是取樣式修正，不能保證所有 face interior、快速運動或多重接觸都無穿透。 |
-| `updateMeshStrain()`（約 L7228–7260） | 由局部 tangent area ratio、較長軸伸長及 anchor displacement 合成 `stretch`。 | 是視覺用 strain proxy；area ratio、axial ratio 與 drag load 被經驗權重混合，並非完整 strain tensor、stress 或材料伸長本構。 |
-| `updateContactSkin()`（約 L7211–7226） | 以 cloth 與 skin vertex separation 及既有 holes 狀態調整 skin mesh 局部 relief。 | 是局部視覺接觸／壓痕近似；沒有由接觸壓力、軟組織 compliance 或摩擦滑移推導。 |
-| `poseTravel()`／`setLegPose()`（約 L7143–7190） | 以高度權重改變 knee、skin、hosiery rest position 及 collider center。 | 是 kinematic body pose deformation；不是 hosiery material strain，也不能把其位移直接計入 fabric constitutive response。 |
-| `targetFromVector()`（約 L6766 起） | 以拖曳距離與 `fabric.elastic`、`fabric.denier` 合成 drag limit，超過門檻時觸發 tear。 | 是互動門檻 heuristic，不是拉伸極限或破壞應力模型；沒有試樣 force–extension／failure data 支持其物理量值。 |
-| `drape`（約 L5808–6100） | 以裙子節點、link rest length、gravity、wind、三輪 position-based length/shear/bend solve 及 body collision 更新 skirt。 | 這是 skirt PBD／mass-spring-like solver，不是 hosiery solver。它的 link stiffness、mobility、wind response 不能直接移植成褲襪本構參數。 |
+| createLeg()、tightsGeometry()（約 L4946–4973） | 建立 skin mesh 與 hosiery mesh；保存 rest、baseSkin、restWale，另建立 stretch vertex attribute。 | 有 material-like reference geometry 與 wale tangent 的起點；但尚未建立完整 course/wale deformation gradient、constitutive stress 或全域 equilibrium。 |
+| legPatch()（約 L6670 起） | 依 UV／腿部半徑選取局部 nodes，建立四鄰接及局部 drag patch。 | 屬局部自由度更新；patch 邊界外沒有完整 membrane equilibrium，不能代表整件褲襪的雙軸張力傳遞。 |
+| physics(dt)（約 L7041–7117） | 以 n.dx/dy/dz、n.vx/vy/vz 更新局部位移；以 spring、coupling、damping 控制回復與鄰點耦合。 | 有質量／阻尼／局部回復的動力學外觀，但沒有由 $`W_m(\lambda_w,\lambda_c,\gamma)`$ 推導的 stress resultant；參數也沒有 N、N/m 或 Pa 的校準單位。 |
+| clearLegSurface()（約 L6985–7005） | 以 257 個高度截面及角度插值的 radial profile，把 hosiery node 投影到腿部外表面。 | 是低成本 body collision proxy；適用於截面可用單一半徑描述的區域。不是一般 signed-distance contact solver，也沒有明確的 friction complementarity。 |
+| clearPatchFaces()（約 L7007–7040） | 對 patch 的邊、三角形／四邊形代表點作最多三輪 separation，再修正 nodes。 | 比只推開 vertex 更能抑制局部長三角形穿透；仍是取樣式修正，不能保證所有 face interior、快速運動或多重接觸都無穿透。 |
+| updateMeshStrain()（約 L7228–7260） | 由局部 tangent area ratio、較長軸伸長及 anchor displacement 合成 stretch。 | 是視覺用 strain proxy；area ratio、axial ratio 與 drag load 被經驗權重混合，並非完整 strain tensor、stress 或材料伸長本構。 |
+| updateContactSkin()（約 L7211–7226） | 在存在既有 holes 且不是 rise patch 時，以 cloth–skin separation 調整 skin mesh 的局部 relief。 | 是局部視覺接觸／壓痕近似；沒有由接觸壓力、軟組織 compliance 或摩擦滑移推導。 |
+| poseTravel()／setLegPose()（約 L7143–7190） | 以高度權重改變 knee、skin、hosiery rest position 及 collider center。 | 是 kinematic body pose deformation；不是 hosiery material strain，也不能把其位移直接計入 fabric constitutive response。 |
+| targetFromVector()（約 L6766 起） | 以拖曳距離與 fabric.elastic、fabric.denier 合成 drag limit，超過門檻時觸發 tear。 | 是互動門檻 heuristic，不是拉伸極限或破壞應力模型；沒有試樣 force–extension／failure data 支持其物理量值。 |
+| drape（約 L5808–6120） | 以裙子節點、link rest length、gravity、wind、三輪 position-based length/shear/bend solve 及 body collision 更新 skirt。 | 這是 skirt PBD／mass-spring-like solver，不是 hosiery solver。它的 link stiffness、mobility、wind response 不能直接移植成褲襪本構參數。 |
 
 ### 7.1 必須修正的解讀
 
-1. `elastic=65` 目前同時影響局部 drag spring/damping 與 drag limit；這種程式耦合不代表它在物理上同時是材料 modulus 和破壞門檻。
-2. `updateMeshStrain()` 的輸出適合暫作 rendering hint；在有真正 $`\mathbf F_s`$ 後，應由 wale/course stretch、shear、面積變化等分量重新定義 shader inputs。
-3. `clearLegSurface()` 的 radial profile 可以作為快速 collider，但應以 body mesh／SDF 的 reference test 驗證其 penetration error，尤其是 knee、inner thigh、pelvis 及兩腿交疊區。
-4. `physics(dt)` 是局部 patch 行為；若保留作互動近似，應明確稱為 local drag response，而不是完整 garment simulation。
-5. `silk.html` 的 skirt solver 可供 PBD constraint ordering、低成本碰撞及 render mesh interpolation 參考；不得把 skirt 的 gravity、wind、fold memory 或 link stiffness 當成 hosiery material law。
-6. `silk.html` 的 tear／holes／repair 功能屬 legacy interaction；native project 的固定 scope 若排除 tearing、holes 與 damage，不能因 HTML 有此功能便將它們加入新模型。
+1. elastic=65 目前同時影響局部 drag spring/damping 與 drag limit；這種程式耦合不代表它在物理上同時是材料 modulus 和破壞門檻。
+2. updateMeshStrain() 的輸出適合暫作 rendering hint；在有真正 $`\mathbf F_s`$ 後，應由 wale/course stretch、shear、面積變化等分量重新定義 shader inputs。
+3. clearLegSurface() 的 radial profile 可以作為快速 collider，但應以 body mesh／SDF 的 reference test 驗證其 penetration error，尤其是 knee、inner thigh、pelvis 及兩腿交疊區。
+4. physics(dt) 是局部 patch 行為；若保留作互動近似，應明確稱為 local drag response，而不是完整 garment simulation。
+5. silk.html 的 skirt solver 可供 PBD constraint ordering、低成本碰撞及 render mesh interpolation 參考；不得把 skirt 的 gravity、wind、fold memory 或 link stiffness 當成 hosiery material law。
+6. silk.html 的 tear／holes／repair 功能屬 legacy interaction；native project 的固定 scope 若排除 tearing、holes 與 damage，不能因 HTML 有此功能便將它們加入新模型。
 
 ### 7.2 目前參數與分支差異
 
-`HOSIERY_PHY_OPTICS_MODEL.md` §9 記錄的 main HTML 初始 `fabric.denier` 是 20，`elastic` 是 65。native Android 工作提示中的 120D 是另一個 branch 的固定移植目標；兩者不能混寫成 main `silk.html` 的目前設定。無論 20D 或 120D，denier 都只描述 yarn linear density，不能單獨決定面內剛性、loop geometry 或接觸壓力。
+HOSIERY_PHY_OPTICS_MODEL.md §9 記錄的 main HTML 初始 fabric.denier 是 20，elastic 是 65。native Android 工作提示中的 120D 是另一個 branch 的固定移植目標；兩者不能混寫成 main silk.html 的目前設定。無論 20D 或 120D，denier 都只描述 yarn linear density，不能單獨決定面內剛性、loop geometry 或接觸壓力。
 
 ## 8. 建議的實作次序與驗收
 
@@ -259,21 +299,21 @@ Hosiery–body、左右腿之間的 hosiery–hosiery，以及 hosiery–briefs�
 3. body contact、跨腿 contact 與必要 self-contact 不出現持續穿透；快速運動時需有 swept test 或可量測的穿透上界。
 4. 改變 timestep、mesh resolution 與 solver iteration 後，關鍵物理量維持在已定義 tolerance 內。
 5. 能量／動量、阻尼耗散、接觸法線及摩擦方向符合模型定義；不得把數值穩定但非物理解釋的結果標成物理正確。
-6. 所有未校準參數明確標為 `unknown`、`empirical` 或 `uncalibrated`；沒有實測時不得宣稱 120D 材料已校準。
+6. 所有未校準參數明確標為 unknown、empirical 或 uncalibrated；沒有實測時不得宣稱 120D 材料已校準。
 
 ## 9. 研究依據
 
-以下引用為期刊論文，作者、題名、期刊與 DOI 依出版者／學術資料庫紀錄核對；英文題名後附中文譯名（本文譯）。論文的樣本結構與適用條件不同，引用其方法不代表可直接移植參數。
+以下引用為已核對出版者或學術資料庫書目紀錄的同行評審期刊論文；英文原題後附本文繁體中文譯名。各研究樣本的材料及結構不同；引用其模型或量測方法，不代表可直接移植其材料係數。
 
-1. **Rong Liu, Yi Lin Kwok, Yi Li, Terence T. Lao, Xin Zhang, Xiao Qun Dai (2006).** “A three-dimensional biomechanical model for numerical simulation of dynamic pressure functional performances of Graduated Compression Stocking (GCS).”（漸進式壓力襪動態壓力功能的三維生物力學數值模型） *Fibers and Polymers*, 7(4), 389–397. DOI: [10.1007/BF02875771](https://doi.org/10.1007/BF02875771). [PolyU Scholars Hub record](https://research.polyu.edu.hk/en/publications/a-three-dimensional-biomechanical-model-for-numerical-simulation-/)。該研究以真實腿部幾何及材料資料建立 orthotropic shell stocking model，並模擬穿著過程中的 finite relative sliding contact；PolyU 學術資料庫將其標示為 peer-reviewed journal article。研究對象為 medical graduated compression stocking，不是本專案一般黑色褲襪。
+1. **Rong Liu, Yi Lin Kwok, Yi Li, Terence T. Lao, Xin Zhang, Xiao Qun Dai (2006).** “A three-dimensional biomechanical model for numerical simulation of dynamic pressure functional performances of Graduated Compression Stocking (GCS).”（漸進式壓力襪動態壓力功能的三維生物力學數值模型） *Fibers and Polymers*, 7(4), 389–397. DOI: [10.1007/BF02875771](https://doi.org/10.1007/BF02875771). [PolyU Scholars Hub record](https://research.polyu.edu.hk/en/publications/a-three-dimensional-biomechanical-model-for-numerical-simulation-/)。該研究以真實腿部幾何及材料資料建立 orthotropic shell stocking model，並模擬穿著過程中的 finite relative sliding contact；學術資料庫將其標示為 peer-reviewed journal article。研究對象為 medical graduated compression stocking，不是本專案一般黑色褲襪。
 2. **Miloš Lozo, Ivo Lovričević, Željka Pavlović, Zlatko Vrljičak (2021).** “Designing compression of preventive compression stockings.”（預防性壓力襪的壓力設計） *Journal of Engineered Fibers and Fabrics*, 16. DOI: [10.1177/15589250211060406](https://doi.org/10.1177/15589250211060406). [Publisher article](https://journals.sagepub.com/doi/full/10.1177/15589250211060406)；[SAGE peer-review policy](https://journals.sagepub.com/author-instructions/jef)。研究 tubular hosiery knit 的結構、紗線與 force–elongation；其樣本是 preventive compression hosiery，不能直接視為本專案目標材料。
 3. **Miloš Lozo, Željko Penava, Ivo Lovričević, Zlatko Vrljičak (2022).** “The Structure and Compression of Medical Compression Stockings.”（醫療壓力襪的結構與壓縮） *Materials*, 15(1), 353. DOI: [10.3390/ma15010353](https://doi.org/10.3390/ma15010353). [Publisher article](https://www.mdpi.com/1996-1944/15/1/353)；[PubMed record](https://pubmed.ncbi.nlm.nih.gov/35009499/)；[Materials peer-review policy](https://www.mdpi.com/journal/materials/instructions)。提供 stocking yarn arrangement、loop structure、elongation 及 leg pressure 的實驗資料；醫療壓力襪的構造與材料不可直接當成一般 pantyhose。
 4. **Baptiste Pierrat, Vít Nováček, Stéphane Avril (2021).** “Mechanical characterization and modeling of knitted textile implants with permanent set.”（具有永久變形的針織紡織植入網之力學特性分析與建模） *Journal of the Mechanical Behavior of Biomedical Materials*, 114, 104210. DOI: [10.1016/j.jmbbm.2020.104210](https://doi.org/10.1016/j.jmbbm.2020.104210). [PubMed record](https://pubmed.ncbi.nlm.nih.gov/33338783/)；[Publisher article](https://www.sciencedirect.com/science/article/abs/pii/S1751616120307529)。提出具 anisotropy 與 permanent set 的 knitted textile constitutive model，並以 cyclic uniaxial、planar equibiaxial 及 plunger tests 校準／驗證。研究對象是 surgical mesh，僅作本構與量測方法參考。
-5. **Minh Quang Pham, Oliver Döbrich, Wolfgang Trümper, Thomas Gereke, Chokri Cherif (2019).** “Numerical Modelling of the Mechanical Behaviour of Biaxial Weft-Knitted Fabrics on Different Length Scales.”（不同尺度下雙軸緯編針織物的力學行為數值建模） *Materials*, 12(22), 3693. DOI: [10.3390/ma12223693](https://doi.org/10.3390/ma12223693). [Publisher article](https://www.mdpi.com/1996-1944/12/22/3693)；[Materials peer-review policy](https://www.mdpi.com/journal/materials/instructions)。比較 macro-scale shell 與 meso-scale yarn beam models，並以實驗比較 tensile、shear、friction 及 forming response。研究對象是雙軸增強針織複合材料，不是 hosiery；可參考多尺度方法，不可直接移植其材料係數。
+5. **Minh Quang Pham, Oliver Döbrich, Wolfgang Trümper, Thomas Gereke, Chokri Cherif (2019).** “Numerical Modelling of the Mechanical Behaviour of Biaxial Weft-Knitted Fabrics on Different Length Scales.”（不同尺度下雙軸緯編針織物的力學行為數值建模） *Materials*, 12(22), 3693. DOI: [10.3390/ma12223693](https://doi.org/10.3390/ma12223693). [Publisher article](https://www.mdpi.com/1996-1944/12/22/3693)；[PubMed record](https://pubmed.ncbi.nlm.nih.gov/31717408/)；[Materials peer-review policy](https://www.mdpi.com/journal/materials/instructions)。比較 macro-scale shell 與 meso-scale yarn beam models，並以實驗比較 tensile、shear、friction 及 forming response。研究對象是雙軸增強針織複合材料，不是 hosiery；可參考多尺度方法，不可直接移植其材料係數。
 6. **Jie Li, Gilles Daviet, Rahul Narain, Florence Bertails-Descoubes, Matthew Overby, George E. Brown, Laurence Boissieux (2018).** “An implicit frictional contact solver for adaptive cloth simulation.”（用於自適應布料模擬的隱式摩擦接觸求解器） *ACM Transactions on Graphics*, 37(4), Article 52, 1–15. DOI: [10.1145/3197517.3201308](https://doi.org/10.1145/3197517.3201308). [ACM record](https://doi.org/10.1145/3197517.3201308)。研究 cloth–body 與 cloth self-contact 的 Coulomb friction，並以 adaptive refinement 處理局部接觸。它是高精度接觸方法參考，不表示本專案即時 renderer 必須採用相同成本的 solver。
 
 ## 10. 模型結論
 
-第一個可實作且可驗證的目標應是 **orthotropic, nonlinear membrane/shell + measured pre-strain + body contact**，而不是先把現有 `elastic` 係數改名成 Young's modulus。先用實物測試建立材料函數，再用穿著幾何決定 pre-strain，最後才選擇低成本 collision projection、patch dynamics 與 render-mesh approximation。
+第一個可實作且可驗證的目標應是 **orthotropic, nonlinear membrane/shell + measured pre-strain + body contact**，而不是先把現有 elastic 係數改名成 Young's modulus。推導順序應保持為：先由參考面與 material mapping 求出 $`\mathbf F_s`$，再由 $`\lambda_w`$、$`\lambda_c`$、$`\gamma`$ 建立材料能量與膜內力；接著以穿著邊界和不可穿透條件求 pre-strain／接觸平衡；最後才將已定義的物理量離散至 simulation mesh，並輸出 renderer 所需的 derived data。
 
 若後續量測顯示 stitch rotation、yarn sliding 或 contact friction 主導局部行為，應把該區升級為 meso-scale loop/yarn model；不必在整條腿上都建立單纖維／單線圈自由度。若資料不足，保留經驗式 solver 作明確標記的 visual approximation，並與物理模型分開，不應虛構校準參數。
