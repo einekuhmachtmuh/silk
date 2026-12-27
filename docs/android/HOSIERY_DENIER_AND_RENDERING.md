@@ -2,7 +2,7 @@
 
 > **Android branch 適用設定：固定黑色 120D、elastic 65。** 原始文件中其他 branch 的 temporary denier override 僅屬歷史比較測試，不適用於 `native-armv8-dev`。120D 作為產品／紗線標稱值保留；若進入 SI 物理模型，應轉成線質量密度 λ=1.333333×10⁻⁵ kg/m，不能將數字 120 直接當成直徑、孔隙率或 shader alpha。
 >
-> **平台界線：**本文件的材料／紡織研究可供 Android target 使用；§6.2–6.3、舊 native shader checkpoint、Windows screenshots／logs 與 HLSL／D3D11 source 描述均為 legacy evidence，不是 Android source state、Vulkan implementation 或 Android 驗收結果。Android renderer 的 host API 為 Vulkan 1.1，shader source 為 GLSL for Vulkan，runtime shader module 使用 SPIR-V。
+> **平台界線**：本文件的材料／紡織研究可供 Android target 使用；§6.2–6.3、舊 native shader checkpoint、Windows screenshots／logs 與 HLSL／D3D11 source 描述均為 legacy evidence，不是 Android source state、Vulkan implementation 或 Android 驗收結果。Android renderer 的 host API 為 Vulkan 1.1，shader source 為 GLSL for Vulkan，runtime shader module 使用 SPIR-V。
 
 - 日期：2026-12-18
 - 原始研究分支：`native-d3d11-foundation`（歷史來源）
@@ -69,10 +69,10 @@ $$d = \sqrt{\frac{4\lambda}{\pi\rho}}$$
 
 實務上至少應區分四種數值：
 
-1. **產品標示／名目 denier：**品牌用來描述商品等級的標示。它可能未完整揭露尼龍紗、彈性紗及其包覆組成。
-2. **紗線供應商規格：**紗線型號、名目線密度、單絲數、DPF、材料組成、捻度／加工方式及允收公差。
-3. **品質檢驗實測：**依標準方法取樣、調濕、定長、稱重，並記錄批次與變異。
-4. **成品織物測量：**從褲襪拆取紗線、顯微觀察、量測單位面積質量、厚度、線圈密度、孔隙率與伸長後覆蓋率。這些量測回答的不是同一個問題，不能互相取代。
+1. **產品標示／名目 denier**：品牌用來描述商品等級的標示。它可能未完整揭露尼龍紗、彈性紗及其包覆組成。
+2. **紗線供應商規格**：紗線型號、名目線密度、單絲數、DPF、材料組成、捻度／加工方式及允收公差。
+3. **品質檢驗實測**：依標準方法取樣、調濕、定長、稱重，並記錄批次與變異。
+4. **成品織物測量**：從褲襪拆取紗線、顯微觀察、量測單位面積質量、厚度、線圈密度、孔隙率與伸長後覆蓋率。這些量測回答的不是同一個問題，不能互相取代。
 
 WHO 2023 年的網布產品驗證指引要求對紗線 denier 作驗證，指定 ISO 2060:1994 為參考方法；自製紗線要提供批次代表資料，外購紗線或預織物則要有分析證明（certificate of analysis）及進料驗收準則。該文件不是褲襪產品標準，但它是可靠的製造品質驗證實例，能說明「廠商宣稱值」不應被當成「已實測值」。
 
@@ -164,7 +164,7 @@ Imrith、Unmar、Rosunee（2016）的 *Determination of Knitted Fabric Porosity 
 
 ### 5.5 Filament 與 Mitsuba 3 的使用界線
 
-- **Google Filament：**其 cloth BRDF 使用 cloth-specific distribution／visibility，文件展示的材質取向包含 velvet-like 外觀。可參考其微表面 BRDF 的程式組織與能量處理，但不能把 cloth sheen 當成尼龍褲襪的完整材質模型。對褲襪而言，應先以非金屬介電反射為基礎，再依紗線方向加入有限度的各向異性。
+- **Google Filament**：其 cloth BRDF 使用 cloth-specific distribution／visibility，文件展示的材質取向包含 velvet-like 外觀。可參考其微表面 BRDF 的程式組織與能量處理，但不能把 cloth sheen 當成尼龍褲襪的完整材質模型。對褲襪而言，應先以非金屬介電反射為基礎，再依紗線方向加入有限度的各向異性。
 - **Mitsuba 3：**`principledthin` 將薄型半透明材質的反射、透射、粗糙度與各向異性分開，是檢查薄層 BSDF 概念的好參考；但它不是專門為開孔針織物設計的模型。褲襪的透光必須區分纖維本體透射與針織間隙透射，不能將兩者都簡化成單一薄片 transmission。
 - 兩者都應作為離線對照與數學實作參考，不應成為本專案的執行期依賴。Android target 改以 NDK C11／Bionic／Vulkan 1.1／GLSL for Vulkan／SPIR-V 為目標；Filament 與 Mitsuba 仍只作離線研究參考，不成為 runtime dependency。
 
@@ -226,7 +226,7 @@ Morooka、Wakashima、Matsumoto 與 Morooka（1999）直接量測市售 pantyhos
 
 表中 `Pu` 是 polyurethane、`N` 是 nylon、`d` 是 denier、`f` 是 filament；SCY 是 single covered yarn，RFY 是 regular multifilament yarn。這些數值是樣本內不同紗線組分的規格，不是成品褲襪的 120D 商品標示，也不是本專案黑色 120D 的材料規格。作者明確指出三種褲襪的 stitch density 與 elongation characteristics 不同；所以這組比較雖能顯示三種實際 yarn／knit constructions 的反射差異，卻不是只改變單一紗線變數的 controlled experiment。
 
-**量測裝置與影像尺度（期刊頁 68–69，Figures 1–3）：**樣本穿在依日本成年女性標準體型製作的下半身 mannequin 上；研究者將黑色紙質 mount 放在大腿前側、褲襪與 mannequin 之間，再固定周圍布料並裁開量測區域。黑紙的色度記錄為 `Y=4.3`、`x=0.31`、`y=0.324`。光源為白色 tungsten-halogen lamp，色溫 3100 K；裝置可分別調整 projector 的 incident angle 與 receptor angle，並以 zoom videocamera 拍攝 monochrome images，再交由 Mac Scope 2.1 image analyzer 分析。
+**量測裝置與影像尺度（期刊頁 68–69，Figures 1–3）**：樣本穿在依日本成年女性標準體型製作的下半身 mannequin 上；研究者將黑色紙質 mount 放在大腿前側、褲襪與 mannequin 之間，再固定周圍布料並裁開量測區域。黑紙的色度記錄為 `Y=4.3`、`x=0.31`、`y=0.324`。光源為白色 tungsten-halogen lamp，色溫 3100 K；裝置可分別調整 projector 的 incident angle 與 receptor angle，並以 zoom videocamera 拍攝 monochrome images，再交由 Mac Scope 2.1 image analyzer 分析。
 
 影像有兩種倍率：高倍率為 0.005 mm/pixel、實際視野 1.6 × 1.2 mm；低倍率為 0.0375 mm/pixel、實際視野 12 × 9 mm。作者將接收影像轉為 256 級灰階，稱為 step-illumination；它是影像灰階級數，不是原生 radiometric reflectance。作者以該裝置的校正資料建立灰階值 `S` 與照度 `E_lux` 的線性關係：
 
@@ -236,12 +236,12 @@ $$E_{lux}=-19.3411+2.85358S$$
 
 **角度與反射點結果：**
 
-1. **平均 step-illumination（Figure 4，期刊頁 70）：**receptor angle 固定 45°，incident angle 從 0° 變至 75°。Sheer 在各入射角下均最低；扣除黑紙 mount 的基準後約為 18 個 step levels。Zokki 與 Kohhen 的平均值約為 Sheer 的兩倍。入射角不大於 45° 時 Kohhen 略高於 Zokki；大於 45° 時則 Zokki 略高於 Kohhen。這表示整體平均亮度排序會隨角度改變。
-2. **低倍率整體分布（Figure 5，期刊頁 70）：**在 horizontal angle 0°、elevation 80°、incident angle 30°、receptor angle 0° 的條件下，Zokki 有較多但集中於較小區域的 reflection points；Sheer 的點較少、分布面積較大；Kohhen 的點數少於 Zokki，分布區域相近。作者同時提醒三種面料的 stitch density 與伸長特性不同，即使比較相同影像面積，reflection point 數目仍不同。
-3. **線圈高倍率與方向（Figure 6，期刊頁 71）：**在 incident angle 30°、receptor angle 0°、elevation 50° 下，分別比較 longitudinal 與 lateral 放置。Zokki 在整個 loop 上呈現相對較多反射點；Sheer 在較大及較小觀察區域內都相對較少；Kohhen 的反射點較集中於 covered-yarn 區域。作者提出的機理解釋是：covered yarn 的 covering yarn 繞 core yarn 纏繞，其局部入射方向沿繞線位置改變，單一 winding 周期可遍歷 360°，因而在 covering yarn 的不同位置產生 specular reflection。對 Sheer 的 regular multifilament，作者則描述為反射點較少但亮度較高、分布區域較大。這是作者對該三種樣本的解釋，不應直接泛化為所有 covered yarn／multifilament 的普遍定律。
-4. **改變入射角（Figure 7，期刊頁 72）：**在 receptor angle 0° 下比較 30°、45°、60° 入射。Zokki 的整體反射傾向大致穩定，反射點數隨角度增加略減；Sheer 在約 45° 入射時呈現較少的高 step-illumination 反射點，但其反射區域較大。此結果再次表明點數、單點面積與亮度門檻必須分開描述。
+1. **平均 step-illumination（Figure 4，期刊頁 70）**：receptor angle 固定 45°，incident angle 從 0° 變至 75°。Sheer 在各入射角下均最低；扣除黑紙 mount 的基準後約為 18 個 step levels。Zokki 與 Kohhen 的平均值約為 Sheer 的兩倍。入射角不大於 45° 時 Kohhen 略高於 Zokki；大於 45° 時則 Zokki 略高於 Kohhen。這表示整體平均亮度排序會隨角度改變。
+2. **低倍率整體分布（Figure 5，期刊頁 70）**：在 horizontal angle 0°、elevation 80°、incident angle 30°、receptor angle 0° 的條件下，Zokki 有較多但集中於較小區域的 reflection points；Sheer 的點較少、分布面積較大；Kohhen 的點數少於 Zokki，分布區域相近。作者同時提醒三種面料的 stitch density 與伸長特性不同，即使比較相同影像面積，reflection point 數目仍不同。
+3. **線圈高倍率與方向（Figure 6，期刊頁 71）**：在 incident angle 30°、receptor angle 0°、elevation 50° 下，分別比較 longitudinal 與 lateral 放置。Zokki 在整個 loop 上呈現相對較多反射點；Sheer 在較大及較小觀察區域內都相對較少；Kohhen 的反射點較集中於 covered-yarn 區域。作者提出的機理解釋是：covered yarn 的 covering yarn 繞 core yarn 纏繞，其局部入射方向沿繞線位置改變，單一 winding 周期可遍歷 360°，因而在 covering yarn 的不同位置產生 specular reflection。對 Sheer 的 regular multifilament，作者則描述為反射點較少但亮度較高、分布區域較大。這是作者對該三種樣本的解釋，不應直接泛化為所有 covered yarn／multifilament 的普遍定律。
+4. **改變入射角（Figure 7，期刊頁 72）**：在 receptor angle 0° 下比較 30°、45°、60° 入射。Zokki 的整體反射傾向大致穩定，反射點數隨角度增加略減；Sheer 在約 45° 入射時呈現較少的高 step-illumination 反射點，但其反射區域較大。此結果再次表明點數、單點面積與亮度門檻必須分開描述。
 
-**Figure 9 的定量結果（期刊頁 73–74）：**Figure 8 先顯示黑紙 mount 的主要 step-illumination 分布在 100 以下，因此作者只將 100–255 分成三個亮度區間。Figure 9 以高倍率影像統計 Zokki 與 Sheer 在各門檻下的反射總面積及 reflection point 數量：
+**Figure 9 的定量結果（期刊頁 73–74）**：Figure 8 先顯示黑紙 mount 的主要 step-illumination 分布在 100 以下，因此作者只將 100–255 分成三個亮度區間。Figure 9 以高倍率影像統計 Zokki 與 Sheer 在各門檻下的反射總面積及 reflection point 數量：
 
 | step-illumination 門檻 `S` | Zokki 總反射面積 (mm²) | Zokki 點數 | Sheer 總反射面積 (mm²) | Sheer 點數 |
 |---|---:|---:|---:|---:|
@@ -251,7 +251,7 @@ $$E_{lux}=-19.3411+2.85358S$$
 
 低與中亮度區間的 Zokki 反射總面積分別約為 Sheer 的 1.95 倍及 2.28 倍；高亮度區間兩者總面積幾乎相同，但 Zokki 的反射點數較多（355 對 204）。這表示高亮區的點數與總面積並非同一個量，反射點較多不等於總反射面積同比增加。作者正文將高亮區點數差概述為約 1.5 倍，但 Figure 9 表列數字直接相除約為 1.74；文件保留原始表列數字，不以正文近似值取代。另 Figure 9 的橫軸以 mm² 標示單一 reflection-point area rank width，而期刊頁 74 的文字在描述相關寬度門檻時使用 cm²，存在單位表述不一致；因此此處只採 Figure 9 明列的總面積與點數，不引用該段單點寬度門檻作校準值。
 
-**對渲染研究的解讀：**此研究不能支持「褲襪沒有局部 specular reflection」；相反地，它觀察到反射點會隨 yarn construction、loop orientation 與 incident/receptor angle 改變。較重要的結果是反射點的數量、面積、亮度等級可以彼此不同：covered-yarn 樣本在中低亮度區域可能有較大的反射總面積，而高亮度區的點數增加未必伴隨總面積增加。因而不能用單一 gloss scalar、固定 anisotropic width 或一張平均亮度圖取代整個反射分布。
+**對渲染研究的解讀**：此研究不能支持「褲襪沒有局部 specular reflection」；相反地，它觀察到反射點會隨 yarn construction、loop orientation 與 incident/receptor angle 改變。較重要的結果是反射點的數量、面積、亮度等級可以彼此不同：covered-yarn 樣本在中低亮度區域可能有較大的反射總面積，而高亮度區的點數增加未必伴隨總面積增加。因而不能用單一 gloss scalar、固定 anisotropic width 或一張平均亮度圖取代整個反射分布。
 
 但該文不是黑色 120D 樣本的 BRDF measurement：量測對象是三種特定市售褲襪腿部布料，光源是 3100 K tungsten-halogen，影像為 monochrome，角度只涵蓋文中所列離散條件；step-illumination 是依裝置校準的影像值，而非波長解析的反射率／BRDF。再加上 stitch density 與 elongation characteristics 同時不同，數據只能作為紗線結構敏感性、角度反應及反射點統計的實驗證據，不可用來指定本專案的 `F0`、IOR、roughness、anisotropy ratio、alpha 或 coverage。
 
@@ -394,7 +394,7 @@ Cherradi、Kebir、Boukhriss、Ennamiri 與 Benyoucef（2022）的 *Mechanical b
 
 *Journal of Industrial Textiles* 官方投稿政策將期刊列為 peer-reviewed，且採 double-anonymized review。這是期刊層級的審查政策核實，不表示不同紡織結構的參數可互相外推。
 
-**對本專案的用途限制：**Morooka 1998 可補強 leg cylinder／loop geometry 的輸入欄位；Cherradi 2022 可補強紗線層級力學模型與實驗驗證方法。兩者都不能提供本專案黑色 120D 的纖維直徑、F0、IOR、roughness、透射率、孔隙率或彈性常數。
+**對本專案的用途限制**：Morooka 1998 可補強 leg cylinder／loop geometry 的輸入欄位；Cherradi 2022 可補強紗線層級力學模型與實驗驗證方法。兩者都不能提供本專案黑色 120D 的纖維直徑、F0、IOR、roughness、透射率、孔隙率或彈性常數。
 
 ### 6.13 褲襪 covering level 與視覺 sheerness
 
@@ -461,10 +461,10 @@ $$\lambda = \frac{D\times10^{-3}\ \mathrm{kg}}{9{,}000\ \mathrm{m}} = \frac{D}{9
 
 將原本單一 density 拆成概念上不同的項目：
 
-1. **纖維本體：**黑色染色尼龍／聚醯胺的吸收與介電反射。
-2. **纖維束／紗線：**紗線方向、纖維微表面粗糙度與有限度的各向異性。
-3. **針織幾何：**線圈覆蓋率、紗線遮蔽與孔隙分布。
-4. **薄層透射：**纖維材料本身的透射（若有足夠量測資料）與孔隙透光分開處理。
+1. **纖維本體**：黑色染色尼龍／聚醯胺的吸收與介電反射。
+2. **纖維束／紗線**：紗線方向、纖維微表面粗糙度與有限度的各向異性。
+3. **針織幾何**：線圈覆蓋率、紗線遮蔽與孔隙分布。
+4. **薄層透射**：纖維材料本身的透射（若有足夠量測資料）與孔隙透光分開處理。
 
 並將 reflection、coverage 與 transmission 作獨立輸出／參數：纖維本體的 dielectric reflection 不應被 denier coverage 直接當作亮度旋鈕；未解析孔隙的 coverage mixture 應在 compositing 時只套用一次，避免把 alpha 預乘後又使用 straight-alpha blend 而重複衰減。所有 `F0`、roughness 與孔隙參數在實物量測前標記為 uncalibrated。
 
@@ -516,7 +516,7 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 - 2026 年多尺度針織論文主要面向具有明顯立體線圈的針織物，不能不加區別地套用到細薄褲襪；其多尺度聚合原理比其線圈幾何本身更適合借鑑。
 - 沒有取得實際產品的紗線 COA、顯微照片及受控光學量測前，任何「精確 120D 物理材質」的數值都只能是待驗證估計。
 
-因此，120D **不必從產品設定中移除**，但不應是物理 solver 內部唯一或主要的原始變數：保留 declared denier，轉成 SI 線質量密度 λ（kg/m）；若使用 shell／patch solver，則另由可量測的 yarn length per fabric area 求／校準面密度 μ_A（kg/m²），並取得 tensile、bending、shear、friction 與 knit geometry。沒有這些資料前，不能由 120D 宣稱得到物理厚度、直徑、孔隙率或光學 alpha。**不可把 120D 直接換算成 shader alpha、纖維直徑或固定的線圈頻率。**
+因此，120D **不必從產品設定中移除**，但不應是物理 solver 內部唯一或主要的原始變數：保留 declared denier，轉成 SI 線質量密度 λ（kg/m）；若使用 shell／patch solver，則另由可量測的 yarn length per fabric area 求／校準面密度 μ_A（kg/m²），並取得 tensile、bending、shear、friction 與 knit geometry。沒有這些資料前，不能由 120D 宣稱得到物理厚度、直徑、孔隙率或光學 alpha**。不可把 120D 直接換算成 shader alpha、纖維直徑或固定的線圈頻率。**
 
 ## 9. 參考資料
 
