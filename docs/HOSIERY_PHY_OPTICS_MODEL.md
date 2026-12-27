@@ -51,17 +51,19 @@ $$\mu_{a,f}(\lambda)=2k_0\kappa(\lambda)=\frac{4\pi\kappa(\lambda)}{\lambda_0}.$
 
 ### 2.2 從纖維邊界值問題到散射量
 
-上式只處理均勻纖維內部的傳播。纖維外部與內部具有不同的複數介電常數；入射電磁場到達纖維表面時，必須同時滿足 Maxwell boundary conditions：界面兩側切向電場與切向磁場連續（沒有額外表面電流／磁流時）。因此，給定纖維截面、複數介電常數、入射方向、偏振及波長後，求解前述 Maxwell 方程與界面條件，才會得到反射、折射、繞射及遠場散射。
+上節只處理均勻纖維內部傳播。纖維外部與內部具有不同的複數介電常數；入射場到達纖維界面時，沒有額外表面電流／磁流的 Maxwell boundary conditions 要求切向電場與切向磁場連續。給定纖維截面、複數介電常數、入射方向、偏振及波長後，求解場方程與界面條件，才會得到反射、折射、繞射及散射。若截面近似圓形且纖維足夠長，可採 infinite-cylinder scattering 解；更一般的截面可考慮 T-matrix、FEM 或 FDTD。
 
-若截面近似圓形且纖維足夠長，可採 infinite-cylinder scattering 解；截面或材料更複雜時，可考慮 T-matrix、FEM 或 FDTD。求解結果應轉成可量測的 differential scattering cross section、吸收／散射 cross section，或在指定入射與出射方向下的散射核。這一步把「電磁場」轉成「光如何離開單根纖維」；尚未包含多根纖維在紗束中的遮蔽、接觸與多重散射。對長度 $`\ell`$ 的有限纖維段，令 $`P_{\mathrm{abs}}`$、$`P_{\mathrm{sca}}`$ 分別為吸收與所有出射方向散射的時間平均功率，令 $`I_{\mathrm{inc}}`$ 為入射 irradiance，則三維截面 $`C_{\mathrm{abs},f}=P_{\mathrm{abs}}/I_{\mathrm{inc}}`$、$`C_{\mathrm{sca},f}=P_{\mathrm{sca}}/I_{\mathrm{inc}}`$ 的單位為 $`\mathrm{m}^2`$。對長圓柱近似，改用 per-unit-length 截面 $`c_{\mathrm{abs},f}=P_{\mathrm{abs}}/(I_{\mathrm{inc}}\ell)`$、$`c_{\mathrm{sca},f}=P_{\mathrm{sca}}/(I_{\mathrm{inc}}\ell)`$，單位為 $`\mathrm m`$；第 6 節會以纖維總長度密度將它們轉成紗束體積係數。截面依賴纖維方向、偏振、波長及截面形狀，不能與 $`\mu_{a,f}`$ 混為一談。
+場解必須先換成可輸入 transport model 的物理量。對長度 $`\ell`$ 的有限纖維段，令 $`P_{\mathrm{abs}}`$、$`P_{\mathrm{sca}}`$ 分別為吸收與所有出射方向散射的時間平均功率，令 $`I_{\mathrm{inc}}`$ 為入射 irradiance，則三維截面 $`C_{\mathrm{abs},f}=P_{\mathrm{abs}}/I_{\mathrm{inc}}`$、$`C_{\mathrm{sca},f}=P_{\mathrm{sca}}/I_{\mathrm{inc}}`$ 的單位為 $`\mathrm{m}^2`$。對長圓柱近似，改用 per-unit-length 截面 $`c_{\mathrm{abs},f}=P_{\mathrm{abs}}/(I_{\mathrm{inc}}\ell)`$、$`c_{\mathrm{sca},f}=P_{\mathrm{sca}}/(I_{\mathrm{inc}}\ell)`$，單位為 $`\mathrm m`$；第 6 節會以纖維總長度密度將它們轉成紗束體積係數。這些截面依賴纖維方向、偏振、波長及截面形狀，不能與材料內部的 $`\mu_{a,f}`$ 混為一談。
 
-在局部界面可近似為平面、且兩側為均勻介質時，Maxwell boundary conditions 會導出 Fresnel amplitude coefficients。以 s polarization 為例，令入射介質折射率為 $`n_1`$、纖維介質為 $`\tilde n_2`$，入射角與透射角為 $`\theta_i`$、$`\theta_t`$，則：
+在局部界面可近似為平面、兩側為均勻非磁性介質，且入射側折射率 $`n_1`$ 為實數時，Maxwell boundary conditions 導出 Fresnel coefficients。以 s polarization 為例，令纖維介質的複數折射率為 $`\tilde n_2`$，入射與透射角為 $`\theta_i,\theta_t`$。沿界面相位連續給出 Snell relation $`n_1\sin\theta_i=\tilde n_2\sin\theta_t`$。令法向波數 $`k_{z1}=k_0n_1\cos\theta_i`$、$`k_{z2}=k_0\tilde n_2\cos\theta_t`$。切向電場連續給出 $`1+r_s=t_s`$；切向磁場連續給出 $`k_{z1}(1-r_s)=k_{z2}t_s`$。解此二元線性方程組即得：
 
-$$r_s=\frac{n_1\cos\theta_i-\tilde n_2\cos\theta_t}{n_1\cos\theta_i+\tilde n_2\cos\theta_t},\qquad t_s=\frac{2n_1\cos\theta_i}{n_1\cos\theta_i+\tilde n_2\cos\theta_t}$$
+$$r_s=\frac{n_1\cos\theta_i-\tilde n_2\cos\theta_t}{n_1\cos\theta_i+\tilde n_2\cos\theta_t},\qquad t_s=\frac{2n_1\cos\theta_i}{n_1\cos\theta_i+\tilde n_2\cos\theta_t}.$$
+
+對無吸收入射側，反射功率率為 $`R_s=|r_s|^2`$。但透射功率不能只取振幅平方：time-averaged Poynting flux 的法向分量正比於 $`\Re(k_z)|E|^2/(\omega\mu_0)`$，所以在入射側無吸收、兩側磁導率相同時，透射功率率為：
 
 $$T_s=\frac{\Re(k_{z2})}{k_{z1}}|t_s|^2=\frac{\Re(\tilde n_2\cos\theta_t)}{n_1\cos\theta_i}|t_s|^2.$$
 
-其中角度由 Snell relation $`n_1\sin\theta_i=\tilde n_2\sin\theta_t`$ 決定；吸收介質中 $`\theta_t`$ 一般可為複數。上述係數可由切向邊界條件直接推出：令 $`k_{z1}=k_0n_1\cos\theta_i`$、$`k_{z2}=k_0\tilde n_2\cos\theta_t`$，電場連續給出 $`1+r_s=t_s`$，磁場連續給出 $`k_{z1}(1-r_s)=k_{z2}t_s`$；解聯立式即得到前述 $`r_s,t_s`$。反射率為 $`R_s=|r_s|^2`$。透射功率必須比較 time-averaged Poynting flux 法向分量；平面波的該分量正比於 $`\Re(k_z)|E|^2/(\omega\mu_0)`$，故在入射側無吸收且兩側磁導率相同時：所以 $`|t_s|^2`$ 一般不是透射功率率；吸收介質中須選取沿透射方向衰減的波數分支。若入射側也吸收或兩側磁導率不同，應直接由完整 Poynting flux 計算。這個 Fresnel 解只處理局部界面；有限曲率、繞射及纖維內多次反射仍須回到 cylinder／full-wave problem。p polarization 有不同的切向場條件，不能共用 s polarization 係數。若纖維表面曲率半徑與波長同量級，局部平面 Fresnel approximation 不足以描述整體繞射，應回到 cylinder／full-wave scattering problem。
+因此 $`|t_s|^2`$ 一般不等於透射功率率。吸收介質中須選取沿透射方向衰減的波數分支；若入射側也吸收或兩側磁導率不同，應直接由完整 Poynting flux 計算。此 Fresnel 解只處理局部界面；若纖維曲率半徑與波長同量級，或需考慮內部多次反射，應回到 cylinder／full-wave scattering problem。p polarization 有不同的切向場條件，不能共用 s polarization 係數。
 
 ### 2.3 波動尺度與近似選擇
 
@@ -104,7 +106,7 @@ Yamada 與 Kurosaki 的纖維集合體研究以單纖維表面鏡面反射及 Fr
 
 $$L_o^+(\lambda,\omega_o)=\int_{\Omega_+}f_r^{++}(\lambda,\omega_i,\omega_o)L_i^+(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i+\int_{\Omega_-}f_t^{-+}(\lambda,\omega_i,\omega_o)L_i^-(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i.$$
 
-此式不是額外假設「反射與透射互不作用」；它是線性、elastic scattering（波長不變）下，將兩側入射方向的線性響應分別積分後相加。$`f_r^{++}`$ 是正側入射至正側出射的 spectral BSDF；$`f_t^{-+}`$ 是背側入射至正側出射的 spectral BTDF。依本式定義，兩 kernel 的單位為 ⟪\mathrm{sr}^{-1}⟫；折射率、方向映射及 radiance transport convention 所需因子均納入 ⟪f_t^{-+}⟫。若使用不同文獻的 BTDF convention，必須先轉換其 Jacobian／折射率因子，不能直接代入。若改用其他文獻的 BTDF convention，必須先轉換其 Jacobian／折射率因子，不能直接代入。若材料有 fluorescence 等 wavelength conversion，則 kernel 必須同時依賴入射波長與出射波長，不能使用此處的 elastic form。
+此式不是額外假設「反射與透射互不作用」；它是線性、elastic scattering（波長不變）下，將兩側入射方向的線性響應分別積分後相加。$`f_r^{++}`$ 是正側入射至正側出射的 spectral BSDF；$`f_t^{-+}`$ 是背側入射至正側出射的 spectral BTDF。依本式定義，兩 kernel 的單位為 ⟪\mathrm{sr}^{-1}⟫；折射率、方向映射及 radiance transport convention 所需因子均納入 ⟪f_t^{-+}⟫。若使用不同文獻的 BTDF convention，必須先轉換其 Jacobian／折射率因子，不能直接代入。若材料有 fluorescence 等 wavelength conversion，則 kernel 必須同時依賴入射波長與出射波長，不能使用此處的 elastic form。
 
 $`L_i^-`$ 是由背側場景（例如皮膚）形成、朝向絲襪入射的 radiance；皮膚的反射已包含在背側場景解中。這個透射項因而不是把膚色 RGB 直接加到絲襪顏色，而是把背側入射光經絲襪傳輸後的方向性貢獻算入。
 
@@ -118,9 +120,9 @@ $$L_p(\lambda)=\frac{\int_{A_p}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_p
 
 $$\phi_{\mathrm{open}}=\frac{\int_{A_p}W(\mathbf x)\chi_{\mathrm{open}}(\mathbf x)\,dA}{\int_{A_p}W(\mathbf x)\,dA}.$$
 
-再把 footprint 分成孔隙區與紗線覆蓋區，並在各區 radiance 可由代表值近似時，才得到：
+定義孔隙區與覆蓋區的 weighted mean radiance：
 
-$$L_{\mathrm{pore}}=\frac{\int_{A_o}W L_o\,dA}{\int_{A_o}W\,dA},\qquad L_{\mathrm{covered}}=\frac{\int_{A_c}W L_o\,dA}{\int_{A_c}W\,dA}.$$
+$$L_{\mathrm{pore}}(\lambda)=\frac{\int_{A_o}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_o}W(\mathbf x)\,dA},\qquad L_{\mathrm{covered}}(\lambda)=\frac{\int_{A_c}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_c}W(\mathbf x)\,dA}.$$
 
 $$L_p(\lambda)=\phi_{\mathrm{open}}L_{\mathrm{pore}}(\lambda)+(1-\phi_{\mathrm{open}})L_{\mathrm{covered}}(\lambda).$$
 
@@ -199,7 +201,9 @@ Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場�
 
    $$\frac{dL(\mathbf x,\omega,\lambda)}{ds}=-[\mu_{a,\mathrm{eff}}(\mathbf x,\omega,\lambda)+\mu_{s,\mathrm{eff}}(\mathbf x,\omega,\lambda)]L(\mathbf x,\omega,\lambda)+\int_{4\pi}\mu_{s,\mathrm{eff}}(\mathbf x,\omega',\lambda)p(\mathbf x,\omega'\to\omega,\lambda)L(\mathbf x,\omega',\lambda)\,d\omega'.$$
 
-   $`p(\omega'\to\omega)`$ 是方向 phase function，單位 $`\mathrm{sr}^{-1}`$，對每個固定入射方向 $`\omega'`$，滿足 $`\int_{4\pi}p(\omega'\to\omega)\,d\omega=1`$。沿 $`\omega`$ 傳播的光在微小路徑 $`ds`$ 內因吸收和 out-scattering 減少 $`[\mu_{a,\mathrm{eff}}(\omega)+\mu_{s,\mathrm{eff}}(\omega)]L(\omega)ds`$；由所有入射方向 $`\omega'`$ 散射進該方向的貢獻則是積分項。兩者相加、除以 $`ds`$ 並取極限，即得此式。若纖維方向分布近似各向同性，係數可不依賴方向，才可把 $`\mu_{s,\mathrm{eff}}`$ 移出角度積分，還原常見 scalar form。此式不保留不同路徑的相干相位；若近場耦合或相干干涉重要，必須回到 Maxwell field solver 或用實測 yarn-level response 校準。3. **Monte Carlo path tracing**：可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
+   $`p(\omega'\to\omega)`$ 是方向 phase function，單位 $`\mathrm{sr}^{-1}`$，對每個固定入射方向 $`\omega'`$，滿足 $`\int_{4\pi}p(\omega'\to\omega)\,d\omega=1`$。沿 $`\omega`$ 傳播的光在微小路徑 $`ds`$ 內因吸收和 out-scattering 減少 $`[\mu_{a,\mathrm{eff}}(\omega)+\mu_{s,\mathrm{eff}}(\omega)]L(\omega)ds`$；由所有入射方向 $`\omega'`$ 散射進該方向的貢獻則是積分項。兩者相加、除以 $`ds`$ 並取極限，即得此式。若纖維方向分布近似各向同性，係數可不依賴方向，才可把 $`\mu_{s,\mathrm{eff}}`$ 移出角度積分，還原常見 scalar form。此式不保留不同路徑的相干相位；若近場耦合或相干干涉重要，必須回到 Maxwell field solver 或用實測 yarn-level response 校準。
+
+3. **Monte Carlo path tracing**：可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
 4. **Quantum optics／QED**：描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
 
 對一般寬頻照明下的染色 hosiery，合理的模型階層是：在單纖維或小型紗束尺度，以 Maxwell solver 或經驗證的解析解建立光譜散射資料；在紗束與針織尺度，視相干性與纖維相關性選擇 radiative transfer、dual-scattering、有效 BSDF／BTDF 或量測擬合；最後由 renderer 對 pixel footprint 積分。
@@ -257,7 +261,7 @@ Morooka 等人直接以可調入射角／觀察角的影像裝置研究褲襪腿
 |---|---|---|
 | `wardrobe`／`fabric` 初值 | plain black hosiery；`fabric.denier=20`、`elastic=65` | 這是 main HTML UI 初值；不能與 Android branch 的 120D 固定目標混為一談 |
 | `knitDetail()` | 由 `uv*vec2(242,660)`、週期 band、filament path、Gaussian-like profile、slub noise 合成線圈細節；以 `fwidth` 降低低於像素尺度的訊號 | 週期參數是視覺控制值，並非由實測針織幾何推導；局部訊號衰減也不等於整個 BSDF／BTDF 的 footprint integration |
-| `fiberRetention()`、`density` | `1/(1+2.65*clamp(extension,0,5))`、`base=.246+.0060*denier`，再疊加 knit／slub／loops 等訊號 | 經驗式；denier 不足以決定孔隙、覆蓋率或吸收係數；retained 參與 plain／patterned density 與 shadow coverage；denier 不足以決定孔隙、覆蓋率或吸收係數，extension 亦非校準光學厚度 |
+| `fiberRetention()`、`density` | `1/(1+2.65*clamp(extension,0,5))`、`base=.246+.0060*denier`，再疊加 knit／slub／loops 等訊號 | 經驗式；retained 參與 plain／patterned density 與 shadow coverage；denier 不足以決定孔隙、覆蓋率或吸收係數，extension 亦非校準光學厚度 |
 | `stripReflection()` | 將 half-vector 投影到 wale／course tangent，透過 Gaussian-like lobe 及數個人工 RGB 項產生方向性亮帶 | 可用作外觀近似，但 lobe 再乘人工 RGB 項，不是以光譜複數折射率或量測 BRDF 擬合的介電反射模型；也沒有完整多重散射 |
 | patterned／`openCoverage()` | 網眼／蕾絲模式取樣 `yarnTile`，並用 denier 及 UV repeat 調整 coverage；plain black 預設不走 patterned map 分支 | tile 的 coverage 不是由目標絲襪的實測線圈幾何及變形場推導 |
 | `transparent:true`、`density*intact` | 以 fragment alpha 混合表現薄層與完整性；`integrity` canvas 初始為白色 | fragment alpha 是 raster compositing 權重，不等於光譜 BTDF、幾何孔隙率或纖維本體透射率 |
