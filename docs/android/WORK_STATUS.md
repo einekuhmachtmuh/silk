@@ -3025,3 +3025,42 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 修改採用保守的行內文字替換：只在 Markdown 正文中把標點移出 strong emphasis；inline code 內的字面範例不改。每個變更檔均由 GitHub Contents API 依當前 blob SHA 更新。
 - 未取得 GitHub rendered HTML／瀏覽器預覽，故不宣稱 production renderer 的目視驗收 PASS；未執行 Android／Windows build、host tests、shader validation 或實機測試。
 - 本輪沒有修改 tests/compile.log、tests/debug.log，也沒有把舊 log 當成本輪驗證結果。
+
+## 89. 2026-12-27 HOSIERY_PHY_MECH_MODEL 物理內容核對與推導補強
+
+### 範圍與依據
+
+- 依 native-armv8-dev 的 docs/WORK_PROMPT.txt 執行；先讀取工作提示、前次報告、WORK_STATUS、docs/GITHUB_MARKDOWN_LATEX_RULES.txt，以及 tests/compile.log、tests/debug.log。規範與工作紀錄位於 native-armv8-dev；目標模型位於 main。
+- 主要修改只發生於 main 的 docs/HOSIERY_PHY_MECH_MODEL.md；沒有改寫 silk.html、solver、shader、build、tests 或 runtime assets。
+- main 目標檔由 384 行變為 470 行。原有 10 個 H2 主要章節、18 個 H3、1 個 H4 及 H1 保持不變。
+
+### 物理核對與修改
+
+1. 補上 RVE 尺度分離與 homogenization 的代表性條件，並明確指出 knit loop 幾何、紗線非線性、接觸／滑移主導時不可用宏觀 stiffness 任意補償。
+2. 釐清 wale/course 夾角、有限伸長、Green–Lagrange directional components、mixed shear component、面積倍率及 material objectivity。更正 Green–Lagrange strain 是有限應變度量；只有以伸長量代替它的線性近似需要小應變條件。
+3. 由方向長度及夾角的微分推導 W_m 對 F_s 的 chain rule，說明 P_s^e 是儲存能的功共軛導數，並指出 wale/course 退化時角度導數會病態。
+4. 將 membrane、bending、membrane–bending coupling 的厚度降階關係寫明；補充 coupling 不可先驗視為零，E_b 與 f_b^0 的定義包含 W_b 及 W_mb 的弱變分貢獻。
+5. 區分彈性 resultant、以 C_s 與 Cdot_s 表示的客觀 rate-dependent viscous resultant，以及動量平衡使用的總 resultant；保留歷史依賴材料需要 internal variables 的限制。
+6. 補充穿著 course 周長比只能在閉合、拉緊且無滑移等條件下解讀為平均 course stretch；區分鬆弛參考構形、穿著預應變及相對穿著狀態的增量伸長。
+7. 從 surface divergence 推導曲率引起的法向力，列出包含法向慣性與其他外力的平衡式；補上圓柱／球面 sanity check，並指出負的支撐壓力意味著該處須解除接觸並重新求解。
+8. 與 §5.1 的 contact multiplier 換算銜接：非距離正規化 implicit field 的物理壓力為 lambda_phi |grad phi_b|，不能把未換算 multiplier 直接當 Pa。補充 Coulomb slip 的非正功率與 stick friction cone。
+9. 更新實作次序與驗收條件，將 shell bending／coupling 量測、客觀黏性耗散及摩擦耗散分別列入；沒有目標材料數據時不宣稱係數已校準。
+
+### 新增／補充學術依據
+
+- 新增 [7]–[13] 共七篇期刊論文書目：針織單元胞、plain-knit fabric mechanics、圓柱上 pantyhose stitch geometry、shell 厚度降階、finite-strain shell theory，以及 tension-field wrinkling 的理論與實驗比較。
+- 逐項核對新增項目的題名、作者、期刊資訊及 DOI；各文獻研究樣本並非全部為一般褲襪，文件已明示不得直接移植其材料係數。未引用非同行評審的材料本構研究作為本構證據。
+- 研究連結與 DOI 已放入 main 文件參考文獻 [7]–[13]；沒有長段直接引文。
+
+### 靜態檢查及提交
+
+- main 最終 commit：4a86c271d974031401a0fbd299f2591e907b2226；目標 blob：f5073a1bf067aefe50a9c625db638b1df76e8f96。
+- 回讀 main 文件後，標題層級仍為 H1/H2/H3/H4 = 1/10/18/1；413 個 inline/display math expression 的 TeX curly-brace group 全部平衡；47 個 display-math block 均各自位於單一實體行；366 組 inline-math delimiter 開閉數相等；沒有 malformed display block、\operatorname 或 display-math raw ]( link conflict；參考文獻共 13 項。
+- 已明確區分物理推導、待量測本構假設及尺度近似。上述檢查是 source-level 靜態檢查，不代表 GitHub production renderer 或 TeX engine 已執行。
+
+### 限制與未執行項目
+
+- 尚無目標褲襪的 yarn composition、filament count／diameter、loop geometry、wale/course biaxial/shear tests、bending tests 或 cyclic rate data；因此本文件不提供或宣稱已校準任何目標材料係數。120D 仍只代表線密度，不可由此推得厚度、孔隙率或彎曲剛性。
+- tension-field 是大尺度鬆弛應變／平均拉力近似，不會解析真實皺褶波長或局部表面形貌；需解析皺褶時須使用具 bending regularization 的 shell。
+- 未執行 TeX engine、GitHub browser rendered preview、build、host tests、SPIR-V validation、APK audit、install 或 Android 實機測試。
+- tests/compile.log 與 tests/debug.log 已依工作提示讀取但沒有修改；其內容是先前 source revision 的歷史 build/device 記錄，不是本輪物理模型或 renderer 驗證結果。
