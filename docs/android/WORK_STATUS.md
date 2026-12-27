@@ -2723,3 +2723,29 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - No new images were added to ref/ or runtime assets. No C/header, shader, build script/checker, tests, logs or Windows/D3D11 files were changed.
 - No build, host test, APK audit, install or Android device test was run. Existing logs remain older evidence for revision 134eebb12b730ae1beeea6195fc7ea92ed62992e.
 - No source implementation or texture import was authorized by this research update.
+
+
+## 80. 2026-12-27 HOSIERY_PHY_MODEL 物理推導澄清
+
+### 範圍與依據
+- 依 docs/WORK_PROMPT.txt 先讀取本文件、docs/LAST_WORK_REPORT.md、本狀態文件、tests/compile.log（78 行）及 tests/debug.log（429 行）；另讀取 hosiery physics roadmap、denier/rendering 文件、GitHub LaTeX 規則及 main/silk.html。
+- 本輪目標文件是 main:docs/HOSIERY_PHY_MODEL.md；以原有 11 個主章節為骨架，補強章內推導，沒有重新安排主章節。
+- main/silk.html 檢查基準 blob：a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57。HTML 只作 legacy reference，不作物理真值。
+
+### 物理／數學澄清
+- 從無源 Maxwell equations、線性均勻非磁性介質與時間因子 convention，推導複數折射率平面波衰減及 mu_a = 4 pi kappa / lambda_0；明確區分材料內吸收與紗線／布面有效傳輸。
+- 補入纖維界面 Maxwell boundary conditions、Fresnel s-polarization amplitude coefficient、Poynting-flux transmission 定義，以及局部平面近似的曲率限制。
+- 修正並明確定義兩側 rendering equation 的法線、入射／出射方向、半球及 BTDF radiance convention。
+- 將開孔混合式從 pixel-footprint weighted integral 推出；使用 L_pore 與 L_covered，避免將紗線覆蓋區錯誤簡化為純 yarn-only radiance。
+- 補充 energy conservation 與跨介質 generalized reciprocity 的 convention 限制。
+- 由 surface deformation gradient 推導 wale/course tangent 更新與面積倍率，並明確指出面積倍率不等於 pore fraction。
+- 說明 radiative-transfer equation 的微分事件平衡假設、散射係數與 phase-function 單位；區分 Maxwell coherent field、radiative transfer、Monte Carlo radiance sampling 與 QED。
+- 釐清 CIE XYZ 是光譜 radiance 的標準觀察者加權積分，不能由 XYZ 唯一反推材料光譜。
+- 依前次文獻核對紀錄，將 Zhu et al. 2023 第三作者更正為 Julien Aubry。
+
+### 變更與驗證界線
+- main:docs/HOSIERY_PHY_MODEL.md 更新 commits：c6b6ff7cb7f0b6d56beda398d923e5449a5ab03e、e905f3e20cea3cdf11366d6794423986987ff023、8ba81e5ceed35a52f659da9cba5c9357b5a7473c。
+- 本文件的 display-math 檢查：所有 $$...$$ 均在單一實體行；沒有 \\operatorname；開孔混合式已改為 footprint 推導版本。
+- 本輪只修改研究文件及本工作紀錄；沒有修改 C/header、shader、build scripts/checker、tests source、runtime assets 或兩份測試 log。
+- 未執行 build、host tests、SPIR-V validation、APK audit、install、Android 實機測試或圖像比較。既有 logs 仍只代表其記載的 2026-12-26 舊 revision 與診斷範圍，不是本輪驗證。
+- 公式與參數是模型推導／研究設計，不代表已取得目標 120D 實物的 n(λ)、κ(λ)、BRDF／BTDF 或 pore geometry 校準值。
