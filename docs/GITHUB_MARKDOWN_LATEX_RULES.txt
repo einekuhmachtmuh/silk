@@ -111,3 +111,28 @@ https://blog.github.com/news-insights/product-news/math-support-in-markdown/
 
 文件查核清單新增：
 8. 是否完全沒有 `\\operatorname`，並已將 clamp、length、normalize、smoothstep 等自訂運算改寫成等價基礎符號？
+
+九、Markdown／LaTeX 原始碼與預覽的區分及穩健寫法
+
+本節是 repository source-writing／review 規則，不額外宣稱所有列出的格式都是 GitHub 的強制要求。
+
+1. **先確認檢視模式。** .md 原始碼檢視會直接顯示 **、$$、反引號及清單標記；這些字元在原始碼中可見是正常現象，不足以證明 Markdown／LaTeX 渲染失敗。判定顯示錯誤時，必須檢查 GitHub repository 的 rendered preview（例如一般 blob 文件頁面的內容區），不能只依 raw/source view、diff、編輯器或截圖中的語法字元判定。截圖或回報應記錄檢視模式、檔案路徑及對應 commit；若無法取得 rendered preview，明確標示尚未完成渲染驗證。
+2. **有序／無序清單的結構。** 清單前的引導段落與清單後的普通段落分開，清單前後各留一個空行；每個 item 使用一致的 marker、縮排及 marker 後一個空格。強調標記 **...** 或 *...* 必須在同一個 inline item／paragraph 內成對閉合；不要把強調語法拆到不同段落或 code fence。渲染預覽應顯示格式化文字，而非原始 ** 字元；若 ** 只在 raw/source view 出現，這不是文件錯誤。
+3. **單行 display math 的邊界。** 延續本文件第三節：每個 $$...$$ 必須獨立佔據一個實體行，行首與行尾直接為 $$，該行只包含一組開啟／關閉 delimiter 及公式；前後保留空行。不要把 display math 放在清單 item、表格儲存格、blockquote 或 fenced code block 內；需要在清單／表格內顯示數學時，改用已核實可用的 inline-math 或將公式移到外部獨立段落。
+4. **LaTeX 命令的明確參數。** 對 boldsymbol 等需要單一參數的字型命令，一律以大括號明確包住完整參數，例如 boldsymbol{chi}、mathbf{F}、mathrm{d}；不要依賴未加括號的單 token 展開。運算符與極限中的關係符號保留可讀空格，例如 lim_{h to 0}。這是降低 token 邊界與編輯歧義的 repository style，不代表未加括號的 TeX token 在所有情況都非法。
+5. **局部公式故障的隔離。** 若同一文件其他公式正常而單一公式未渲染，不要先改整份文件的 delimiter convention。先確認該行是否獨立、delimiter 是否成對、是否處於 list／table／blockquote／code context，再將問題縮減為最小公式，逐一核對命令名稱、必要參數分組、下標／上標及大括號配對；只修改已確認有問題的 source。修訂後重新讀回 GitHub blob，並在可用時檢查 rendered preview。
+6. **Markdown 語法不可用「源碼外觀」代替驗證。** **bold** 在原始碼內仍會包含星號，1. 在原始碼內仍會包含數字及句點；應以 parser／rendered preview 確認語意。不得為了讓 raw view 看起來沒有標記而刪除有效 Markdown，亦不得因預覽未能取得而宣稱渲染通過。
+
+本節新增查核清單：
+9. 是否明確區分 raw/source view 與 rendered preview，且未把原始 Markdown 標記可見誤報為渲染缺陷？
+10. 清單 marker、縮排、空行與 emphasis delimiters 是否一致且成對？
+11. 每個 display-math 是否位於獨立段落，未嵌入 list／table／blockquote／fenced code？
+12. 新增或修改的字型命令是否使用明確的大括號參數，極限／關係運算是否有清楚空格？
+13. 單一公式異常時，是否先隔離最小 TeX source，而非任意更換整份文件的 delimiter？
+
+九節使用的 GitHub Markdown 依據另見「Basic writing and formatting syntax」：
+標題：Basic writing and formatting syntax
+發布者：GitHub Docs
+個人作者：官方文件頁未標示個人作者
+網址：
+https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax
