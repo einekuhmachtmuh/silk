@@ -13,15 +13,15 @@
 
 ## 1. 狀態摘要
 
-> **使用者實機回報（2026-12-26）：**既有畫面功能正常；本輪未要求新增截圖，因此沒有新增截圖。此為使用者回報，不冒稱為助手本輪重新執行的測試。
+> **使用者實機回報（2026-12-26）**：既有畫面功能正常；本輪未要求新增截圖，因此沒有新增截圖。此為使用者回報，不冒稱為助手本輪重新執行的測試。
 >
 > **最新 build evidence：**`tests/compile.log` 78 行，source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`、checker schema 10、NDK r30 revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、arm64-v8a。記錄 SPIR-V 1.3 ABI validation、NDK native compile/link、Debug APK packaging、ZIP alignment、v3 signing 與 APK/ELF audit 成功。
 >
 > **最新 device evidence：**`tests/debug.log` 429 行，embedded source revision 與 compile log 相同。目標裝置 Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177。記錄兩次 in-memory `TEXTURE_UPLOAD_SMOKE status=success`、兩次 `TEXTURE_ASSET_UPLOAD_SMOKE status=success`（`channel_order=rgba`、`row_stride=8`），以及 renderer/swapchain resize、HOSIERY／SKIRT drag、two-finger camera takeover。
 >
-> **Session 結尾：**log 記錄 `APP_CMD_PAUSE`、`APP_CMD_STOP`、`APP_CMD_DESTROY`，以及 Vulkan destroy 呼叫返回、jobs shutdown block 返回；檔案最後停在 jobs marker，沒有 `core_destroy_block` marker 或 `SESSION_END`。使用者說明本次以回車及工作列滑掉 app；缺少 `SESSION_END` 不單獨判定 crash，也不宣稱完整 cleanup 已被 log 證明。
+> **Session 結尾**：log 記錄 `APP_CMD_PAUSE`、`APP_CMD_STOP`、`APP_CMD_DESTROY`，以及 Vulkan destroy 呼叫返回、jobs shutdown block 返回；檔案最後停在 jobs marker，沒有 `core_destroy_block` marker 或 `SESSION_END`。使用者說明本次以回車及工作列滑掉 app；缺少 `SESSION_END` 不單獨判定 crash，也不宣稱完整 cleanup 已被 log 證明。
 >
-> **目前已驗證範圍：**schema-10 build 與 Debug APK package/audit 成功；AAsset→AImageDecoder→RGBA8 Vulkan image upload diagnostic 在該裝置成功。該 fixture 仍只是 2×2 合成診斷圖，不是 hosiery/material texture；device log 只觀察到 RGBA 分支，不能據此宣稱 BGRA 實機分支已驗證。
+> **目前已驗證範圍**：schema-10 build 與 Debug APK package/audit 成功；AAsset→AImageDecoder→RGBA8 Vulkan image upload diagnostic 在該裝置成功。該 fixture 仍只是 2×2 合成診斷圖，不是 hosiery/material texture；device log 只觀察到 RGBA 分支，不能據此宣稱 BGRA 實機分支已驗證。
 
 ### 最新保存的 build/device evidence
 
@@ -77,21 +77,21 @@
 | pointer_state.h | 本次確認 enums／inline state helpers 本身沒有 Win32 型別 | 保留為 core input-state 起點；另由 Android adapter 管理 pointer ID 與 multi-touch gesture |
 | Makefile、scripts/build.sh | Makefile 保持 Windows path | scripts/build.sh 改為直接調用 NDK ndk-build 並手動封裝 APK；Windows Makefile 不變 |
 
-**重要邊界：**目前 renderer_pick.c 是 CPU 幾何 picking，不等於 Android Vulkan renderer。Android touch hit testing 可以先重用 CPU picker；是否導入 GPU ID-buffer picking，必須經 profiling 證明有必要。
+**重要邊界**：目前 renderer_pick.c 是 CPU 幾何 picking，不等於 Android Vulkan renderer。Android touch hit testing 可以先重用 CPU picker；是否導入 GPU ID-buffer picking，必須經 profiling 證明有必要。
 
 ## 3. 已固定的 Android 移植基線
 
-1. **ABI：**只產生 arm64-v8a。NDK ABI 文件列出的此 ABI 指令集基準是 Armv8.0；不能把特定 SoC 才有的 Armv8.2、Dot Product、FP16 或其他 optional extension 當成普遍可用。
-2. **API level：**移植測試基準為 Android 12 / API 31；目前 skeleton 的 minSdk／targetSdk 與 ndk-build APP_PLATFORM 均採 API 31。發行前如需提高 targetSdk，須更新 manifest/package flags 並重新驗證。
-3. **Language/runtime：**專案 application logic 以 C11 為主，使用 NDK Clang 與 Android Bionic；不導入 STL、Unity、Unreal、WebView 或 Java-side simulation。
-4. **Activity strategy：**目前保留 NativeActivity + NDK android_native_app_glue，不啟動 GameActivity migration。理由是現有 scope 沒有 Android overlay UI、Jetpack 或 text input 需求，NativeActivity 可維持 no-Java/no-Dex packaging。GameActivity 官方優勢與 NDK sample 的架構警告均已整理於 `docs/android/ACTIVITY_DECISION.md`；這是暫行工程選擇，不宣稱 NativeActivity 普遍較優。
-5. **Native packaging：**目標是一個主要 libsilk_android.so，C core 靜態編入其中；APK/AAB 仍須有 manifest、Activity framework component、native library、SPIR-V shaders 與必要 assets。APK 不可能只剩 C source 或完全沒有 Android framework packaging。
-6. **Rendering：**Vulkan 是 graphics/compute API，不是 shader language。預定使用 GLSL（Vulkan GLSL）於 build time 編譯為 SPIR-V；runtime 載入 SPIR-V module。
-7. **Vulkan baseline：**規畫以 Vulkan 1.1 作最低 renderer target；啟動時仍須查詢 instance/device API version、extensions、features、queue families、surface formats、present modes、limits 與必要 format support。Android 12 CDD 對 Vulkan 1.1 使用 SHOULD，而不是所有裝置均無條件 MUST；不可只看 Android 版本或 ABI 就宣稱支援。
-8. **Simulation ownership：**第一階段保留 CPU authoritative simulation。Vulkan 首先負責 render、shadow、GPU resource lifecycle。Compute solver 是後續可量測的整體遷移候選，不允許局部 GPU solve 再逐粒子 readback。
-9. **Clock：**保留來源 fixed-step 1/90 s 與每 display frame 的 pre-step／post-step 語意；顯示 refresh 不硬編為 60 Hz。以 Android monotonic/vsync timestamp 驅動 display frame，背景期間暫停渲染並 reset/resume clock accumulator。
-10. **Input：**單指保留原左鍵操作語意；雙指引入明確的 pan/pinch 手勢映射。每個 gesture 有固定 owner，ACTION_CANCEL、focus loss、pause、surface teardown 都會取消 active interaction。
-11. **No false equivalence：**Windows D3D11 screenshot、GPU timestamp、FPS 或 compile pass 不可作 Android Vulkan 的測試結果；Android device 的視覺、效能、power/thermal 必須獨立驗收。
+1. **ABI**：只產生 arm64-v8a。NDK ABI 文件列出的此 ABI 指令集基準是 Armv8.0；不能把特定 SoC 才有的 Armv8.2、Dot Product、FP16 或其他 optional extension 當成普遍可用。
+2. **API level**：移植測試基準為 Android 12 / API 31；目前 skeleton 的 minSdk／targetSdk 與 ndk-build APP_PLATFORM 均採 API 31。發行前如需提高 targetSdk，須更新 manifest/package flags 並重新驗證。
+3. **Language/runtime**：專案 application logic 以 C11 為主，使用 NDK Clang 與 Android Bionic；不導入 STL、Unity、Unreal、WebView 或 Java-side simulation。
+4. **Activity strategy**：目前保留 NativeActivity + NDK android_native_app_glue，不啟動 GameActivity migration。理由是現有 scope 沒有 Android overlay UI、Jetpack 或 text input 需求，NativeActivity 可維持 no-Java/no-Dex packaging。GameActivity 官方優勢與 NDK sample 的架構警告均已整理於 `docs/android/ACTIVITY_DECISION.md`；這是暫行工程選擇，不宣稱 NativeActivity 普遍較優。
+5. **Native packaging**：目標是一個主要 libsilk_android.so，C core 靜態編入其中；APK/AAB 仍須有 manifest、Activity framework component、native library、SPIR-V shaders 與必要 assets。APK 不可能只剩 C source 或完全沒有 Android framework packaging。
+6. **Rendering**：Vulkan 是 graphics/compute API，不是 shader language。預定使用 GLSL（Vulkan GLSL）於 build time 編譯為 SPIR-V；runtime 載入 SPIR-V module。
+7. **Vulkan baseline**：規畫以 Vulkan 1.1 作最低 renderer target；啟動時仍須查詢 instance/device API version、extensions、features、queue families、surface formats、present modes、limits 與必要 format support。Android 12 CDD 對 Vulkan 1.1 使用 SHOULD，而不是所有裝置均無條件 MUST；不可只看 Android 版本或 ABI 就宣稱支援。
+8. **Simulation ownership**：第一階段保留 CPU authoritative simulation。Vulkan 首先負責 render、shadow、GPU resource lifecycle。Compute solver 是後續可量測的整體遷移候選，不允許局部 GPU solve 再逐粒子 readback。
+9. **Clock**：保留來源 fixed-step 1/90 s 與每 display frame 的 pre-step／post-step 語意；顯示 refresh 不硬編為 60 Hz。以 Android monotonic/vsync timestamp 驅動 display frame，背景期間暫停渲染並 reset/resume clock accumulator。
+10. **Input**：單指保留原左鍵操作語意；雙指引入明確的 pan/pinch 手勢映射。每個 gesture 有固定 owner，ACTION_CANCEL、focus loss、pause、surface teardown 都會取消 active interaction。
+11. **No false equivalence**：Windows D3D11 screenshot、GPU timestamp、FPS 或 compile pass 不可作 Android Vulkan 的測試結果；Android device 的視覺、效能、power/thermal 必須獨立驗收。
 
 ## 4. Windows baseline evidence 的使用界線
 
@@ -2585,7 +2585,7 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
      `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_40_%D0%B4%D0%B5%D0%BD.tif`  
      `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_40_%D0%B4%D0%B5%D0%BD_1.tif`  
      `https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D0%B5%D1%82%D0%B5%D0%BD%D0%B8%D0%B5_%D0%BD%D0%B5%D0%B9%D0%BB%D0%BE%D0%BD%D0%BE%D0%B2%D1%8B%D1%85_%D1%87%D1%83%D0%BB%D0%BE%D0%BA_%D0%BF%D0%BB%D0%BE%D1%82%D0%BD%D0%BE%D1%81%D1%82%D1%8C%D1%8E_40_%D0%B4%D0%B5%D0%BD_2.tif`
-2. **偏光顯微影像的解讀限制：**12D／20D／30D／部分 40D caption 明確為 crossed polarizers + retarder（交叉偏光片及補償片）。這些影像可用於辨識 loop、yarn bundle 與結構差異；其干涉色彩不是自然光下的黑色 hosiery albedo、BRDF 或 roughness 證據。
+2. **偏光顯微影像的解讀限制**：12D／20D／30D／部分 40D caption 明確為 crossed polarizers + retarder（交叉偏光片及補償片）。這些影像可用於辨識 loop、yarn bundle 與結構差異；其干涉色彩不是自然光下的黑色 hosiery albedo、BRDF 或 roughness 證據。
 3. **Vigorini，`Particolare di calza di nylon.jpg`**：4,288 × 3,216 px；CC BY 4.0。頁面 caption 記載 extension tube、reversed 50 mm lens 及 flash；但 EXIF 將 flash 記為未閃光，故光源資訊內部不一致。沒有實物比例尺，適合作較大尺度孔隙／紗線束視覺參照，不作定量尺度依據。  
    `https://commons.wikimedia.org/wiki/File:Particolare_di_calza_di_nylon.jpg`
 4. **MUSE，`Women nylon stockings 500x - SEM MUSE.tif`**：2,048 × 1,536 px；作者／機構欄為 Nicola Angeli/MUSE；CC BY-SA 3.0。500× SEM 與影像 20 μm scale bar 可提供纖維束尺度線索；SEM 灰階形貌不是布面 albedo/normal map。  
@@ -2603,11 +2603,11 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 ### 候選用途與決策
 
-- **優先微結構參照：**Klepnev 40D 顯微系列；其中未明示偏光條件的兩張 40D 版本可先作一般顯微外觀候選，仍需取得原檔後核對拍攝／色彩資訊。
-- **結構密度對照：**Klepnev 12D／20D／30D／40D 偏光系列。它們適合觀察不同名目 denier 下可見結構差異，但不能單獨證明同一紗線、針織規格或受控實驗下 denier 的因果效果。
-- **纖維尺度參照：**MUSE 500× SEM；只供 fiber/bundle 尺度分析。
-- **成品視覺參照：**原有 `ref/ashy_black_tights.jpg` 與 Opaquetights99 40D 黑色穿著照片；不能取代有尺度的顯微影像。
-- **120D 線索：**Bellissima FAP 官方 `Micro 120` 頁標示 88% polyamide、10% elastane、2% cotton，且文字稱 cotton gusset；該組成不能直接當成絲襪腿部紗線組成。產品頁不是 texture asset。  
+- **優先微結構參照**：Klepnev 40D 顯微系列；其中未明示偏光條件的兩張 40D 版本可先作一般顯微外觀候選，仍需取得原檔後核對拍攝／色彩資訊。
+- **結構密度對照**：Klepnev 12D／20D／30D／40D 偏光系列。它們適合觀察不同名目 denier 下可見結構差異，但不能單獨證明同一紗線、針織規格或受控實驗下 denier 的因果效果。
+- **纖維尺度參照**：MUSE 500× SEM；只供 fiber/bundle 尺度分析。
+- **成品視覺參照**：原有 `ref/ashy_black_tights.jpg` 與 Opaquetights99 40D 黑色穿著照片；不能取代有尺度的顯微影像。
+- **120D 線索**：Bellissima FAP 官方 `Micro 120` 頁標示 88% polyamide、10% elastane、2% cotton，且文字稱 cotton gusset；該組成不能直接當成絲襪腿部紗線組成。產品頁不是 texture asset。  
   `https://www.bellissimafap.it/en/products/micro-120`
 - 本次**未找到**經核實可直接採用的 seamless/tileable hosiery PBR pack（albedo/base color、normal、roughness、height 等成套 map）。一般 nylon/woven-fabric PBR 不因名稱含 nylon 就視為 hosiery knit。
 
