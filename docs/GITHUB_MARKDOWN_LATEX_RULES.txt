@@ -111,3 +111,10 @@ https://blog.github.com/news-insights/product-news/math-support-in-markdown/
 
 文件查核清單新增：
 8. 是否完全沒有 `\\operatorname`，並已將 clamp、length、normalize、smoothstep 等自訂運算改寫成等價基礎符號？
+
+九、Markdown 解析衝突
+
+1. 強調標記的 closing delimiter 必須符合 CommonMark right-flanking delimiter 規則。若粗體內容以標點結尾且 ** 後立即接非空白、非標點文字，例如 **標籤：**文字，該 ** 不能關閉 strong emphasis；將標點移出粗體：**標籤**：文字。規則適用於全形／半形標點及 CJK 文字，不只冒號。
+2. 數學內容中的 [...] ( 可能先被 GFM 當成 inline link，令方括號或函數參數消失。實際連續的 ]( 需改成 ] (（例如 D[\chi] (\eta)）；不要以 \left[...\right](...) 代替，因為仍含 ](。本專案的單行 $$...$$ 與 inline-math delimiter 約束照舊。
+
+依據：CommonMark Spec v0.31.2，John MacFarlane，§§6.2–6.3，https://spec.commonmark.org/0.31.2/；GitHub Flavored Markdown Spec v0.29-gfm，GitHub，§§6.4、6.6，https://github.github.com/gfm/。
