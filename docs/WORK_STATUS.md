@@ -442,13 +442,13 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 
 ## 目前實作狀態
 
-- **Core scene／geometry／interaction：**native geometry owners、camera、ray picking、pointer lifecycle、ordinary／rise patch、stocking CPU solver、release settling、body reflex／pose、body transform 與 skirt CPU simulation 已整合。
-- **Renderer／materials：**11-slot renderer、skin／torso／briefs／skirt 專用 passes、hosiery far-to-near ordering 與兩側透明 passes、intact-yarn shadow caster／receiver，以及 skirt hem-edge map 的 GPU consumer 已 source-integrated；最新 Debug runtime log 記錄相應 resources／pipelines 初始化。逐材質 pixel/reference comparison 與實物 120D calibration 仍未完成；額外 D3D11 Debug Layer validation 屬 optional diagnostic，不是一般 Debug／Release 啟動 gate。
-- **Stage 3B input：**Win32 integration replay 17/17 PASS；它使用 production WndProc，但 `WM_ACTIVATEAPP(FALSE)` 是注入訊息，不等同跨 process Alt+Tab，也不等同實體滑鼠硬體測試。
-- **Stage 4 solver：**stocking→contact deposit→skirt fixed-step transaction 已整合；113-step native serial／parallel trajectory 已匹配。這只能證明該 native trajectory 的兩個執行路徑相同，不代表與 HTML 完整等價。
-- **Stage 5 correctness freeze：**仍未完成。完整、獨立的 HTML fixed-step reference dataset 與 per-field/per-step tolerances 尚不存在。現有 no-pinch pull-swing checkpoints、mixed display/fixed-step clock regression 及 native serial／parallel comparison，皆是局部測試，不可替代完整 HTML oracle。
-- **Build／package：**最新 compile log 的 Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit 均 PASS；clean-machine deployment／首次啟動驗收尚未完成。
-- **Performance：**目前有 native Debug CPU QPC／局部 GPU timestamp，以及 HTML test page 的 30 秒 CPU stage／WebGL／非同步 GPU profiler。最新 unscripted capture 約 10.3–10.9 rendered Hz，HTML skirt step 約 23 ms、flush 約 27.5 ms／rendered frame；第一份主場景 GPU p50 約 31 ms 仍待修正後重測，第二份舊 GPU 統計受跨 capture 累加缺陷影響，不採用。這些不是穩態 FPS baseline，也未證明單一 shader／mesh root cause。Stage 5 correctness freeze 之前不改 authoritative CPU solver。Picker 仍是 triangle scan；BVH/refit 是待 profiling 證實收益後才考慮的 optimization，不列為 correctness blocker。
+- **Core scene／geometry／interaction**：native geometry owners、camera、ray picking、pointer lifecycle、ordinary／rise patch、stocking CPU solver、release settling、body reflex／pose、body transform 與 skirt CPU simulation 已整合。
+- **Renderer／materials**：11-slot renderer、skin／torso／briefs／skirt 專用 passes、hosiery far-to-near ordering 與兩側透明 passes、intact-yarn shadow caster／receiver，以及 skirt hem-edge map 的 GPU consumer 已 source-integrated；最新 Debug runtime log 記錄相應 resources／pipelines 初始化。逐材質 pixel/reference comparison 與實物 120D calibration 仍未完成；額外 D3D11 Debug Layer validation 屬 optional diagnostic，不是一般 Debug／Release 啟動 gate。
+- **Stage 3B input**：Win32 integration replay 17/17 PASS；它使用 production WndProc，但 `WM_ACTIVATEAPP(FALSE)` 是注入訊息，不等同跨 process Alt+Tab，也不等同實體滑鼠硬體測試。
+- **Stage 4 solver**：stocking→contact deposit→skirt fixed-step transaction 已整合；113-step native serial／parallel trajectory 已匹配。這只能證明該 native trajectory 的兩個執行路徑相同，不代表與 HTML 完整等價。
+- **Stage 5 correctness freeze**：仍未完成。完整、獨立的 HTML fixed-step reference dataset 與 per-field/per-step tolerances 尚不存在。現有 no-pinch pull-swing checkpoints、mixed display/fixed-step clock regression 及 native serial／parallel comparison，皆是局部測試，不可替代完整 HTML oracle。
+- **Build／package**：最新 compile log 的 Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit 均 PASS；clean-machine deployment／首次啟動驗收尚未完成。
+- **Performance**：目前有 native Debug CPU QPC／局部 GPU timestamp，以及 HTML test page 的 30 秒 CPU stage／WebGL／非同步 GPU profiler。最新 unscripted capture 約 10.3–10.9 rendered Hz，HTML skirt step 約 23 ms、flush 約 27.5 ms／rendered frame；第一份主場景 GPU p50 約 31 ms 仍待修正後重測，第二份舊 GPU 統計受跨 capture 累加缺陷影響，不採用。這些不是穩態 FPS baseline，也未證明單一 shader／mesh root cause。Stage 5 correctness freeze 之前不改 authoritative CPU solver。Picker 仍是 triangle scan；BVH/refit 是待 profiling 證實收益後才考慮的 optimization，不列為 correctness blocker。
 
 
 ## 前輪 HTML profiler 更新
@@ -476,7 +476,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 
 ## Stage 5 correctness baseline
 
-- **仍未完成。**現有 profiler 只輸出 timing／WebGL counters，沒有逐 fixed substep 的 stocking node／velocity、collision／stitch-copy、contact field、skirt pos／prev 或 tolerances；native serial／parallel matching 不能充當 HTML golden oracle。
+- **仍未完成**。現有 profiler 只輸出 timing／WebGL counters，沒有逐 fixed substep 的 stocking node／velocity、collision／stitch-copy、contact field、skirt pos／prev 或 tolerances；native serial／parallel matching 不能充當 HTML golden oracle。
 - 下一個正確性閘門仍是獨立、可重複的 HTML reference capture：凍結 deterministic initial state、display/fixed clock、input／wind trajectory，逐 substep 保存必要 state，再接入 native regression。不能用 unscripted performance run 產生的 state 或 native 自產資料冒充 oracle。
 
 
@@ -498,8 +498,8 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 
 ## 下一個工作閘門
 
-1. **先完成 performance attribution retest：**以更新後的 `tests/html_test/silk_M.html` 固定 viewport／DPR／camera／lighting／browser／GPU，重做 30 秒裙料／絲襪拖動及左右鍵 orbit；檢查 `summary.renderBufferDirect`、`renderCalls[]`、`summary.glApiCpuMs`、`glApiCalls[]` 與已修正 pointerdown association 的 `raycasts[]`。在得到這份新 JSON 前，不宣稱本輪找到單一 draw／API root cause，也不據此提交 renderer optimization。
-2. **Stage 5 correctness freeze 仍是 solver 修改前的硬閘門：**獨立建立 deterministic HTML reference capture，凍結 initial state、display/fixed clock、input／wind trajectory，逐 substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt simulation state 及 tolerances，再接入 native regression。不能用 unscripted performance capture 或 native 自產資料冒充 HTML golden oracle。
+1. **先完成 performance attribution retest**：以更新後的 `tests/html_test/silk_M.html` 固定 viewport／DPR／camera／lighting／browser／GPU，重做 30 秒裙料／絲襪拖動及左右鍵 orbit；檢查 `summary.renderBufferDirect`、`renderCalls[]`、`summary.glApiCpuMs`、`glApiCalls[]` 與已修正 pointerdown association 的 `raycasts[]`。在得到這份新 JSON 前，不宣稱本輪找到單一 draw／API root cause，也不據此提交 renderer optimization。
+2. **Stage 5 correctness freeze 仍是 solver 修改前的硬閘門**：獨立建立 deterministic HTML reference capture，凍結 initial state、display/fixed clock、input／wind trajectory，逐 substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt simulation state 及 tolerances，再接入 native regression。不能用 unscripted performance capture 或 native 自產資料冒充 HTML golden oracle。
 
 其餘未完成 acceptance：逐材質 pixel/reference comparison、120D 實物校準、真正 OS Alt+Tab/deactivation 與實體滑鼠 smoke、clean-machine deployment、完整 Release frame pacing／性能基線。只有 Stage 5 correctness freeze 完成，且 profiler 證實 picker 是瓶頸時，才評估 BVH/refit。
 
@@ -547,7 +547,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 30 秒 performance JSON 與 150-step ordinary／rise reference JSON／JSON.GZ 皆直接寫入授權目錄；檔名帶 timestamp。capture 完成後才執行 write／close，不在 render／fixed-step 迴圈做 file I/O。寫入失敗保留報表並允許重新選取資料夾重試；reference report 待存期間會鎖住下一次 capture，避免覆寫。
 - silk_M_chrome.bat、GPU flags、authoritative silk.html、native C／HLSL／CSO／ABI／build、tests/compile.log、tests/debug.log 均未修改。
 - 驗證：GitHub read-back 的 6 個 inline JS blocks 通過 V8 syntax parser；確認舊 createObjectURL()／anchor download 匯出路徑為 0，共用 writer 與兩個輸出流程均存在。Mock File System Access 測試通過 picker／handle reuse／file handle／writable／write／close 路徑。
-- **未完成實機驗證：**本環境無法啟動使用者的 Windows Chrome --app／HD 4400，也未實際呼叫 folder picker 或寫入目標磁碟；不能宣稱已確認目標 Chrome policy／driver 可成功儲存。首次使用須在 picker 選取 tests/html_test。未重跑 native build／regression／D3D11 runtime。
+- **未完成實機驗證**：本環境無法啟動使用者的 Windows Chrome --app／HD 4400，也未實際呼叫 folder picker 或寫入目標磁碟；不能宣稱已確認目標 Chrome policy／driver 可成功儲存。首次使用須在 picker 選取 tests/html_test。未重跑 native build／regression／D3D11 runtime。
 
 
 ## 本輪進度（2026-12-21）：HTML profiler raw sample overflow 完整統計
