@@ -10,10 +10,10 @@
 
 最終 hosiery model 必須同時處理：
 
-- **Mechanical response：**wale／course 方向拉伸、shear、彎曲、局部皺褶、載荷傳遞、回彈、循環 hysteresis 與可能的 residual deformation。
-- **Body contact：**貼膚、法向支撐、摩擦、滑移、局部 lift、雙腿與 rise／gusset 區域的連續性，以及避免穿透。
-- **Garment geometry：**穿著伸長後的 course／wale 方向、loop／yarn 結構、局部 covering 與皺褶尺度；不能只把粒子偏移當成布面應變。
-- **Optical appearance：**黑色染色纖維的 absorption／reflection、紗線方向性、針織 loop／pore coverage 與 transmission 必須分開建模，再依尺度聚合至即時 renderer。
+- **Mechanical response**：wale／course 方向拉伸、shear、彎曲、局部皺褶、載荷傳遞、回彈、循環 hysteresis 與可能的 residual deformation。
+- **Body contact**：貼膚、法向支撐、摩擦、滑移、局部 lift、雙腿與 rise／gusset 區域的連續性，以及避免穿透。
+- **Garment geometry**：穿著伸長後的 course／wale 方向、loop／yarn 結構、局部 covering 與皺褶尺度；不能只把粒子偏移當成布面應變。
+- **Optical appearance**：黑色染色纖維的 absorption／reflection、紗線方向性、針織 loop／pore coverage 與 transmission 必須分開建模，再依尺度聚合至即時 renderer。
 
 物理與視覺模型是否更好，應由可追溯的材料資料、受控測量、數值性質與實物對照判定，而非只看是否重現 HTML 的每一步數值。
 
@@ -58,13 +58,13 @@
 
 至少要能分辨：
 
-- **Inertia／mass：**以一致 SI units 表示，不得把 model-space units 當成 m。
-- **Membrane deformation：**沿 wale、course 方向的 tensile response 與方向耦合。
-- **In-plane shear：**course／wale 夾角改變時的抗力。
-- **Bending：**薄型針織片材在曲面、膝部與皺褶處的彎曲阻力；不得把 bending resistance 與 membrane stiffness 混為一個 spring 常數。
-- **Rate dependence／hysteresis：**載入、卸載、循環與等待時間可能產生不同 response；若資料支持，使用 viscoelastic/internal-state model 表示，而不是單靠調大 damping 假裝重現。
-- **Contact／friction：**法向不可穿透條件、切向摩擦、stick–slip 或可滑移行為，並處理腿部曲率、相鄰腿與 rise topology。
-- **Boundary／seam：**腰部固定、腳部／開口邊界、rise／gusset 接合及 chart copies 的幾何連續性。
+- **Inertia／mass**：以一致 SI units 表示，不得把 model-space units 當成 m。
+- **Membrane deformation**：沿 wale、course 方向的 tensile response 與方向耦合。
+- **In-plane shear**：course／wale 夾角改變時的抗力。
+- **Bending**：薄型針織片材在曲面、膝部與皺褶處的彎曲阻力；不得把 bending resistance 與 membrane stiffness 混為一個 spring 常數。
+- **Rate dependence／hysteresis**：載入、卸載、循環與等待時間可能產生不同 response；若資料支持，使用 viscoelastic/internal-state model 表示，而不是單靠調大 damping 假裝重現。
+- **Contact／friction**：法向不可穿透條件、切向摩擦、stick–slip 或可滑移行為，並處理腿部曲率、相鄰腿與 rise topology。
+- **Boundary／seam**：腰部固定、腳部／開口邊界、rise／gusset 接合及 chart copies 的幾何連續性。
 
 ### 4.2 建議先評估的模型族
 
@@ -72,10 +72,10 @@
 
 同時評估以下選項，不預先宣告哪一個必勝：
 
-1. **Discrete cloth／mass-spring：**開發成本低、適合快速互動原型；但需證明其能正確表達方向性、面積／網格依賴、shear、bending 與 hysteresis，不能沿用 HTML 常數便稱為物理模型。
-2. **Continuum／FEM shell：**較容易將量測到的 stress–strain 與方向性材料資料映射到 membrane response；必須評估非線性、接觸、數值穩定性與即時成本。
-3. **Yarn／loop-level model：**可在離線、局部 patch 或較低解析度 prototype 中研究紗線與 loop 幾何、接觸及力學；不預設每根 yarn 都要在 runtime 顯式求解。
-4. **Hybrid model：**以 shell 作全局即時模型，以 yarn／loop-level data 或離線模擬提供 constitutive response、微結構及外觀參數。
+1. **Discrete cloth／mass-spring**：開發成本低、適合快速互動原型；但需證明其能正確表達方向性、面積／網格依賴、shear、bending 與 hysteresis，不能沿用 HTML 常數便稱為物理模型。
+2. **Continuum／FEM shell**：較容易將量測到的 stress–strain 與方向性材料資料映射到 membrane response；必須評估非線性、接觸、數值穩定性與即時成本。
+3. **Yarn／loop-level model**：可在離線、局部 patch 或較低解析度 prototype 中研究紗線與 loop 幾何、接觸及力學；不預設每根 yarn 都要在 runtime 顯式求解。
+4. **Hybrid model**：以 shell 作全局即時模型，以 yarn／loop-level data 或離線模擬提供 constitutive response、微結構及外觀參數。
 
 候選模型應用相同材料資料、邊界條件與測試輸入比較。選型依據包括測量擬合能力、穩定性、網格／時間步敏感度、接觸品質、可校準性與端到端成本。
 
