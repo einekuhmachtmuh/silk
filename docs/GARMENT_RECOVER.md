@@ -14,8 +14,8 @@
 
 因此分成兩個清楚不同的輸出：
 
-1. **Rest-pattern estimate：**由反推 metric 建立的未穿放鬆尺寸估計與 2D／panel atlas。這是本 prototype 的核心結果。
-2. **Worn-target visualization：**保留現有 body-support hosiery geometry，透過目前的 hosiery renderer 顯示穿著後目標曲面。這是供視覺對照的 stretched/worn appearance，不把它宣稱為重新求解出的物理穿著平衡。
+1. **Rest-pattern estimate**：由反推 metric 建立的未穿放鬆尺寸估計與 2D／panel atlas。這是本 prototype 的核心結果。
+2. **Worn-target visualization**：保留現有 body-support hosiery geometry，透過目前的 hosiery renderer 顯示穿著後目標曲面。這是供視覺對照的 stretched/worn appearance，不把它宣稱為重新求解出的物理穿著平衡。
 
 第一版不做自由懸垂 3D cloth solve、不猜測未知材料常數，也不改既有 hosiery shader、mesh topology、camera 或 pointer input。
 
