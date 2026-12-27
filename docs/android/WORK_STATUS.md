@@ -3161,3 +3161,42 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 
 - 缺少目標褲襪的 polymer／dye composition、complex permittivity tensor、fiber cross-section、filament count／DPF、yarn packing／orientation distribution、loop geometry、伸長狀態及偏振／角度解析 BRDF／BTDF 實測；故模型仍為研究框架與校準計畫，沒有捏造任何材料係數。
 - 未執行 Maxwell numerical solve、TeX engine、GitHub live rendered-page visual inspection、renderer／shader build、host regression、SPIR-V validation、APK audit、install 或 Android 實機測試。
+
+
+## 92. 2026-12-27 光學文件數學公式禁止原始星號
+
+### 工作範圍與分支
+
+- 依 native-armv8-dev/docs/WORK_PROMPT.txt 執行；已完整讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、GITHUB_MARKDOWN_LATEX_RULES、tests/compile.log、tests/debug.log，並完整掃描 main 光學模型的 inline／display math。
+- native-armv8-dev 規則檔最終 commit：e9165cbb19ec758dbd9f3906feabad41ffb80c63；blob：3556dc3606716eb303ff9e493e1b353edbaeab56。
+- main 光學模型最終 commit：5809a6c5574803cafaf8ef90c45b6a96d89f49a3；blob：193a52fab0d51ce4b6180f7d61e57914712de9f0。
+
+### 規則整併
+
+- 在 LaTeX／Markdown source-safety section 新增規則：所有數學公式禁止原始半形星號 *。
+- 複數共軛使用 ^{\ast}；乘法使用 \cdot 或 \times。規則提供 E^{\ast}、a\cdot b 範例；公式外 Markdown emphasis／普通文字不受此公式限制。
+- 將既有第二個「九、LaTeX source 與 Markdown parser 的符號安全」改為「十、…」，避免與前一個「九、Markdown 解析衝突」重號；新增 checklist item 12。
+- GitHub 官方數學文件仍只作分隔符／MathJax 支援依據；原始星號禁令明確是 repository style rule，不冒稱 GitHub 官方禁用規則。
+
+### main 模型檢查與修正
+
+- 修改前以 inline／display math delimiter 狀態掃描整份 437-line 文件，共定位 7 個公式內原始星號；逐一核實全數緊接於上標符號 ^，分別用於 E_i^*、\varepsilon_{ji}^*、\mathbf H^*、E_1E_2^* 等複數共軛，沒有找到以星號表示乘法的公式。
+- 將 7 處全部改為 ^{\ast}；沒有改變物理公式、變數或公式間的推導關係，也沒有將原本的隱式乘法改成顯式乘法。
+- GitHub compare（base ec072aa790ad49bbbcd153b96223abee31f71ace 至 head 5809a6c5574803cafaf8ef90c45b6a96d89f49a3）確認 main 只有 docs/HOSIERY_PHY_OPTICS_MODEL.md 一個檔案變更：6 additions、6 deletions。其餘文件、source、shader、assets、build、tests 未修改。
+
+### 靜態檢查
+
+- 最終文件：437 lines；H1/H2/H3/H4 = 1/11/12/0。
+- 原始星號：所有 inline／display math 共 0 處；複數共軛 ^{\ast} 共 7 處。
+- Inline math delimiter：169 個開啟、169 個關閉。
+- Display math：39 個，全部完整位於單一實體行。
+- Inline／display math 花括號平衡；無未關閉 math block。
+- 既有檢查仍通過：無 Unicode 裝飾括弧、raw ](、inline raw |、巢狀反引號、\operatorname 或 matrix／array 環境。
+- 規則檔 read-back 確認 ^{\ast}、\cdot、\times 的寫法與 checklist 均存在，並以 inline code 顯示星號範例，避免規則敘述自身產生 Markdown ambiguity。
+- 以上均為 GitHub source-level 靜態檢查；未執行 TeX engine 或 GitHub production MathJax rendered-page visual check。
+
+### 歷史 logs 與未執行項目
+
+- tests/compile.log 完整讀取：它記錄 Windows host、NDK 30.0.16248370、Android SDK Platform 31、Vulkan 1.1／SPIR-V 1.3 pipeline 與舊 revision 134eebb12b730ae1beeea6195fc7ea92ed62992e 的 APK alignment/signature/payload/ELF checks。這是歷史 build evidence，不是本輪測試。
+- tests/debug.log 完整讀取：時間為 2026-12-26 UTC，裝置為 Xiaomi Android 12／SDK 31、AArch64，GPU 為 Mali-G57 MC2、Vulkan 1.1.177。紀錄包含舊版 surface／swapchain initialization、texture upload、scene renderer initialization 及 stocking/skirt/camera interactions；尾端只有 cleanup stages，沒有 SESSION_END。不可單獨由此判定 crash 或正常結束，也不是本輪測試證據。
+- 兩份 log 均未修改；沒有執行 TeX engine、GitHub rendered-page 測試、build、host regression、SPIR-V validation、APK audit 或 Android 實機測試。
