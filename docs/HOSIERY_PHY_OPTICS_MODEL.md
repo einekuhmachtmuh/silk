@@ -78,6 +78,8 @@ $$\left(k_0^2\varepsilon_{ww}-q^2\right)E_w=0,\qquad\left(k_0^2\varepsilon_{cc}-
 
 在 $`\varepsilon_{nn}\ne0`$ 且兩個橫向 eigenvalues 不退化時，兩個 eigenmodes 分別沿 wale 與 course 偏振，其複數波數為 $`q_w=k_0\sqrt{\varepsilon_{ww}}`$ 與 $`q_c=k_0\sqrt{\varepsilon_{cc}}`$。這個例子清楚顯示：同一個 propagation direction 可有不同 phase velocity 與 attenuation；不能用一個不分偏振的 $`\tilde n=n+i\kappa`$ 取代整個各向異性材料。
 
+選擇 $`q_w`$、$`q_c`$ 的平方根時，還必須依被動材料與傳播方向選取 outward-radiating／decaying branch，使向材料內傳播的模式不會隨距離指數增長。若由複數 $`\varepsilon_{aa}`$ 求根，不能只取程式語言預設的 principal square root 而不檢查 $`\operatorname{Im}(q_m)`$ 與 Poynting-flux 方向。
+
 任意入射偏振通常是兩個 eigenmodes 的線性組合。沿 normal 軸的簡化表示為：
 
 $$\mathbf E(z)=a_w\mathbf e_w\exp(iq_wz)+a_c\mathbf e_c\exp(iq_cz).$$
@@ -182,11 +184,15 @@ Yamada 與 Kurosaki 的纖維集合體研究以單纖維表面鏡面反射及 Fr
 
 在固定 propagation direction 的橫向正交基底中，令兩個複數電場分量為 $`E_1,E_2`$。以時間平均或適當的 coherence average 定義 Stokes components：
 
+以下先以 electric-field amplitude squared 定義 Stokes quantities；轉成 radiance 時，必須以同一個 radiometric normalization 使 $`S_0`$ 對應 spectral radiance，並以相同尺度轉換 $`S_1,S_2,S_3`$。入射與出射方向若使用不同橫向基底，必須在 Mueller kernel 中執行相應的 Stokes basis rotation。
+
 $$S_0=|E_1|^2+|E_2|^2,\qquad S_1=|E_1|^2-|E_2|^2.$$
 
 $$S_2=2\Re(E_1E_2^*),\qquad S_3=-2\Im(E_1E_2^*).$$
 
 $`S_0`$ 表示總強度；$`S_1`$、$`S_2`$ 描述線偏振分量，$`S_3`$ 描述圓偏振分量。$`S_3`$ 的正負依選定橫向基底及 handedness convention；整份資料庫、入射方向與出射方向的基底轉換必須一致。對非完全偏振或不相干照明，Stokes components 應由適當的時間／統計平均取得，而不是將不相干場振幅直接相加。
+
+此處 Stokes vector 使用固定頻率下的 coherent field representation；進入 renderer 的 spectral radiance Stokes vector，則由相應時間／統計平均及 Poynting flux normalization 建立。不能將複數場振幅本身當成可直接積分的 radiance。
 
 令 $`M_{r,ab}^{++}`$ 表示正側入射至正側出射的 Mueller kernel element，$`M_{t,ab}^{-+}`$ 表示背側入射至正側出射的 Mueller kernel element；$`a,b=0,1,2,3`$。依本節定義，kernel 已包括所選兩側 radiance convention、偏振基底轉換及必要的折射率／方向 Jacobian，其單位為 $`\mathrm{sr^{-1}}`$。沿用局部法線 $`\mathbf n`$ 指向正側的慣例，兩側入射共同造成正側出射 Stokes radiance：
 
@@ -220,11 +226,19 @@ $$L_p(\lambda)=\phi_{\mathrm{open}}L_{\mathrm{pore}}(\lambda)+(1-\phi_{\mathrm{o
 
 這個近似只處理面積分割與 pixel filtering；孔隙邊緣遮蔽、紗線重疊、各向異性散射及局部多重散射須由幾何解析度或有效 BSDF／BTDF 表示。不能藉由任意調整 alpha 取代這些機制。
 
+本節 $`L_o`$ 表示指定 detector 所量測的 intensity channel，通常是其光譜響應加權後的 Stokes $`S_0`$。若輸出目標本身是 polarimetric image，則須對 $`S_0,S_1,S_2,S_3`$ 各分量分別套用相同的 footprint partition；不能只保留 $`S_0`$ 再宣稱輸出完整偏振影像。
+
 ### 3.5 被動性、互易性與能量檢查
 
 被動材料不會產生淨能量增益。對任一固定入射方向、偏振或 Stokes state，須將正反兩側所有出射方向的 Poynting flux 積分，再除以入射功率通量；在沒有 emission、wavelength conversion 或其他外加能量源時，反射與透射的總出射功率比例不得大於 1。未進入出射通道的能量才可歸入吸收或模型未解析的耗散。
 
 在偏振解析模型中，這項限制必須對所有物理允許的入射 polarization state 成立；不能只檢查某一個線偏振。若使用 scalar BSDF／BTDF，則該 scalar model 必須是明確指定入射偏振統計與 detector averaging 後的能量一致近似。
+
+對一個固定入射方向的 unit-area、單色入射束，若 $`S_{o,0}^+`$ 與 $`S_{o,0}^-`$ 分別是兩側出射強度 radiance，能量比例可由 cosine-weighted hemispherical flux 寫成：
+
+$$\eta(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\,d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\,d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1. $$
+
+此式中的出射 radiance 必須由前節同一組 Mueller kernel 依該入射 Stokes state 計算；cosine factor 將 radiance 換成功率通量。對有 emission、wavelength conversion 或外加能量源的材料，需把額外能量通道納入分子／能量平衡，不能沿用此被動 elastic bound。
 
 Passivity 與 reciprocity 是不同性質。Passivity 是耗散／能量增益限制；reciprocity 來自 reciprocal constitutive response。對局部線性、無 magneto-optic bias、無非互易耦合且採一般介電／磁性張量描述的材料，互易性要求 constitutive tensors 具有相應對稱性；本文件的非磁性純介電模型中，對應條件為 $`\varepsilon_{ij}=\varepsilon_{ji}`$。若存在磁光偏置或非對稱 constitutive tensor，不能直接套用此條件。跨越不同折射率介質時，BSDF／BTDF 的 reciprocity relation 還會依 radiance convention 帶有方向與折射率因子；應先固定 kernel 定義再檢查，不能直接將不同文獻的 BTDF 數值互換。
 
@@ -252,6 +266,8 @@ $$\mathbf e_w=\mathbf a_w,\qquad\mathbf e_c=\frac{\mathbf a_c-(\mathbf a_c\cdot\
 若分母為零，表示兩個方向在當前構形中退化，該點不能建立此 optical frame，必須回報退化或使用受控的鄰域 fallback；不能以任意常數掩蓋退化。
 
 若介電張量在材料主軸基底 $`(w,c,n)`$ 中具有分量 $`\varepsilon^{\mathrm{mat}}_{ab}`$，且該材料主軸相對於布面隨材料旋轉，則在當前正交基底中的座標分量為：
+
+只有在實測或材料結構證明介電張量主軸與 wale／course／normal 對齊時，才可直接用這三個方向命名材料主軸；若 polymer chain orientation 或纖維扭轉造成不同光軸，應另存獨立的 principal-axis frame，再依其相對於布面和紗線的實際姿態作座標變換。針織物 wale/course 的幾何正交化不會證明聚合物介電張量也沿該基底對角化。
 
 $$\varepsilon^{\mathrm{lab}}_{ij}=\sum_{a,b\in\{w,c,n\}}e_{a,i}\varepsilon^{\mathrm{mat}}_{ab}e_{b,j}.$$
 
