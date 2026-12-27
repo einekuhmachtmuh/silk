@@ -149,8 +149,6 @@ $$J_s=\frac{|(\mathbf F\mathbf t_1)\times(\mathbf F\mathbf t_2)|}{|\mathbf t_1\t
 
 這個量只描述布面局部面積如何改變；它本身不等於孔隙率。孔隙邊界也會隨 loop geometry、紗線直徑、接觸／遮蔽及局部旋轉一起變化。故正確程序是先用 $`\boldsymbol\chi`$ 或 $`\mathbf F`$ 更新 loop／yarn geometry，再沿實際 view ray 投影並計算可見開孔區，最後依 pixel footprint 定義的 $`\phi_{\mathrm{open}}`$ 做積分。不能只把面積倍率或 scalar stretch 直接代入 alpha。
 
-
-
 纖維→ply→yarn 的分層聚合已有可借鑑的 cloth shading 研究。Zhu 等人使用 dual-scattering 理論解析聚合 fiber-level light simulation，以較有效率的方式得到 ply／yarn shading。[參考文獻 4] Aliaga 等人的纖維模型則把單纖維散射連結到低層級光學及幾何參數，並與真實 yarn scattering measurements 比較。[參考文獻 3]
 
 針織幾何可以另以參數化 stitch／loop 表示，而不必在所有觀看距離建立完整三維單絲。Khattar 等人的 knitted-fabric 模型以參數化曲線表達 stitch，並在不同尺度聚合幾何與 visibility；它提供的是幾何／多尺度表示方向，不是已校準的絲襪光譜材質模型。[參考文獻 5]
@@ -176,9 +174,9 @@ Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場�
 1. **Maxwell field solver：**解複數電磁場，保留相位，可處理單根纖維或小型紗束的 diffraction、interference、polarization 與近場耦合。
 2. **Radiative transfer：**當大量散射事件的相位關係在量測／觀察尺度上已被平均，改以 radiance、吸收係數、散射係數與 phase function 描述能量傳輸。其典型形式為：
 
-$$\frac{dL(\mathbf x,\omega)}{ds}=-(\mu_a+\mu_s)L(\mathbf x,\omega)+\mu_s\int_{4\pi}p(\omega'\to\omega)L(\mathbf x,\omega')\,d\omega'.$$
+   $$\frac{dL(\mathbf x,\omega)}{ds}=-(\mu_a+\mu_s)L(\mathbf x,\omega)+\mu_s\int_{4\pi}p(\omega'\to\omega)L(\mathbf x,\omega')\,d\omega'.$$
 
-其中 $`\mu_s`$ 是單位為 $`\mathrm{m}^{-1}`$ 的散射係數，$`p`$ 是單位為 $`\mathrm{sr}^{-1}`$ 的歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $`ds`$ 的事件平衡導出：在均勻介質中，光在 $`ds`$ 內未發生吸收或散射的比例為 $`1-(\mu_a+\mu_s)ds+o(ds)`$；散射進入出射方向 $`d\omega`$ 的比例則為 $`\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)`$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $`ds`$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
+   其中 $`\mu_s`$ 是單位為 $`\mathrm{m}^{-1}`$ 的散射係數，$`p`$ 是單位為 $`\mathrm{sr}^{-1}`$ 的歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $`ds`$ 的事件平衡導出：在均勻介質中，光在 $`ds`$ 內未發生吸收或散射的比例為 $`1-(\mu_a+\mu_s)ds+o(ds)`$；散射進入出射方向 $`d\omega`$ 的比例則為 $`\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)`$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $`ds`$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
 3. **Monte Carlo path tracing：**可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
 4. **Quantum optics／QED：**描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
 
@@ -234,13 +232,13 @@ Morooka 等人直接以可調入射角／觀察角的影像裝置研究褲襪腿
 
 | 程式位置／識別符 | 目前近似方式 | 物理限制 |
 |---|---|---|
-| wardrobe／fabric 初值 | plain black hosiery；fabric.denier=20、elastic=65 | 這是 main HTML UI 初值；不能與 Android branch 的 120D 固定目標混為一談 |
-| knitDetail() | 由 uv*vec2(242,660)、週期 band、filament path、Gaussian-like profile、slub noise 合成線圈細節；以 fwidth 降低低於像素尺度的訊號 | 週期參數是視覺控制值，並非由實測針織幾何推導；局部訊號衰減也不等於整個 BSDF／BTDF 的 footprint integration |
-| fiberRetention()、density | 1/(1+2.65*clamp(extension,0,5))、base=.246+.0060*denier，再疊加 knit／slub／loops 等訊號 | 經驗式；denier 不足以決定孔隙、覆蓋率或吸收係數；extension 不是經校準材料應變的替代量 |
-| stripReflection() | 將 half-vector 投影到 wale／course tangent，透過 Gaussian-like lobe 及數個人工 RGB 項產生方向性亮帶 | 可用作外觀近似，但不是以光譜複數折射率或量測 BRDF 擬合的介電反射模型；也沒有完整多重散射 |
-| patterned／openCoverage() | 網眼／蕾絲模式取樣 yarnTile，並用 denier 及 UV repeat 調整 coverage；plain black 預設不走 patterned map 分支 | tile 的 coverage 不是由目標絲襪的實測線圈幾何及變形場推導 |
-| transparent:true、density*intact | 以 fragment alpha 混合表現薄層與完整性；integrity canvas 初始為白色 | alpha 是 raster compositing 權重，不等於光譜 BTDF、孔隙率或透過纖維本體的光能 |
-| yarnShadows | 以獨立 1024² depth／coverage render target 近似紗線投影陰影 | 是 shadow pass，不是透射光譜或紗束內多重散射的求解 |
+| `wardrobe`／`fabric` 初值 | plain black hosiery；`fabric.denier=20`、`elastic=65` | 這是 main HTML UI 初值；不能與 Android branch 的 120D 固定目標混為一談 |
+| `knitDetail()` | 由 `uv*vec2(242,660)`、週期 band、filament path、Gaussian-like profile、slub noise 合成線圈細節；以 `fwidth` 降低低於像素尺度的訊號 | 週期參數是視覺控制值，並非由實測針織幾何推導；局部訊號衰減也不等於整個 BSDF／BTDF 的 footprint integration |
+| `fiberRetention()`、`density` | `1/(1+2.65*clamp(extension,0,5))`、`base=.246+.0060*denier`，再疊加 knit／slub／loops 等訊號 | 經驗式；denier 不足以決定孔隙、覆蓋率或吸收係數；extension 不是經校準材料應變的替代量 |
+| `stripReflection()` | 將 half-vector 投影到 wale／course tangent，透過 Gaussian-like lobe 及數個人工 RGB 項產生方向性亮帶 | 可用作外觀近似，但不是以光譜複數折射率或量測 BRDF 擬合的介電反射模型；也沒有完整多重散射 |
+| patterned／`openCoverage()` | 網眼／蕾絲模式取樣 `yarnTile`，並用 denier 及 UV repeat 調整 coverage；plain black 預設不走 patterned map 分支 | tile 的 coverage 不是由目標絲襪的實測線圈幾何及變形場推導 |
+| `transparent:true`、`density*intact` | 以 fragment alpha 混合表現薄層與完整性；`integrity` canvas 初始為白色 | alpha 是 raster compositing 權重，不等於光譜 BTDF、孔隙率或透過纖維本體的光能 |
+| `yarnShadows` | 以獨立 1024² depth／coverage render target 近似紗線投影陰影 | 是 shadow pass，不是透射光譜或紗束內多重散射的求解 |
 
 因此，silk.html 已經具備不少可保留的微結構與各向異性視覺線索；問題不是「完全沒有纖維／線圈模型」，而是部分經驗訊號同時控制顏色、alpha、反光與密度，卻沒有一組由同一份實測結構和光譜量測約束的材料參數。下一代模型應保留其可用的 parametric geometry、wale/course orientation 及互動變形資訊，逐步替換未校準的 optical heuristics，而不是把目前畫面公式直接宣稱為物理模型。
 
