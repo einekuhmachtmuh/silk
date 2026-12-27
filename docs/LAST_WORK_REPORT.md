@@ -29,7 +29,7 @@ Repository：einekuhmachtmuh/silk
 ### 2.2 單纖維散射
 - 補充界面切向電場／磁場連續的 Maxwell boundary conditions。
 - 加入 s-polarization Fresnel amplitude coefficient，並說明吸收介質的透射角可能為複數；透射功率須由 Poynting flux 求得，不可直接把 field amplitude 平方當作 transmittance。
-- 區分局部平面 Fresnel approximation 與曲率尺度接近波長時必須使用的 cylinder/full-wave scattering problem。
+- 區分局部平面 Fresnel approximation 與曲率尺度接近波長時必須使用的 cylinder/full-wave scattering problem；補充若纖維有可量測 birefringence／anisotropy，須改用 tensor dielectric response。
 - 釐清 size parameter 是無因次尺度指標，不是普遍適用的 solver error threshold。
 
 ### 2.3 雙側傳輸與 pixel footprint
@@ -61,6 +61,7 @@ Repository：einekuhmachtmuh/silk
   - c6b6ff7cb7f0b6d56beda398d923e5449a5ab03e
   - e905f3e20cea3cdf11366d6794423986987ff023
   - 8ba81e5ceed35a52f659da9cba5c9357b5a7473c
+  - 4a48fec538e9803e97b95ffd1b466d36116239c
 
 ### native-armv8-dev
 - docs/android/WORK_STATUS.md：新增 §80，記錄本輪研究與驗證界線。
