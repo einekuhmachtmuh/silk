@@ -236,7 +236,7 @@ $$L_p(\lambda)=\phi_{\mathrm{open}}L_{\mathrm{pore}}(\lambda)+(1-\phi_{\mathrm{o
 
 對一個固定入射方向的 unit-area、單色入射束，若 $`S_{o,0}^+`$ 與 $`S_{o,0}^-`$ 分別是兩側出射強度 radiance，能量比例可由 cosine-weighted hemispherical flux 寫成：
 
-$$\Pi_{\mathrm{out}}(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\,d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\,d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1$
+$$\Pi_{\mathrm{out}}(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\,d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\,d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1$$
 
 此式中的出射 radiance 必須由前節同一組 Mueller kernel 依該入射 Stokes state 計算；cosine factor 將 radiance 換成功率通量。對有 emission、wavelength conversion 或外加能量源的材料，需把額外能量通道納入分子／能量平衡，不能沿用此被動 elastic bound。
 
