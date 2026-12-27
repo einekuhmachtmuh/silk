@@ -2995,3 +2995,33 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - GitHub connector 可回讀 Markdown source，但未提供可目視判定的 live rendered HTML；故本輪未宣稱 GitHub browser preview PASS。Pandoc GFM regression 是 parser-level test，不冒稱完全等同 GitHub production renderer。
 - `tests/compile.log`（78 行）與 `tests/debug.log`（429 行）記錄舊 source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e` 的 Android build/device session，不是本輪 Markdown 驗證。本輪未執行 build、host regression suite、SPIR-V validation、APK audit、install 或 Android 實機測試。
 
+
+## 88. 2026-12-27 全 branches Markdown 語法衝突掃描與修正
+
+### 範圍與方法
+
+- 依 docs/WORK_PROMPT.txt 先讀工作提示、前次報告、狀態與 tests/compile.log／tests/debug.log；兩份 log 保持不變，且不是本輪 Markdown parser 測試證據。
+- 由 GitHub branches API 列舉並逐一盤點 8 個 branches：main、native-armv8-dev、native-d3d11-dev、native-d3d11-foundation、native-d3d11-stable-0.0、native-d3d12-rtx4060-dev、perf/device-result-optimization-2026-12-23-rebased、perf/device-result-optimization-2026-12-23。各 branch 的 docs/ recursive tree 均回報 truncated=false。
+- 掃描文件中的 CommonMark/GFM strong-emphasis closing delimiter：先排除 inline code，再檢查粗體閉合符前為 Unicode punctuation、後接非空白非標點字元的情形。數學掃描涵蓋單行 display math 及 repository inline-math 格式，檢查原始 ]( token。
+- WORK_LOG.md 等 append-only 歷史紀錄不作語義改寫；工作紀錄中的原始語法示例也不當作文件正文修正對象。未因規則掃描而改動 source、HTML、shader、tests 或 runtime assets。
+
+### 規則文件
+
+- 7 個非 main branches 均有 docs/GITHUB_MARKDOWN_LATEX_RULES.txt；確認並同步加入／保留精簡的 Markdown 解析衝突條目：closing ** 的 right-flanking 條件，以及數學內容 ](...) 與 GFM inline-link 的衝突。main 沒有此規則檔，依既有 branch policy 不另建立副本。
+- 規則只記錄已確認的兩種衝突，沒有重複既有 inline/display math、單行 display、operatorname 或其他數學規範。
+
+### 文件修正
+
+- main/docs/HOSIERY_PHY_OPTICS_MODEL.md：修正 4 個標籤，將標點移出粗體範圍。
+- native-d3d11-dev：修正 FEET_RECONSTR.md、HOSIERY_DENIER_AND_RENDERING.md、HOSIERY_PHYSICS_ROADMAP.md、IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md、SILK_REF.md、WORK_STATUS.md、TIGHTS_SHADER_TO_REAL.md、GARMENT_RECOVER.md 中的同型強調標記。
+- native-d3d11-stable-0.0：修正 FEET_RECONSTR.md、HOSIERY_DENIER_AND_RENDERING.md、HOSIERY_PHYSICS_ROADMAP.md、IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md、SILK_REF.md、WORK_STATUS.md。
+- native-d3d11-foundation：修正 HOSIERY_DENIER_AND_RENDERING.md。
+- native-armv8-dev：掃描並修正 Android 文件中符合條件的強調標記；重新掃描選定的 Android normative docs 未再發現命中。
+- 兩個 perf branches：修正掃描命中的 HOSIERY／implementation／SILK_REF／WORK_STATUS 文件。native-d3d12-rtx4060-dev 所檢查的文件未發現需修正的命中。
+- HOSIERY_PHY_MECH_MODEL.md 的先前 ] ( 修正保持不變；本輪在已掃描的數學區段未發現新的 ]( 命中。這不代表所有未逐一列出的歷史文本或 code sample 均已做完整 browser rendering 驗證。
+
+### 驗證限制
+
+- 修改採用保守的行內文字替換：只在 Markdown 正文中把標點移出 strong emphasis；inline code 內的字面範例不改。每個變更檔均由 GitHub Contents API 依當前 blob SHA 更新。
+- 未取得 GitHub rendered HTML／瀏覽器預覽，故不宣稱 production renderer 的目視驗收 PASS；未執行 Android／Windows build、host tests、shader validation 或實機測試。
+- 本輪沒有修改 tests/compile.log、tests/debug.log，也沒有把舊 log 當成本輪驗證結果。
