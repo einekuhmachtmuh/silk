@@ -107,7 +107,7 @@ $$X=k\int L_o(\lambda)\bar{x}(\lambda)\,d\lambda,\qquad Y=k\int L_o(\lambda)\bar
 
 ## 6. 為何不需要把 QED 放進每個 pixel
 
-本題的核心是普通寬頻照明下，染色高分子纖維與開孔針織結構對可見光的反射、散射、吸收與透射。宏觀材料以實測或估計的複數折射率／吸收係數描述，再用 Maxwell equations 求解纖維尺度的電磁場，已能處理所需的 Fresnel effect、diffraction、interference 及 scattering。
+本題的核心是普通寬頻照明下，染色高分子纖維與開孔針織結構對可見光的反射、散射、吸收與透射。宏觀材料以實測或估計的複數折射率／吸收係數描述，再用 Maxwell equations 求解纖維尺度的電磁場，已能處理所需的 Fresnel effect、diffraction、interference 及 scattering。材料的電子量子結構確實在更底層決定其介電響應；但對本渲染模型而言，這個線性光學響應已由量測或材料資料中的 n(λ)、κ(λ) 表達，不必在每個 pixel 重新求解電子或光子量子態。
 
 需要分清楚三件事：
 
@@ -191,7 +191,7 @@ $$\lambda_m=\frac{120\ \mathrm{g}}{9000\ \mathrm{m}}=1.333333\ldots\times10^{-5}
 
 以下研究均為期刊論文，所列作者、標題及出版資料已依出版者／學術資料庫頁面核對。期刊審查資訊亦列出官方政策來源；標準色彩資料則引用 CIE 官方資料集，而非冒稱為期刊論文。
 
-1. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka (1999).** “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System.” *Textile Research Journal*, 69(1), 68–74. DOI: [10.1177/004051759906900111](https://doi.org/10.1177/004051759906900111). [SAGE publisher page](https://journals.sagepub.com/doi/10.1177/004051759906900111). 直接研究褲襪腿部細針織布的反射，檢查 yarn structure、入射角、接收角與反射點分布。期刊 peer-review policy：[Textile Research Journal – Call for Papers](https://journals.sagepub.com/page/trj/call-for-papers)。
+1. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka (1999).** “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System.” *Textile Research Journal*, 69(1), 68–74. DOI: [10.1177/004051759906900111](https://doi.org/10.1177/004051759906900111). [SAGE publisher page](https://journals.sagepub.com/doi/10.1177/004051759906900111). 直接研究褲襪腿部細針織布的反射，檢查 yarn structure、入射角、接收角與反射點分布。SAGE 官方作者指引明載本刊採 double-anonymized peer review，且一般稿件須有兩份 independent reviews 才可進入 revise／accept 決策（Letters to the Editor 例外）：[Textile Research Journal – Submission Guidelines / Peer Review Policy](https://journals.sagepub.com/author-instructions/trj)。
 
 2. **Jun Yamada, Yasuo Kurosaki (1993).** “Radiation Transfer in Fibrous Media with Large Size Parameters.” *Transactions of the Japan Society of Mechanical Engineers Series B*, 59(566), 3187–3194. DOI: [10.1299/kikaib.59.3187](https://doi.org/10.1299/kikaib.59.3187). [J-STAGE publisher page](https://www.jstage.jst.go.jp/article/kikaib1979/59/566/59_566_3187/_article/-char/en). 研究纖維散射與大 size-parameter 近似；J-STAGE 將該 Series B 期刊標示為 peer-reviewed。
 
