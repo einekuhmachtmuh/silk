@@ -783,11 +783,11 @@ $$J_{axial}=\max\left(\frac{L_{a,i}}{\max(10^{-4},L_{a,i}^0)},\frac{L_{u,i}}{\ma
 
 定義 anchor displacement 長度 $`h=|p_{anchor}-p_{anchor}^0|`$。面積 blend 使用標準 smoothstep：$`q_A=\min(1,\max(0,2(J_A-0.50)))`$、$`s_A=q_A^2(3-2q_A)`$。節點 load weight 記作 $`w_i^{load}`$，則 source 寫入的 scalar 為：
 
-$$e_i^{leg}=0.74\max(0,J_A-1)+0.42\max(0,J_{axial}-1)+0.95h\,w_i^{load}s_A$$
+$$e_i^{leg}=0.74\max(0,J_A-1)+0.42\max(0,J_{axial}-1)+0.95h\thinspace w_i^{load}s_A$$
 
 **Rise patch**：對 node $`i`$ 的每個 graph neighbor $`j`$，先計算 rest edge length $`l_{ij}^0=|p_i^0-p_j^0|`$；若 $`l_{ij}^0\leq0.002`$，該 edge 被略過。否則 current edge 含兩端 displacement：$`l_{ij}=|(p_i^0-p_j^0)+(d_i-d_j)|`$。令 $`e_i^{edge}=\max(0,\max_j(l_{ij}/l_{ij}^0-1))`$；若沒有有效 neighbor，這一項保持 0。Rise node scalar 為：
 
-$$e_i^{rise}=\max\left(0,\max_{j\in\mathcal N(i)}\left(\frac{l_{ij}}{l_{ij}^0}-1\right)\right)+0.95h\,w_i^{load}$$
+$$e_i^{rise}=\max\left(0,\max_{j\in\mathcal N(i)}\left(\frac{l_{ij}}{l_{ij}^0}-1\right)\right)+0.95h\thinspace w_i^{load}$$
 
 若沒有有效 neighbor，第一項為 0；source 將此 scalar 寫入該 stitch 的所有 chart copies，因此 rise seam copies 使用相同 stretch。
 
@@ -803,7 +803,7 @@ $$v_i^{n+1}=g\left[v_i^n+\left(k(w_iT-d_i^n)+cN_i\right)\Delta t\right]$$
 
 接著做 semi-implicit position update：$`d_i^{n+1}=d_i^n+v_i^{n+1}\Delta t`$。若 $`d_i^{n+1}\cdot n_i^0<0`$，source 會移除該 inward normal component；再以 $`p_i^{n+1}=p_i^0+d_i^{n+1}`$ 形成 current position。後續依序執行 node collision projection、patch face correction、位置／速度 reconciliation，並將 U seam duplicate vertex 同步。這是 spring-like displacement solver，不是由應變能量導出的 cloth constitutive solver。
 
-**Rise patch**。先把 drag target 分解成 rest-normal load 與 tangent shear。定義 $`q_n=T\cdot n_i^0`$、$`lift=\max(0,q_n)`$、$`s=0.08+0.60\,smoothstep(0.09,0.44,lift)`$、$`q_s=T-q_n n_i^0`$、$`outward=(1-s)lift+0.25|q_s|`$，然後形成修正 target $`T_i'=sT+outward\,n_i^0`$。Velocity 更新式與 leg patch 相同，只是 T 換成 T_i'。Rise position integration 後只對 rest y≤3.00 的 lower-rise nodes 做 leg-cylinder own/peer collision projection；chart copies receive canonical representative position，避免各自用略有差異的 rest coordinate 再加 displacement。
+**Rise patch**。先把 drag target 分解成 rest-normal load 與 tangent shear。定義 $`q_n=T\cdot n_i^0`$、$`lift=\max(0,q_n)`$、$`s=0.08+0.60\thinspace smoothstep(0.09,0.44,lift)`$、$`q_s=T-q_n n_i^0`$、$`outward=(1-s)lift+0.25|q_s|`$，然後形成修正 target $`T_i'=sT+outward\thinspace n_i^0`$。Velocity 更新式與 leg patch 相同，只是 T 換成 T_i'。Rise position integration 後只對 rest y≤3.00 的 lower-rise nodes 做 leg-cylinder own/peer collision projection；chart copies receive canonical representative position，避免各自用略有差異的 rest coordinate 再加 displacement。
 
 **Drag target 與 release lifecycle。**`silk_stocking_begin_drag_with_transform` 將 pick position 轉至 world space 作 anchor，並將 normalized camera-forward 設為 drag plane normal。`silk_stocking_update_drag_target` 將 pointer ray 與該平面相交，得到 raw world delta；最大 drag length 是 $`r_{drag}=0.29+0.56(0.65)+120(0.0022)=0.918`$ model-space units，超過時沿 raw delta 方向截斷。Depth offset 為 $`z_d=0.016+\min(0.40,0.57|d_{bounded}|)`$；world target 是 bounded delta 減去 plane normal 乘 depth offset，再轉回 body-local。legacy tension 欄位只記 $`|d_{raw}|/r_{drag}`$，不是力或 stress。
 
@@ -848,7 +848,7 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 
 目前 `shaders/hosiery_shadow.hlsl` 的 vertex shader 傳遞 current position 和 stretch；pixel shader 寫入：
 
-$$r_{shadow}=\frac{1}{1+2.65\,\min(\max(stretch,0),5)}$$
+$$r_{shadow}=\frac{1}{1+2.65\thinspace \min(\max(stretch,0),5)}$$
 
 R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matrix 投影位置，取樣 depth 和 coverage，做 3×3 weighted PCF／bias／contact attenuation。
 
@@ -873,7 +873,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 舊版輸入 $`uv`$，先令 $`yarn=(242u,660v)`$。其中名稱 yarn 只是 scaled UV，並非幾何 yarn。接著：
 
 - $`course=frac(yarn_y)`$；
-- $`knit=0.55\,silkBand(yarn_y+0.24\cos(2\pi yarn_x))+0.45\,silkBand(2yarn_x+|frac(yarn_y)-0.5|)`$；
+- $`knit=0.55\thinspace silkBand(yarn_y+0.24\cos(2\pi yarn_x))+0.45\thinspace silkBand(2yarn_x+|frac(yarn_y)-0.5|)`$；
 - $`footprint=fwidth(yarn)`$，$`resolved=1-smoothstep(0.19,0.58,\max(footprint_x,footprint_y))`$；
 - $`needle=|frac(yarn_x+0.5)-0.5|`$，$`yarnPath=0.09+0.27\sin(\pi course)`$；
 - $`filament=\exp(-((needle-yarnPath)/0.090)^2)`$；
@@ -894,8 +894,8 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 - $`rib=silkBand(189u+0.13\cos(164\pi v))`$；
 - $`stretchedKnit=lerp(0.53knit+0.47rib,rib,0.55smoothstep(0.65,1.8,pull))`$；
-- 最終 alpha before clamp 為 $`thinSheet+0.094\,stretchedKnit(1-retained)\sqrt{retained}`$，最後 clamp 到 $`[0,0.98]`$。
-- color 還會加 $`0.059loops+0.045knit+0.063slub+\min(pull,1)(0.050,0.056,0.055)wale`$，以及 $`0.090\,stretchedKnit(1-retained)`$。另有 pull-dependent tint $`\min(pull,1.4)(0.032,0.049,0.050)`$。
+- 最終 alpha before clamp 為 $`thinSheet+0.094\thinspace stretchedKnit(1-retained)\sqrt{retained}`$，最後 clamp 到 $`[0,0.98]`$。
+- color 還會加 $`0.059loops+0.045knit+0.063slub+\min(pull,1)(0.050,0.056,0.055)wale`$，以及 $`0.090\thinspace stretchedKnit(1-retained)`$。另有 pull-dependent tint $`\min(pull,1.4)(0.032,0.049,0.050)`$。
 
 因此舊版 stretch 同時影響 transparency retention、stretched-knit tint、wale tint 與方向 frame relaxation。這是 release1 產生局部 patch-shaped appearance 的一條可驗證耦合路徑；它不是物理 pore fraction。release2 後 hosiery surface alpha 已解除 stretch retention；目前 skin-side shadow shader 中同型式 retention 仍是另一個用途，見 Appendix A.3.1。
 
@@ -929,7 +929,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 #### A.4.3 `silkBand`
 
-目前公式：$`B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)`$。
+目前公式：$`B(q)=\cos(2\pi q)\exp(-3.2\thinspace fwidth(q)^2)`$。
 
 **物理意義**：週期 scalar signal 加 screen-space footprint attenuation。
 
@@ -946,8 +946,8 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - $`yarn=(242u,660v)`$；
 - course = frac(yarn.y)；
 - knit field 為兩個 harmonic：
-  - $`0.55\,\mathrm{silkBand}(yarn_y+0.24\cos(2\pi yarn_x))`$；
-  - $`0.45\,\mathrm{silkBand}(2yarn_x+|course-0.5|)`$；
+  - $`0.55\thinspace \mathrm{silkBand}(yarn_y+0.24\cos(2\pi yarn_x))`$；
+  - $`0.45\thinspace \mathrm{silkBand}(2yarn_x+|course-0.5|)`$；
 - filament lane：
   - needle = abs(frac(yarn.x+0.5)-0.5)
   - $`yarnPath=0.09+0.27\sin(\pi course)`$；
@@ -1096,7 +1096,7 @@ Grazing term 是 $`(0.105,0.10,0.115)[\max(0,1-facing)]^{2.3}`$；edge term 是 
 
 **Tangent frame 的可重現建構**。目前用原始 UV 的 screen derivatives 建立 tangent，而不是用 rise-blended `microUv` 建立。令 `dpdx=ddx(localPosition)`、`dpdy=ddy(localPosition)`、`du=ddx(uv)`、`dv=ddy(uv)`：
 
-$$t_0=du_x\,dpdy-dv_x\,dpdx$$
+$$t_0=du_x\thinspace dpdy-dv_x\thinspace dpdx$$
 
 $$det=du_xdv_y-du_ydv_x$$
 
