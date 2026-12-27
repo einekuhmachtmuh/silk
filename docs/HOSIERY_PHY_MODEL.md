@@ -107,7 +107,7 @@ $L_i^-$ 是由背側場景（例如皮膚）形成、朝向絲襪入射的 radia
 
 ### 3.4 從 pixel footprint 積分導出開孔混合近似
 
-令 $A_p$ 為一個 pixel 對應到布面上的 footprint，$W(\mathbf x)\geq0$ 為該 pixel 的重建／濾波權重，並令 $\chi_{\mathrm{open}}(\mathbf x)$ 在投影光路確實穿過線圈孔隙時為 1，否則為 0。pixel radiance 是 footprint 內 radiance 的加權平均：
+令 $A_p$ 為一個 pixel 對應到布面上的 footprint，$W(\mathbf x)\geq0$ 為該 pixel 的重建／濾波權重（包含 surface-to-pixel projection Jacobian 與 pixel reconstruction filter），並令 $\chi_{\mathrm{open}}(\mathbf x)$ 在投影光路確實穿過線圈孔隙時為 1，否則為 0。pixel radiance 是 footprint 內 radiance 的加權平均：
 
 $$L_p(\lambda)=\frac{\int_{A_p}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_p}W(\mathbf x)\,dA}.$$
 
@@ -141,7 +141,7 @@ Reciprocity 來自線性、被動且時間反演對稱的電磁傳輸條件；�
 
 ### 4.1 從 deformation gradient 推導紗線方向與開孔變化
 
-令 $\mathbf X=(X_1,X_2)$ 是布面在參考構形中的局部 material coordinates，$\boldsymbol\chi(\mathbf X)$ 是變形後的三維位置。局部 deformation gradient $\mathbf F$ 定義為對任一切向量 $\mathbf v$ 的線性映射 $\mathbf F\mathbf v=D\boldsymbol\chi(\mathbf X)[\mathbf v]$；因此原本的 wale／course tangent $\mathbf t_w$、$\mathbf t_c$ 變形後分別為 $\mathbf F\mathbf t_w$、$\mathbf F\mathbf t_c$，再正規化才得到當前方向。這直接說明方向性光學參數必須跟隨變形後的紗線方向，而不能永遠沿用 rest UV tangent。
+令 $\mathbf X$ 是參考布面 $S_0\subset\mathbb R^3$ 上的位置，$\boldsymbol\chi:S_0\to\mathbb R^3$ 是變形後的位置映射。局部 surface deformation gradient $\mathbf F$ 定義為對任一參考切向量 $\mathbf v$ 的線性映射 $\mathbf F\mathbf v=D\boldsymbol\chi(\mathbf X)[\mathbf v]$；因此原本的 wale／course tangent $\mathbf t_w$、$\mathbf t_c$ 變形後分別為 $\mathbf F\mathbf t_w$、$\mathbf F\mathbf t_c$，再正規化才得到當前方向。這直接說明方向性光學參數必須跟隨變形後的紗線方向，而不能永遠沿用 rest UV tangent。
 
 若參考布面兩個獨立切向量為 $\mathbf t_1$、$\mathbf t_2$，變形後局部面積倍率為：
 
@@ -178,7 +178,7 @@ Maxwell equations 描述的是經典電磁場；QED 則是更底層的量子場�
 
 $$\frac{dL(\mathbf x,\omega)}{ds}=-(\mu_a+\mu_s)L(\mathbf x,\omega)+\mu_s\int_{4\pi}p(\omega'\to\omega)L(\mathbf x,\omega')\,d\omega'.$$
 
-其中 $\mu_s$ 是散射係數，$p$ 是歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $ds$ 的事件平衡導出：在均勻介質中，光在 $ds$ 內未發生吸收或散射的比例為 $1-(\mu_a+\mu_s)ds+o(ds)$；散射進入出射方向 $d\omega$ 的比例則為 $\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $ds$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
+其中 $\mu_s$ 是單位為 $\mathrm{m}^{-1}$ 的散射係數，$p$ 是單位為 $\mathrm{sr}^{-1}$ 的歸一化 phase function（對每一固定入射方向，對所有出射方向積分為 1）。此式可由微小路徑長 $ds$ 的事件平衡導出：在均勻介質中，光在 $ds$ 內未發生吸收或散射的比例為 $1-(\mu_a+\mu_s)ds+o(ds)$；散射進入出射方向 $d\omega$ 的比例則為 $\mu_s p(\omega'\to\omega)d\omega\,ds+o(ds)$。扣除 extinction 並加上所有入射方向散射進來的量，除以 $ds$ 並取極限，即得上式。此推導假設局部介質可用連續介質係數描述，且不保留不同路徑間的相干相位。密集、彼此接觸的纖維若有強烈 near-field coupling 或 spatial correlation，獨立散射近似可能失效，必須改用紗束級求解或以實測 yarn response 校準。
 3. **Monte Carlo path tracing：**可用隨機抽樣估計上述 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是依模型定義的能量／機率分布，不等於逐條相干量子機率幅路徑積分。若需要相干干涉，單純的 radiance path tracing 不足以代替 Maxwell field solver。
 4. **Quantum optics／QED：**描述量子化電磁場及光子統計等效應。一般寬頻照明下的 hosiery rendering，通常只需將微觀材料效應封裝在有效光學常數與散射資料中；只有研究目標涉及量子光源、光子統計或非線性量子光學時，才有理由引入相應模型。若染料存在 fluorescence，則需增加波長轉換與發射模型；單純的吸收係數加 elastic BSDF／BTDF 並不足夠。
 
