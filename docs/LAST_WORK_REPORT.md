@@ -27,8 +27,8 @@
 
 在第十節「LaTeX source 與 Markdown parser 的符號安全」新增第 5 項：
 
-- 禁止在公式內使用反斜線直接接 ASCII 標點的 control symbol，例如 `\\,`、`\\;`、`\\:`、`\\{`、`\\}`、`\\|`。這是為避免 Markdown backslash escape 在 MathJax 讀取前先剝除反斜線。
-- 細空格改用 `\\thinspace`；需要保留其他間距時使用 `\\medspace`／`\\thickspace`；集合大括號使用 `\\lbrace`／`\\rbrace`；雙豎線範數使用 `\\lVert`／`\\rVert`。
+- 禁止在公式內使用反斜線直接接 ASCII 標點的 control symbol，例如 `\,`、`\;`、`\:`、`\{`、`\}`、`\|`。這是為避免 Markdown backslash escape 在 MathJax 讀取前先剝除反斜線。
+- 細空格改用 `\thinspace`；需要保留其他間距時使用 `\medspace`／`\thickspace`；集合大括號使用 `\lbrace`／`\rbrace`；雙豎線範數使用 `\lVert`／`\rVert`。
 - 命令後若緊接英文字母，以空格或空群組分隔，避免後續字母被併入 command name。
 - 原第 5 項順延為第 6 項；新增 checklist item 13。沒有重複新增原有章節或規則。
 
@@ -38,9 +38,9 @@
 
 修改前完整掃描 437-line 模型的 inline／display math，總共發現 32 個反斜線緊接 ASCII 標點的序列，全部位於數學區域：
 
-- 30 個 `\\,`：細空格，全部改為 `\\thinspace `。
-- 各 1 個 `\\{`、`\\}`：集合大括號，改為 `\\lbrace `、` \\rbrace`。
-- 沒有發現 `\\;`、`\\:` 或 `\\|`，因此沒有對這三種命令作假設性替換。
+- 30 個 `\,`：細空格，全部改為 `\thinspace `。
+- 各 1 個 `\{`、`\}`：集合大括號，改為 `\lbrace `、` \rbrace`。
+- 沒有發現 `\;`、`\:` 或 `\|`，因此沒有對這三種命令作假設性替換。
 
 每個命名命令後都保留適當分隔空格，避免後續字母被解析成命令名稱的一部分。修改僅改變 LaTeX source spelling／間距指令，沒有更動數學變數、運算、物理假設或推導關係。
 
@@ -57,9 +57,9 @@
 - 模型 437 lines；H1/H2/H3/H4 = 1/11/12/0。
 - Inline math 169 組；display math 39 組，數量與修改前一致。
 - 數學區域反斜線緊接 ASCII 標點序列：0。
-- `\\thinspace` 共 30 處；`\\lbrace`、`\\rbrace` 各 1 處；舊 `\\,`、`\\{`、`\\}` 均為 0。
+- `\thinspace` 共 30 處；`\lbrace`、`\rbrace` 各 1 處；舊 `\,`、`\{`、`\}` 均為 0。
 - 所有 inline／display math 的 TeX brace groups 平衡，沒有未閉合數學分隔符。
-- 既有檢查維持：數學區域 raw asterisk 0、`^{\\ast}` 7、math raw `](` 0。
+- 既有檢查維持：數學區域 raw asterisk 0、`^{\ast}` 7、math raw `](` 0。
 - 規則檔 read-back 確認新增規則、替代命令及 checklist item 13；第十節標題只出現一次。
 - Compare 確認 main 僅變更光學模型文件。
 
