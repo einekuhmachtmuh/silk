@@ -171,7 +171,7 @@ Yamada 與 Kurosaki 的纖維集合體研究以單纖維表面鏡面反射及 Fr
 
 光落在紗線覆蓋區後，可能在不同纖維表面反射、進入聚合物後吸收或折射、由其他纖維散射，並在紗束內多次相互作用。若纖維材料本身具有 birefringence，散射結果亦依偏振與光軸方向改變。為避免將不同尺度的量混在一起，至少須分開：
 
-- $`q_{\mathrm{abs}}`$：單位纖維體積的局部吸收功率密度，單位 $`\mathrm{W\,m^{-3}}`$。
+- $`q_{\mathrm{abs}}`$：單位纖維體積的局部吸收功率密度，單位 $`\mathrm{W\thinspace m^{-3}}`$。
 - $`C_{\mathrm{abs},f}`$、$`C_{\mathrm{sca},f}`$：有限纖維段的三維截面，單位 $`\mathrm{m^2}`$。
 - $`c_{\mathrm{abs},f}`$、$`c_{\mathrm{sca},f}`$：長纖維的 per-unit-length 截面，單位 $`\mathrm m`$。
 - $`\mu_{a,\mathrm{eff}}`$、$`\mu_{s,\mathrm{eff}}`$：滿足 homogenization 條件後，紗束連續介質模型的有效吸收／散射係數，單位 $`\mathrm{m^{-1}}`$。
@@ -196,7 +196,7 @@ $`S_0`$ 表示總強度；$`S_1`$、$`S_2`$ 描述線偏振分量，$`S_3`$ 描�
 
 令 $`M_{r,ab}^{++}`$ 表示正側入射至正側出射的 Mueller kernel element，$`M_{t,ab}^{-+}`$ 表示背側入射至正側出射的 Mueller kernel element；$`a,b=0,1,2,3`$。依本節定義，kernel 已包括所選兩側 radiance convention、偏振基底轉換及必要的折射率／方向 Jacobian，其單位為 $`\mathrm{sr^{-1}}`$。沿用局部法線 $`\mathbf n`$ 指向正側的慣例，兩側入射共同造成正側出射 Stokes radiance：
 
-$$S_{o,a}^+(\lambda,\omega_o)=\int_{\Omega_+}\sum_{b=0}^{3}M_{r,ab}^{++}(\lambda,\omega_i,\omega_o)S_{i,b}^+(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i+\int_{\Omega_-}\sum_{b=0}^{3}M_{t,ab}^{-+}(\lambda,\omega_i,\omega_o)S_{i,b}^-(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\,d\omega_i.$$
+$$S_{o,a}^+(\lambda,\omega_o)=\int_{\Omega_+}\sum_{b=0}^{3}M_{r,ab}^{++}(\lambda,\omega_i,\omega_o)S_{i,b}^+(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\thinspace d\omega_i+\int_{\Omega_-}\sum_{b=0}^{3}M_{t,ab}^{-+}(\lambda,\omega_i,\omega_o)S_{i,b}^-(\lambda,\omega_i)|\mathbf n\cdot\omega_i|\thinspace d\omega_i.$$
 
 此式由線性場響應在入射方向及偏振統計上的疊加得到；其成立條件是材料在該頻帶可視為線性、elastic scattering，且沒有未建模的 wavelength conversion。若存在 fluorescence，kernel 必須同時依賴入射與出射波長；不能仍使用單一波長的 elastic form。
 
@@ -208,15 +208,15 @@ $`L_i^-`$ 表示由背側場景（例如皮膚）形成、朝向絲襪入射的 
 
 令 $`A_p`$ 為一個 pixel 對應到布面的 footprint，$`W(\mathbf x)\geq0`$ 為該 pixel 的重建／濾波權重（包含 surface-to-pixel projection Jacobian 與 pixel reconstruction filter）。令 $`\chi_{\mathrm{open}}(\mathbf x)`$ 在視線穿過實際線圈孔隙時為 1，否則為 0。pixel 的 spectral radiance 是 footprint 內 radiance 的加權平均：
 
-$$L_p(\lambda)=\frac{\int_{A_p}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_p}W(\mathbf x)\,dA}.$$
+$$L_p(\lambda)=\frac{\int_{A_p}W(\mathbf x)L_o(\mathbf x,\lambda)\thinspace dA}{\int_{A_p}W(\mathbf x)\thinspace dA}.$$
 
 令 $`A_o`$ 與 $`A_c`$ 分別為 footprint 中穿過孔隙及被紗線覆蓋的互斥子區域，定義有效開孔比例：
 
-$$\phi_{\mathrm{open}}=\frac{\int_{A_o}W(\mathbf x)\,dA}{\int_{A_p}W(\mathbf x)\,dA}.$$
+$$\phi_{\mathrm{open}}=\frac{\int_{A_o}W(\mathbf x)\thinspace dA}{\int_{A_p}W(\mathbf x)\thinspace dA}.$$
 
 孔隙區與覆蓋區的 weighted mean radiance 分別為：
 
-$$L_{\mathrm{pore}}(\lambda)=\frac{\int_{A_o}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_o}W(\mathbf x)\,dA},\qquad L_{\mathrm{covered}}(\lambda)=\frac{\int_{A_c}W(\mathbf x)L_o(\mathbf x,\lambda)\,dA}{\int_{A_c}W(\mathbf x)\,dA}.$$
+$$L_{\mathrm{pore}}(\lambda)=\frac{\int_{A_o}W(\mathbf x)L_o(\mathbf x,\lambda)\thinspace dA}{\int_{A_o}W(\mathbf x)\thinspace dA},\qquad L_{\mathrm{covered}}(\lambda)=\frac{\int_{A_c}W(\mathbf x)L_o(\mathbf x,\lambda)\thinspace dA}{\int_{A_c}W(\mathbf x)\thinspace dA}.$$
 
 由 $`A_p=A_o\cup A_c`$ 且兩子區域不相交，將 pixel footprint 積分拆成兩項後得到：
 
@@ -236,7 +236,7 @@ $$L_p(\lambda)=\phi_{\mathrm{open}}L_{\mathrm{pore}}(\lambda)+(1-\phi_{\mathrm{o
 
 對一個固定入射方向的 unit-area、單色入射束，若 $`S_{o,0}^+`$ 與 $`S_{o,0}^-`$ 分別是兩側出射強度 radiance，能量比例可由 cosine-weighted hemispherical flux 寫成：
 
-$$\Pi_{\mathrm{out}}(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\,d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\,d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1$$
+$$\Pi_{\mathrm{out}}(\omega_i,\lambda,\mathbf S_i)=\frac{\int_{\Omega_+}S_{o,0}^+|\mathbf n\cdot\omega_o|\thinspace d\omega_o+\int_{\Omega_-}S_{o,0}^-|\mathbf n\cdot\omega_o|\thinspace d\omega_o}{S_{i,0}|\mathbf n\cdot\omega_i|}\leq1$$
 
 此式中的出射 radiance 必須由前節同一組 Mueller kernel 依該入射 Stokes state 計算；cosine factor 將 radiance 換成功率通量。對有 emission、wavelength conversion 或外加能量源的材料，需把額外能量通道納入分子／能量平衡，不能沿用此被動 elastic bound。
 
@@ -269,7 +269,7 @@ $$\mathbf e_w=\mathbf a_w,\qquad\mathbf e_c=\frac{\mathbf a_c-(\mathbf a_c\cdot\
 
 只有在實測或材料結構證明介電張量主軸與 wale／course／normal 對齊時，才可直接用這三個方向命名材料主軸；若 polymer chain orientation 或纖維扭轉造成不同光軸，應另存獨立的 principal-axis frame，再依其相對於布面和紗線的實際姿態作座標變換。針織物 wale/course 的幾何正交化不會證明聚合物介電張量也沿該基底對角化。
 
-$$\varepsilon^{\mathrm{lab}}_{ij}=\sum_{a,b\in\{w,c,n\}}e_{a,i}\varepsilon^{\mathrm{mat}}_{ab}e_{b,j}.$$
+$$\varepsilon^{\mathrm{lab}}_{ij}=\sum_{a,b\in\lbrace w,c,n \rbrace}e_{a,i}\varepsilon^{\mathrm{mat}}_{ab}e_{b,j}.$$
 
 此式只作座標旋轉，並不自動描述 strain-induced birefringence。若拉伸或壓縮會改變聚合物鏈段取向、結晶取向或光軸，則 $`\varepsilon^{\mathrm{mat}}_{ab}`$ 本身也會依 deformation state 改變；其 strain-optic relation 必須透過偏振光學量測或獨立材料研究校準，不能僅由 mechanics solver 的 $`\mathbf F`$ 推出數值。
 
@@ -291,13 +291,13 @@ $`J_s`$ 只描述布面局部面積變化；它本身不等於開孔率，也不
 
 ## 5. 從光譜到人眼與顯示器
 
-令 $`L_o(\lambda)`$ 為指定視線方向到達觀察者的 spectral radiance，單位為 $`\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}}`$；$`\bar x,\bar y,\bar z`$ 是所選標準觀察者的 colour-matching functions。CIE XYZ 是由完整出射光譜作線性加權積分：
+令 $`L_o(\lambda)`$ 為指定視線方向到達觀察者的 spectral radiance，單位為 $`\mathrm{W\thinspace m^{-2}\thinspace sr^{-1}\thinspace nm^{-1}}`$；$`\bar x,\bar y,\bar z`$ 是所選標準觀察者的 colour-matching functions。CIE XYZ 是由完整出射光譜作線性加權積分：
 
-$$X=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{x}(\lambda)\,d\lambda,\qquad Y=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{y}(\lambda)\,d\lambda,\qquad Z=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{z}(\lambda)\,d\lambda.$$
+$$X=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{x}(\lambda)\thinspace d\lambda,\qquad Y=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{y}(\lambda)\thinspace d\lambda,\qquad Z=k\int_{\lambda_{\min}}^{\lambda_{\max}}L_o(\lambda)\bar{z}(\lambda)\thinspace d\lambda.$$
 
-若要由絕對光譜 radiance 取得 photopic luminance，且採用 CIE 1931 2° observer，則取 $`k=683\ \mathrm{lm\,W^{-1}}`$；所得 $`Y`$ 的單位為 $`\mathrm{cd\,m^{-2}}`$，因 $`\mathrm{lm\,sr^{-1}}=\mathrm{cd}`$。若 $`L_o`$ 以每 nm 光譜密度表示，積分變數與資料步長也須以 nm 表示。絕對尺度不可對每個 pixel 或材料各自 normalize，否則亮度比較失去共同基準。
+若要由絕對光譜 radiance 取得 photopic luminance，且採用 CIE 1931 2° observer，則取 $`k=683\ \mathrm{lm\thinspace W^{-1}}`$；所得 $`Y`$ 的單位為 $`\mathrm{cd\thinspace m^{-2}}`$，因 $`\mathrm{lm\thinspace sr^{-1}}=\mathrm{cd}`$。若 $`L_o`$ 以每 nm 光譜密度表示，積分變數與資料步長也須以 nm 表示。絕對尺度不可對每個 pixel 或材料各自 normalize，否則亮度比較失去共同基準。
 
-若只需要相對色度，可先指定共同 reference spectrum $`S_{\mathrm{ref}}(\lambda)`$，例如相同觀察幾何下的 reference white，令 $`k=100/\int S_{\mathrm{ref}}(\lambda)\bar y(\lambda)\,d\lambda`$，再把同一個 $`k`$ 用於全部待比較樣本。若以物體反射率表示，$`S_{\mathrm{ref}}`$ 必須由指定 illuminant 與 reference diffuser 定義；不能讓每個樣本各自選擇 normalization constant。
+若只需要相對色度，可先指定共同 reference spectrum $`S_{\mathrm{ref}}(\lambda)`$，例如相同觀察幾何下的 reference white，令 $`k=100/\int S_{\mathrm{ref}}(\lambda)\bar y(\lambda)\thinspace d\lambda`$，再把同一個 $`k`$ 用於全部待比較樣本。若以物體反射率表示，$`S_{\mathrm{ref}}`$ 必須由指定 illuminant 與 reference diffuser 定義；不能讓每個樣本各自選擇 normalization constant。
 
 光譜積分只把已形成的 radiance 轉成三刺激值，不會由 XYZ 反推出唯一的材料光譜。有限維 XYZ 資訊不足以唯一決定任意光譜反射率；RGB 照片更不能唯一還原材料複數折射率或完整偏振響應。CIE 1931 2° observer 的官方資料集提供 1 nm wavelength steps，離散實作應依實際 wavelength spacing 作數值積分，而不是把每個 band 無條件等權相加。[參考文獻 6]
 
@@ -317,23 +317,23 @@ Maxwell equations 描述經典電磁場；QED 描述更底層的量子化場及�
 4. **Monte Carlo path tracing**：可用隨機抽樣估計 radiative-transfer integral 或 BSDF／BTDF 路徑貢獻；它抽樣的是模型定義的能量／機率分布，不是相干量子機率幅路徑積分。
 5. **Quantum optics／QED**：只有研究目標涉及量子光源、光子統計、量子干涉或非線性量子光學等效應時，才有理由引入。若染料存在 fluorescence，則至少需要 wavelength conversion 與 emission model；只使用 elastic absorption／scattering kernel 並不足夠。
 
-對纖維方向分布非均勻的紗束，令 $`\mathcal L_f`$ 為單位紗束體積內纖維中心線長度總和，單位 $`\mathrm{m^{-2}}`$；令 $`\rho(\mathbf u)`$ 為無頭尾軸向分布，滿足 $`\rho(\mathbf u)=\rho(-\mathbf u)`$ 及 $`\int_{S^2}\rho(\mathbf u)\,d\Omega_{\mathbf u}=1`$。若纖維在考慮尺度內可視為 independent scatterers，並忽略強 near-field coupling、packing correlation 及纖維接觸，則方向與偏振指定後的第一階有效係數為：
+對纖維方向分布非均勻的紗束，令 $`\mathcal L_f`$ 為單位紗束體積內纖維中心線長度總和，單位 $`\mathrm{m^{-2}}`$；令 $`\rho(\mathbf u)`$ 為無頭尾軸向分布，滿足 $`\rho(\mathbf u)=\rho(-\mathbf u)`$ 及 $`\int_{S^2}\rho(\mathbf u)\thinspace d\Omega_{\mathbf u}=1`$。若纖維在考慮尺度內可視為 independent scatterers，並忽略強 near-field coupling、packing correlation 及纖維接觸，則方向與偏振指定後的第一階有效係數為：
 
-$$\mu_{a,\mathrm{eff}}(\lambda,\omega,\mathbf e)=\mathcal L_f\int_{S^2}\rho(\mathbf u)c_{a,f}(\lambda,\omega,\mathbf e,\mathbf u)\,d\Omega_{\mathbf u}.$$
+$$\mu_{a,\mathrm{eff}}(\lambda,\omega,\mathbf e)=\mathcal L_f\int_{S^2}\rho(\mathbf u)c_{a,f}(\lambda,\omega,\mathbf e,\mathbf u)\thinspace d\Omega_{\mathbf u}.$$
 
-$$\mu_{s,\mathrm{eff}}(\lambda,\omega,\mathbf e)=\mathcal L_f\int_{S^2}\rho(\mathbf u)c_{s,f}(\lambda,\omega,\mathbf e,\mathbf u)\,d\Omega_{\mathbf u}.$$
+$$\mu_{s,\mathrm{eff}}(\lambda,\omega,\mathbf e)=\mathcal L_f\int_{S^2}\rho(\mathbf u)c_{s,f}(\lambda,\omega,\mathbf e,\mathbf u)\thinspace d\Omega_{\mathbf u}.$$
 
 $`c_{a,f}`$、$`c_{s,f}`$ 是第 2.2 節定義的 per-unit-length cross-section，單位 $`\mathrm m`$；與 $`\mathcal L_f`$ 相乘後，$`\mu_{a,\mathrm{eff}}`$、$`\mu_{s,\mathrm{eff}}`$ 的單位才是 $`\mathrm{m^{-1}}`$。這些係數依纖維軸向、入射方向及偏振改變。若實際紗束具有明顯纖維接觸、緊密 packing 或 spatial correlation，獨立纖維截面不能直接相加；應以 yarn-level Maxwell simulation 或實際量測取得有效係數。上述式子只是有條件的 homogenization 近似，不代表 hosiery yarn 已符合 dilute-scattering condition。
 
 在不考慮 emission、波長轉換，且採 scalar／polarization-averaged radiance 時，方向性媒介的 steady-state radiative-transfer equation 為：
 
-$$\frac{dL(\mathbf x,\omega,\lambda)}{ds}=-[\mu_{a,\mathrm{eff}}(\mathbf x,\omega,\lambda)+\mu_{s,\mathrm{eff}}(\mathbf x,\omega,\lambda)]L(\mathbf x,\omega,\lambda)+\int_{4\pi}\mu_{s,\mathrm{eff}}(\mathbf x,\omega',\lambda)p(\mathbf x,\omega'\to\omega,\lambda)L(\mathbf x,\omega',\lambda)\,d\omega'.$$
+$$\frac{dL(\mathbf x,\omega,\lambda)}{ds}=-[\mu_{a,\mathrm{eff}}(\mathbf x,\omega,\lambda)+\mu_{s,\mathrm{eff}}(\mathbf x,\omega,\lambda)]L(\mathbf x,\omega,\lambda)+\int_{4\pi}\mu_{s,\mathrm{eff}}(\mathbf x,\omega',\lambda)p(\mathbf x,\omega'\to\omega,\lambda)L(\mathbf x,\omega',\lambda)\thinspace d\omega'.$$
 
-$`p(\omega'\to\omega)`$ 是方向 phase function，單位 $`\mathrm{sr^{-1}}`$；對每個固定入射方向 $`\omega'`$，滿足 $`\int_{4\pi}p(\omega'\to\omega)\,d\omega=1`$。沿方向 $`\omega`$ 傳播的 radiance，在距離 $`ds`$ 內因吸收及 out-scattering 減少 $`[\mu_a(\omega)+\mu_s(\omega)]L(\omega)ds`$；從其他方向 $`\omega'`$ 散射進來的能量則是積分項。把兩者相加、除以 $`ds`$ 並取極限，得到上式。特別注意 out-scattering 使用當前傳播方向 $`\omega`$ 的消光係數，而 in-scattering 的散射來源係數使用入射方向 $`\omega'`$；將兩者都寫成同一個方向係數會破壞方向性介質的能量帳目。
+$`p(\omega'\to\omega)`$ 是方向 phase function，單位 $`\mathrm{sr^{-1}}`$；對每個固定入射方向 $`\omega'`$，滿足 $`\int_{4\pi}p(\omega'\to\omega)\thinspace d\omega=1`$。沿方向 $`\omega`$ 傳播的 radiance，在距離 $`ds`$ 內因吸收及 out-scattering 減少 $`[\mu_a(\omega)+\mu_s(\omega)]L(\omega)ds`$；從其他方向 $`\omega'`$ 散射進來的能量則是積分項。把兩者相加、除以 $`ds`$ 並取極限，得到上式。特別注意 out-scattering 使用當前傳播方向 $`\omega`$ 的消光係數，而 in-scattering 的散射來源係數使用入射方向 $`\omega'`$；將兩者都寫成同一個方向係數會破壞方向性介質的能量帳目。
 
 若需要保留偏振，應改用 Stokes transfer components：
 
-$$\frac{dS_a(\mathbf x,\omega,\lambda)}{ds}=-\sum_{b=0}^{3}K_{ab}(\mathbf x,\omega,\lambda)S_b(\mathbf x,\omega,\lambda)+\int_{4\pi}\sum_{b=0}^{3}P_{ab}(\mathbf x,\omega'\to\omega,\lambda)S_b(\mathbf x,\omega',\lambda)\,d\omega'.$$
+$$\frac{dS_a(\mathbf x,\omega,\lambda)}{ds}=-\sum_{b=0}^{3}K_{ab}(\mathbf x,\omega,\lambda)S_b(\mathbf x,\omega,\lambda)+\int_{4\pi}\sum_{b=0}^{3}P_{ab}(\mathbf x,\omega'\to\omega,\lambda)S_b(\mathbf x,\omega',\lambda)\thinspace d\omega'.$$
 
 其中 $`K_{ab}`$ 包含方向相關 extinction 與偏振耦合，$`P_{ab}`$ 是 polarization-resolved scattering phase kernel；它們須由纖維／紗束 scattering data 或量測建立。Scalar RTE 是此描述在指定偏振平均條件下的降階形式。兩種 radiative-transfer equation 都不保留相干路徑相位；若 near-field coupling 或 coherent interference 重要，就必須回到 Maxwell field solver，或以 yarn-level measured response 校準。
 
@@ -411,7 +411,7 @@ Morooka 等人直接研究褲襪腿部細針織布的反射，並分析 yarn str
 
 Denier 是質量線密度，不是纖維直徑、單絲數、厚度、面密度、孔隙率、覆蓋率、黑色吸收率或 alpha。若目標材料的總紗線標示為 120D，其名目線質量密度為：
 
-$$\lambda_m=\frac{120\ \mathrm g}{9000\ \mathrm m}=1.333333\ldots\times10^{-5}\ \mathrm{kg\,m^{-1}}.$$
+$$\lambda_m=\frac{120\ \mathrm g}{9000\ \mathrm m}=1.333333\ldots\times10^{-5}\ \mathrm{kg\thinspace m^{-1}}.$$
 
 這只給出每單位紗線長度的質量；仍需 filament count／DPF、材料密度、截面、紗線結構、course／wale 密度、stitch length 與伸長狀態，才能描述布面幾何。即使已知材料密度，也必須先知道質量分配到各根 filament 的方式，才可能對單絲截面作估計；不能由 total denier 唯一反推 filament radius 或 packing fraction。
 
