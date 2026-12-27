@@ -74,6 +74,8 @@ $`K_w`$、$`K_c`$、$`K_{wc}`$、$`K_s`$ 是該狀態附近的 tangent stiffness
 
 若需表達彎曲，可在 wale/course 與局部主曲率方向近似對齊時，使用獨立的局部 orthotropic bending energy：
 
+此處的 $`W_b`$ 定義為每單位參考面積的彎曲能量密度，因此總勢能使用 $`W_b\,\mathrm dA_0`$。若另以每單位目前面積定義彎曲能量密度 $`W_b^{t}`$，則換算至參考面積時必須改用 $`J_sW_b^{t}\,\mathrm dA_0`$，不可混用兩種面積測度。
+
 $$W_b=\frac12B_w(\Delta\kappa_w)^2+\frac12B_c(\Delta\kappa_c)^2+B_{wc}\Delta\kappa_w\Delta\kappa_c+\frac12B_s(\Delta\kappa_s)^2$$
 
 $`\Delta\kappa_w`$、$`\Delta\kappa_c`$、$`\Delta\kappa_s`$ 分別是相對參考構形的兩個方向曲率與扭曲曲率變化；$`B_w`$、$`B_c`$、$`B_{wc}`$、$`B_s`$ 的單位為 N·m，使 $`W_b`$ 的單位同樣是 N/m。這是待量測校準的 shell bending approximation，不是由 denier 推導的常數；若不具備彎曲測試，應標記為 unknown／uncalibrated，而不是任意指定。若材料方向與主曲率方向不對齊，應使用完整曲率能量，而非把方向性彎曲簡化成這個對角近似。
@@ -90,15 +92,15 @@ $`\mathrm{Tr}`$ 表示 Sobolev trace operator，$`\mathrm{rank}`$ 表示線性�
 
 若包含曲率能量 $`W_b`$，變形需具有二階弱導數；相應地改用 $`X_b=H^2(S_0;\mathbb R^3)`$，並以符合實際 shell 邊界條件的 trace 子空間作為 $`V_b`$。因此 membrane-only 與 shell model 的 admissible spaces 不可混為一談。以下的 $`X`$、$`V`$、$`\mathcal A`$ 分別表示本次選用模型的空間、虛位移空間及 admissible set。
 
-先在開鄰域 $`U_m`$ 上定義膜能量泛函 $`E_m:U_m\to\mathbb R`$；實際可行的變形再限制於 $`\mathcal A_m\subset U_m`$：
+先在函數空間 $`X_m`$ 的開鄰域 $`U_m`$ 上，藉由能量密度的 $`C^1`$ 延拓定義膜能量泛函 $`E_m:U_m\to\mathbb R`$；實際可行的變形再限制於 $`\mathcal A_m\subset U_m`$。該延拓在 $`\mathcal A_m`$ 上須與所選物理能量一致；它在 $`U_m\setminus\mathcal A_m`$ 上只用於建立可微泛函，不代表那些點是物理可容許構形：
 
 $$E_m[\boldsymbol\chi]=\int_{S_0}W_m(\mathbf F_s(\boldsymbol\chi))\,\mathrm dA_0.$$
 
-要使用 Fréchet derivative，並假設能量密度在此處有 $`C^1`$ 延拓；例如其成長可滿足 $`|W_m(\mathbf F)|\leq C(1+|\mathbf F|^q)`$ 及 $`|D_{\mathbf F}W_m(\mathbf F)|\leq C(1+|\mathbf F|^{q-1})`$。這使積分泛函在 $`U_m`$ 上可定義 Fréchet derivative。實際 admissible set $`\mathcal A_m`$ 仍須另外施加 trace、非退化及接觸條件；不能把這些限制集合誤當成整個 Banach space 的開集。對 $`\boldsymbol\chi\in\mathcal A_m`$，Fréchet derivative $`DE_m[\boldsymbol\chi]`$ 是作用於 $`V_m`$ 的有界線性泛函；其方向導數為：
+要保證該積分泛函在 $`U_m`$ 上為 $`C^1`$，須假設能量密度對 $`\mathbf F`$ 連續可微，並具足以使導數 Nemytskii operator 連續的成長條件；例如 $`|W_m(\mathbf F)|\leq C(1+|\mathbf F|^q)`$ 及 $`|D_{\mathbf F}W_m(\mathbf F)|\leq C(1+|\mathbf F|^{q-1})`$。此處延拓只需在 $`U_m`$ 上滿足上述可微條件，物理上的 rank、trace 與接觸限制仍由 $`\mathcal A_m`$ 及可行集合施加；不可把這些限制集合誤當成整個 Banach space 的開集。$`DE_m[\boldsymbol\chi]`$ 原本是 $`X_m`$ 上的有界線性泛函，弱變分中使用它在 $`V_m`$ 上的 restriction；其方向導數為：
 
-$$DE_m[\boldsymbol\chi](\boldsymbol\eta)=\lim_{h\to0}\frac{E_m[\boldsymbol\chi+h\boldsymbol\eta]-E_m[\boldsymbol\chi]}{h}.$$
+$$DE_m[\boldsymbol{\chi}](\boldsymbol{\eta})=\lim_{h\to 0}\frac{E_m[\boldsymbol{\chi}+h\boldsymbol{\eta}]-E_m[\boldsymbol{\chi}]}{h}.$$
 
-此處 $`h`$ 為實數，且 $`\boldsymbol\eta\in V_m`$；對固定的 admissible $`\boldsymbol\chi`$，$`h`$ 取足夠小且使該變分路徑仍位於 immersion 與能量定義域內。下文的 $`\delta E_m`$ 只作為這個 Fréchet derivative 的簡寫，不另代表一個未定義的運算。
+此處 $`h`$ 為實數，且 $`\boldsymbol\eta\in V_m`$；對固定的 admissible $`\boldsymbol\chi`$，只要求 $`h`$ 充分小，使 $`\boldsymbol\chi+h\boldsymbol\eta\in U_m`$。不要求整條變分路徑都屬於 $`\mathcal A_m`$ 或保持 immersion，因為 rank、接觸與其他 admissibility constraints 通常定義受限制的物理狀態集合；Fréchet derivative 是對開鄰域上的能量延拓求得，再於物理平衡問題中限制可行變分。若能量密度無法延拓至此開鄰域，便須另選適當函數拓撲或明確構造可微延拓，不可將非退化 immersion 集合默認為 $`W^{1,q}`$ 中的開集。下文的 $`\delta E_m`$ 只作為這個 Fréchet derivative 的簡寫，不另代表一個未定義的運算。
 
 由 $`W_m`$ 對面內 deformation gradient 作變分，可得 reference-configuration 的 surface first Piola stress resultant：
 
@@ -126,7 +128,7 @@ $`\mathbf N_s`$ 是目前切平面內每單位目前邊長的力合力，單位�
 
 若某項接觸力先以目前面積上的 traction $`\mathbf t_c`$ 表示，則換成此處的 reference-area density 時須乘上面積倍率：$`\mathbf f_{\mathrm{contact}}^0=J_s\mathbf t_c`$。因此不能把目前面積上的壓力數值直接當作每單位參考面積的力密度。
 
-純 membrane 模型不含 $`E_b`$。若採 shell，並限制在 immersion 且 surface metric 非退化的 admissible neighbourhood，假設曲率能量密度及其成長條件使 bending energy 成為 $`C^1`$ 泛函 $`E_b:U_b\subset H^2(S_0;\mathbb R^3)\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
+純 membrane 模型不含 $`E_b`$。若採 shell，需先區分物理 admissible set 與定義能量導數所需的開鄰域：$`X_b=H^2(S_0;\mathbb R^3)`$ 是二階弱導數的能量空間，但 $`H^2`$ 在二維曲面上本身不保證一階導數連續，故不能只憑 $`H^2`$ norm 宣稱 immersion／surface metric 非退化集合是開集。若幾何能量需要在開鄰域上作 Fréchet 微分，必須另證其延拓在某個 $`U_b\subset X_b`$ 上為 $`C^1`$；也可在模型需要時採用使一階導數連續的較強拓撲（例如二維曲面上的 $`W^{2,p}`$、$`p>2`$，並對 metric 非退化給出一致下界）。實際 shell admissible set $`\mathcal A_b`$ 仍另行施加 immersion、metric、trace 與接觸限制。假設曲率能量密度及其成長條件足以使其在所選 $`U_b`$ 上成為 $`C^1`$ 泛函 $`E_b:U_b\to\mathbb R`$；其一階變分 $`DE_b[\boldsymbol\chi](\boldsymbol\eta)`$ 先以弱式理解。只有在解與曲率能量密度具有足夠的額外 regularity、可合法再次分部積分時，才能把它寫成面力密度加上高階邊界項。若該表示成立，定義 $`\mathbf f_b^0`$ 的符號為：
 
 $$DE_b[\boldsymbol\chi](\boldsymbol\eta)=-\int_{S_0}\mathbf f_b^0\cdot\boldsymbol\eta\,\mathrm dA_0+\text{boundary terms}.$$
 
