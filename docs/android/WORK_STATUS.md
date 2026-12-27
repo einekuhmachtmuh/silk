@@ -2741,10 +2741,10 @@ Verification boundary: no schema-9 checker, host regression, NDK build, APK audi
 - 由 surface deformation gradient 推導 wale/course tangent 更新與面積倍率，並明確指出面積倍率不等於 pore fraction。
 - 說明 radiative-transfer equation 的微分事件平衡假設、散射係數與 phase-function 單位；區分 Maxwell coherent field、radiative transfer、Monte Carlo radiance sampling 與 QED。
 - 釐清 CIE XYZ 是光譜 radiance 的標準觀察者加權積分，不能由 XYZ 唯一反推材料光譜。
-- 依前次文獻核對紀錄，將 Zhu et al. 2023 第三作者更正為 Julien Aubry。
+- 依前次文獻核對紀錄，將 Zhu et al. 2023 第三作者更正為 Julien Aubry；為避免只列非中文題名，替文內引用論文與 CIE dataset 題名補上繁體中文譯名。
 
 ### 變更與驗證界線
-- main:docs/HOSIERY_PHY_MODEL.md 更新 commits：c6b6ff7cb7f0b6d56beda398d923e5449a5ab03e、e905f3e20cea3cdf11366d6794423986987ff023、8ba81e5ceed35a52f659da9cba5c9357b5a7473c、4a48fec538e9803e97b95ffd1b466d36116239c。
+- main:docs/HOSIERY_PHY_MODEL.md 更新 commits：c6b6ff7cb7f0b6d56beda398d923e5449a5ab03e、e905f3e20cea3cdf11366d6794423986987ff023、8ba81e5ceed35a52f659da9cba5c9357b5a7473c、4a48fec538e9803e97b95ffd1b466d36116239c、e6b1105961c60e009b207d83629682b299101526。
 - 本文件的 display-math 檢查：所有 $$...$$ 均在單一實體行；沒有 \\operatorname；開孔混合式已改為 footprint 推導版本。
 - 本輪只修改研究文件及本工作紀錄；沒有修改 C/header、shader、build scripts/checker、tests source、runtime assets 或兩份測試 log。
 - 未執行 build、host tests、SPIR-V validation、APK audit、install、Android 實機測試或圖像比較。既有 logs 仍只代表其記載的 2026-12-26 舊 revision 與診斷範圍，不是本輪驗證。
