@@ -25,7 +25,6 @@
 | Texture/material integration | 尚未完成：無產品褲襪 texture、正式 runtime asset manifest、sampler、material descriptor/binding、sampling/draw 或完整色彩管理 |
 | Visual/physical acceptance | 尚未完成：skin/yarn shadows、實測 coverage/transmission、matched captures 與物理校準 |
 
-**已保存的 build/device evidence：**tests/compile.log（78 行）記錄 source revision `134eebb12b730ae1beeea6195fc7ea92ed62992e`、checker schema 10、NDK r30/API31/arm64-v8a、Debug native compile/link、APK packaging、v3 signing、alignment 與 APK/ELF audit 成功。tests/debug.log（429 行）記錄同一 embedded revision、Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、兩次 in-memory upload smoke success、兩次 AAsset decode/upload smoke success（`channel_order=rgba`），以及 HOSIERY／SKIRT drag、two-finger camera takeover、swapchain resize events。device log 最後停在 jobs-shutdown cleanup marker，沒有 core-destroy marker 或 `SESSION_END`；使用者說明以回車及工作列滑掉 app，不據此推斷 crash 或完整 teardown。這些紀錄只證明 Debug 診斷 upload，不證明 Release build、BGRA device path、sampler/material binding、shader sampling/draw 或光學校準。
 ---
 
 ## 1. Android package 與平台設定
